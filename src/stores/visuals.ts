@@ -16,6 +16,7 @@ const DEFAULTS = {
 
 const STORAGE_PREFIX = "visualSettings:";
 
+// @lat: [[stores#Visual preferences]]
 function migrate() {
   if (typeof localStorage === "undefined") return;
   try {
@@ -43,10 +44,12 @@ migrate();
 
 const $visualSettings = persistentMap(STORAGE_PREFIX, DEFAULTS);
 
+// @lat: [[stores#Visual preferences]]
 function setVisualSetting(key, value) {
   $visualSettings.setKey(key, value);
 }
 
+// @lat: [[stores#Visual preferences]]
 function resetVisualSettings() {
   for (const key of Object.keys(DEFAULTS)) {
     $visualSettings.setKey(key, DEFAULTS[key]);

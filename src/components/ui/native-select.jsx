@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "cn";
 import { ChevronDownIcon } from "lucide-react";
+// @lat: [[ui-components#UI primitives]]
 function NativeSelect({
   className,
   size = "default",
@@ -11,12 +12,14 @@ function NativeSelect({
       <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground opacity-50 select-none" aria-hidden="true" data-slot="native-select-icon" />
     </div>;
 }
+// @lat: [[ui-components#UI primitives]]
 function NativeSelectOption({
   className,
   ...props
 }) {
   return <option data-slot="native-select-option" className={cn("bg-[Canvas] text-[CanvasText]", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function NativeSelectOptGroup({
   className,
   ...props

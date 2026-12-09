@@ -5,27 +5,32 @@ import { MessageScroller as MessageScrollerPrimitive, useMessageScroller, useMes
 import { cn } from "cn";
 import { ArrowDownIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+// @lat: [[ui-components#UI primitives]]
 function MessageScrollerProvider(props) {
   return <MessageScrollerPrimitive.Provider {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MessageScroller({
   className,
   ...props
 }) {
   return <MessageScrollerPrimitive.Root data-slot="message-scroller" className={cn("group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MessageScrollerViewport({
   className,
   ...props
 }) {
   return <MessageScrollerPrimitive.Viewport data-slot="message-scroller-viewport" className={cn("size-full min-h-0 min-w-0 scroll-fade-b scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-none data-pending-scroll:invisible", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MessageScrollerContent({
   className,
   ...props
 }) {
   return <MessageScrollerPrimitive.Content data-slot="message-scroller-content" className={cn("flex h-max min-h-full flex-col gap-8", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MessageScrollerItem({
   className,
   scrollAnchor = false,
@@ -33,6 +38,7 @@ function MessageScrollerItem({
 }) {
   return <MessageScrollerPrimitive.Item data-slot="message-scroller-item" scrollAnchor={scrollAnchor} className={cn("min-w-0 shrink-0 [contain-intrinsic-size:auto_10rem] [content-visibility:auto]", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MessageScrollerButton({
   direction = "end",
   className,

@@ -1,6 +1,7 @@
 import PublicKey from "../ecc/PublicKey.js";
 
 
+// @lat: [[bts-serializer#Support modules]]
 class FastParser {
   static fixed_data(b, len, buffer) {
     if (!b) {

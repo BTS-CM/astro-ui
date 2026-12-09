@@ -27,6 +27,7 @@ interface Topic<T> {
 
 const topics = new Map<string, Topic<any>>();
 
+// @lat: [[lib#Live data fan-out]]
 function isBackgrounded(): boolean {
   try {
     return (
@@ -39,11 +40,13 @@ function isBackgrounded(): boolean {
   }
 }
 
+// @lat: [[lib#Live data fan-out]]
 /** Skip polling work when the tab is hidden (feeds resume on visible). */
 export function shouldSkipBackgroundWork(): boolean {
   return isBackgrounded();
 }
 
+// @lat: [[lib#Live data fan-out]]
 /**
  * Subscribe to a shared topic. `start(emit, fail)` is invoked once for the
  * first subscriber and must return a stop function (sync or async). All

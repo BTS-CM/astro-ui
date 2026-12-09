@@ -1,3 +1,4 @@
+// @lat: [[bts-chain#Object model helpers]]
 let ChainTypes = {};
 
 ChainTypes.reserved_spaces = {

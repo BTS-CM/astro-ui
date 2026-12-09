@@ -20,6 +20,7 @@ export interface UseDexLiveOptions {
   enabled?: boolean;
 }
 
+// @lat: [[data-layer#React hooks]]
 /** Shared Apis+ChainStore hard reset used by all DEX hooks on reconnect. */
 function resetConnections() {
   try {
@@ -32,6 +33,7 @@ function resetConnections() {
   } catch {}
 }
 
+// @lat: [[data-layer#React hooks]]
 function useDexReconnect() {
   const [reconnectNonce, setReconnectNonce] = useState(0);
   const attemptReconnect = () => {
@@ -43,6 +45,7 @@ function useDexReconnect() {
 
 const DISCONNECT_STALE_MS = 10000; // 10s without any block/orderbook update => Disconnected (matches footer ⚠️)
 
+// @lat: [[data-layer#React hooks]]
 export function useDexOrderBookLive(options: UseDexLiveOptions) {
   const {
     chain,
@@ -288,6 +291,7 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
   };
 }
 
+// @lat: [[data-layer#React hooks]]
 export function useDexAccountOrdersLive(options: UseDexLiveOptions) {
   const { chain, accountId, specificNode, enabled = true } = options;
   const [orders, setOrders] = useState<any[] | null>(null);

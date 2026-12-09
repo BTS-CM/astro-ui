@@ -198,6 +198,7 @@ const SECTION_META = {
 const HOME_SECTION_GROUP = "home-sections";
 const HOME_SECTION_TYPE = "home-section";
 
+// @lat: [[ui-components#Home components]]
 const homeSensors = (defaults) => [
   ...defaults.filter((sensor) => sensor !== PointerSensor),
   PointerSensor.configure({
@@ -218,6 +219,7 @@ const homeSensors = (defaults) => [
   }),
 ];
 
+// @lat: [[ui-components#Home components]]
 function SortableHomeSection({ id, index, title, header, children }) {
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
     id,
@@ -257,6 +259,7 @@ function SortableHomeSection({ id, index, title, header, children }) {
   );
 }
 
+// @lat: [[ui-components#Home components]]
 export default function Home(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   useStore($customTheme);

@@ -12,6 +12,7 @@ let electronStarted = false;
 let mainDone = false;
 let preloadDone = false;
 
+// @lat: [[app-shell#Build and dev scripts]]
 const startElectron = () => {
   if (!electronStarted && mainDone && preloadDone) {
     electronStarted = true;

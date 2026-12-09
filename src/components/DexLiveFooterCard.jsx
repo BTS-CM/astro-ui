@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { filterNodeDomain } from "@/lib/dexHash";
 import { chains } from "@/config/chains";
 
+// @lat: [[ui-components#Trading and market components]]
 export default function DexLiveFooterCard({
   lastFetchAt,
   isSubscribed,

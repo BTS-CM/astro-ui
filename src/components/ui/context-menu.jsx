@@ -3,42 +3,49 @@ import { cn } from "cn"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenu({
   ...props
 }) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuTrigger({
   ...props
 }) {
   return (<ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuGroup({
   ...props
 }) {
   return (<ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuPortal({
   ...props
 }) {
   return (<ContextMenuPrimitive.Portal data-slot="context-menu-portal" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuSub({
   ...props
 }) {
   return <ContextMenuPrimitive.Sub data-slot="context-menu-sub" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuRadioGroup({
   ...props
 }) {
   return (<ContextMenuPrimitive.RadioGroup data-slot="context-menu-radio-group" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuSubTrigger({
   className,
   inset,
@@ -60,6 +67,7 @@ function ContextMenuSubTrigger({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuSubContent({
   className,
   ...props
@@ -75,6 +83,7 @@ function ContextMenuSubContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuContent({
   className,
   ...props
@@ -92,6 +101,7 @@ function ContextMenuContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuItem({
   className,
   inset,
@@ -111,6 +121,7 @@ function ContextMenuItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuCheckboxItem({
   className,
   children,
@@ -137,6 +148,7 @@ function ContextMenuCheckboxItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuRadioItem({
   className,
   children,
@@ -161,6 +173,7 @@ function ContextMenuRadioItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuLabel({
   className,
   inset,
@@ -178,6 +191,7 @@ function ContextMenuLabel({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuSeparator({
   className,
   ...props
@@ -190,6 +204,7 @@ function ContextMenuSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ContextMenuShortcut({
   className,
   ...props

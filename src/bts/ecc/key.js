@@ -10,6 +10,7 @@ import { Buffer } from "buffer";
 // Adapted from bitsharesjs KeyUtils (lib/ecc/src/KeyUtils.js).
 // Re-expressed without `secure-random` / `bitsharesjs-ws` / browser `window`
 // entropy. Secure randomness uses Node's crypto.randomBytes (Electron main process).
+// @lat: [[bts-ecc#Key utilities]]
 const HASH_POWER_MILLS = 250;
 
 var key = {

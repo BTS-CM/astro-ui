@@ -66,6 +66,7 @@ import { ArrowRight, Send } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function Transfer(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

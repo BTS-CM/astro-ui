@@ -63,11 +63,13 @@ const chartConfig = {
 // gets a stable, themeable colour (mirrors the status/accent var system).
 const ROLE_KEYS = ["1", "2", "3", "success", "info", "warning", "danger"];
 const MAX_VISIBLE_OPS = 4;
+// @lat: [[ui-components#Blockchain overview components]]
 function opRole(opType) {
   const n = typeof opType === "number" ? opType : parseInt(opType, 10);
   if (isNaN(n)) return "1";
   return ROLE_KEYS[n % ROLE_KEYS.length];
 }
+// @lat: [[ui-components#Blockchain overview components]]
 function opBadgeClass(role) {
   return cn(
     "cursor-pointer border transition-colors",
@@ -78,6 +80,7 @@ function opBadgeClass(role) {
   );
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 // BTS block timestamps arrive as `time_point_sec` strings WITHOUT a timezone
 // designator (e.g. "2026-07-12T11:00:05"), which are UTC semantically.
 // `new Date(...)` would otherwise parse them as LOCAL time, shifting every
@@ -95,6 +98,7 @@ function parseBtsTime(ts) {
   return new Date(ts);
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 const RecentBlocksBarChart = ({ data }) => {
   return (
     <ChartContainer config={chartConfig} className="aspect-auto h-full w-full mt-auto">
@@ -143,6 +147,7 @@ const RecentBlocksBarChart = ({ data }) => {
   );
 };
 
+// @lat: [[ui-components#Blockchain overview components]]
 // A single metric tile rendered in the accent palette.
 const BlockStatTile = ({
   icon: Icon,
@@ -200,6 +205,7 @@ const BlockStatTile = ({
   Live blocks now stream via a renderer-side WebSocket subscription
   (set_block_applied_callback + initial lookback burst) - works in dev mode
   and in a plain browser, no Electron required.
+// @lat: [[ui-components#Blockchain overview components]]
 */
 export default function LiveBlocks(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });

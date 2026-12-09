@@ -3,6 +3,7 @@
  * keyed by operation ID. Used as tooltip text on the Network Fees page.
  * Mirrors the operation IDs in `opTypes.js`.
  */
+// @lat: [[lib#Operation metadata]]
 const opDescriptions = {
   0: "Send any asset from your account to another account.",
   1: "Place a limit order on the decentralized exchange to buy or sell an asset at a specific price.",

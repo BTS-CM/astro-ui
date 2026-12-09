@@ -33,6 +33,7 @@ import btsAllAssets from "@/data/bitshares/allAssets.json";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopActiveMarketsStore } from "@/nanoeffects/TopActiveMarkets.ts";
 
+// @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopMarkets() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

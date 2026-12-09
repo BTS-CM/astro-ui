@@ -77,6 +77,7 @@ import { cn } from "@/lib/utils";
 import ExternalLink from "./common/ExternalLink.jsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 
+// @lat: [[ui-components#DeFi components]]
 export default function SameTFunds(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

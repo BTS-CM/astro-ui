@@ -66,6 +66,7 @@ import {
 } from "@/nanoeffects/Objects.ts";
 import DOMPurify from "dompurify";
 
+// @lat: [[ui-components#Account and wallet components]]
 /**
  * Fetch account names for ids missing from the map with a single batched
  * get_objects call (beetvault-style), merging results into the map.
@@ -111,6 +112,7 @@ async function fetchMissingAccountNames(
   }
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 /**
  * Beetvault-style beautification: extract the referenced account/asset ids,
  * resolve them against the provided lookup maps, then run beautify().
@@ -687,6 +689,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function PortfolioRecentActivity() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

@@ -6,6 +6,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { getTimeSince, humanReadableFloat } from "@/lib/common";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MyTradeSummary(properties) {
   const { type, usrHistory, assetAData, assetBData } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

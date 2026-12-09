@@ -23,6 +23,7 @@ import Trollbox from "./Trollbox.jsx";
 import TrollboxRisks from "./TrollboxRisks.jsx";
 import { $trollboxFooter, pairRoomId } from "@/nanoeffects/Trollbox.ts";
 
+// @lat: [[ui-components#Social components]]
 /**
  * Lazy footer trollbox for market pages (DEX limit orders, instant trade).
  *

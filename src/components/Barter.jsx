@@ -69,17 +69,20 @@ const operationNumbers = {
 const OFFER_ROW_HEIGHT = 60;
 const OFFER_LIST_MAX_HEIGHT = 300;
 
+// @lat: [[ui-components#Trading and market components]]
 const getBalance = (balances, assetId, precision) => {
   if (!balances || !assetId) return 0;
   const balanceObj = balances.find((b) => b.asset_id === assetId);
   return balanceObj ? humanReadableFloat(balanceObj.amount, precision) : 0;
 };
 
+// @lat: [[ui-components#Trading and market components]]
 const getListHeight = (count) => {
   if (!count) return 0;
   return Math.min(count * OFFER_ROW_HEIGHT, OFFER_LIST_MAX_HEIGHT);
 };
 
+// @lat: [[ui-components#Trading and market components]]
 function OfferRowActions({ symbol, onEdit, onRemove, editLabel, removeLabel }) {
   return (
     <div className="flex items-center justify-center gap-1">
@@ -107,6 +110,7 @@ function OfferRowActions({ symbol, onEdit, onRemove, editLabel, removeLabel }) {
   );
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function BarterFromRow({ index, style, fromAssets, onRemove, onEdit, t }) {
   const item = Object.values(fromAssets)[index];
   if (!item) return null;
@@ -146,6 +150,7 @@ function BarterFromRow({ index, style, fromAssets, onRemove, onEdit, t }) {
 }
 const MemoBarterFromRow = React.memo(BarterFromRow);
 
+// @lat: [[ui-components#Trading and market components]]
 function BarterToRow({ index, style, toAssets, onRemove, onEdit, t }) {
   const item = Object.values(toAssets)[index];
   if (!item) return null;
@@ -185,6 +190,7 @@ function BarterToRow({ index, style, toAssets, onRemove, onEdit, t }) {
 }
 const MemoBarterToRow = React.memo(BarterToRow);
 
+// @lat: [[ui-components#Trading and market components]]
 function OfferEmptyState({ icon: Icon, title, hint, accent }) {
   const border =
     accent === "2"
@@ -213,6 +219,7 @@ function OfferEmptyState({ icon: Icon, title, hint, accent }) {
   );
 }
 
+// @lat: [[ui-components#Trading and market components]]
 export default function Barter(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

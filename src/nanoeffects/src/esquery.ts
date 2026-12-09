@@ -17,6 +17,7 @@
  */
 const ES_BASE = "https://es.bitshares.dev";
 
+// @lat: [[data-layer#Shared query helpers]]
 /**
  * Execute a raw Elasticsearch query against the public BitShares ES proxy.
  *

@@ -4,6 +4,7 @@ import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
 import { getAccountBalances } from "@/nanoeffects/UserBalances.ts";
 
+// @lat: [[data-layer#DeFi data]]
 const [createSmartcoinsStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

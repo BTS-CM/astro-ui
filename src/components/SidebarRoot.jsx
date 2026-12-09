@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import AppSidebar from "@/components/AppSidebar.jsx";
 
+// @lat: [[ui-components#Shared widgets]]
 function SidebarBridge() {
   const { toggleSidebar } = useSidebar();
   useEffect(() => {
@@ -13,6 +14,7 @@ function SidebarBridge() {
   return null;
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function SidebarBackdrop() {
   const { openMobile, isMobile, setOpenMobile } = useSidebar();
   if (!isMobile) return null;
@@ -25,6 +27,7 @@ function SidebarBackdrop() {
   ) : null;
 }
 
+// @lat: [[ui-components#Shared widgets]]
 export default function SidebarRoot({ children }) {
   return (
     <SidebarProvider>

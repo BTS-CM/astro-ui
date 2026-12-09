@@ -58,6 +58,7 @@ import { cn } from "@/lib/utils";
 
 import { UserPlus, CheckCircle2, XCircle } from "lucide-react";
 
+// @lat: [[ui-components#Account and wallet components]]
 // Validation idiom copied from ChangePassword.jsx (keep in sync): idle →
 // neutral, match → success, mismatch → danger. Status icon inside the input.
 const validationBorder = (value, expected) => {
@@ -67,6 +68,7 @@ const validationBorder = (value, expected) => {
   return "border-[hsl(var(--accent-danger)/0.6)] focus-visible:ring-[hsl(var(--accent-danger)/0.3)]";
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 const MatchIcon = ({ value, expected }) => {
   if (!value) return null;
   if (value === expected)
@@ -74,6 +76,7 @@ const MatchIcon = ({ value, expected }) => {
   return <XCircle className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />;
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 const CreateAccount = () => {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNode = useStore($currentNode);

@@ -43,6 +43,7 @@ import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 
 import { Coins, PiggyBank, TrendingUp, Clock, Calendar as Cal, ArrowUpCircle, Hourglass } from "lucide-react";
 
+// @lat: [[ui-components#Account and wallet components]]
 function hoursTillExpiration(expirationTime) {
   var expirationDate = new Date(expirationTime);
   var currentDate = new Date();
@@ -51,6 +52,7 @@ function hoursTillExpiration(expirationTime) {
   return hours;
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function VestingRow({ index, style, chosenVestingData, assets, t, onClaim }) {
   let res = chosenVestingData[index];
   const foundAsset = assets.find((x) => x.id === res.balance.asset_id);
@@ -140,6 +142,7 @@ function VestingRow({ index, style, chosenVestingData, assets, t, onClaim }) {
 }
 const MemoVestingRow = React.memo(VestingRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function Vesting(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

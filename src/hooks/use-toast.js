@@ -14,6 +14,7 @@ const actionTypes = {
 
 let count = 0
 
+// @lat: [[data-layer#React hooks]]
 function genId() {
   count = (count + 1) % Number.MAX_SAFE_INTEGER
   return count.toString();
@@ -21,6 +22,7 @@ function genId() {
 
 const toastTimeouts = new Map()
 
+// @lat: [[data-layer#React hooks]]
 const addToRemoveQueue = (toastId) => {
   if (toastTimeouts.has(toastId)) {
     return
@@ -37,6 +39,7 @@ const addToRemoveQueue = (toastId) => {
   toastTimeouts.set(toastId, timeout)
 }
 
+// @lat: [[data-layer#React hooks]]
 export const reducer = (state, action) => {
   switch (action.type) {
     case "ADD_TOAST":
@@ -94,6 +97,7 @@ const listeners = []
 
 let memoryState = { toasts: [] }
 
+// @lat: [[data-layer#React hooks]]
 function dispatch(action) {
   memoryState = reducer(memoryState, action)
   listeners.forEach((listener) => {
@@ -101,6 +105,7 @@ function dispatch(action) {
   })
 }
 
+// @lat: [[data-layer#React hooks]]
 function toast({
   ...props
 }) {
@@ -132,6 +137,7 @@ function toast({
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function useToast() {
   const [state, setState] = React.useState(memoryState)
 

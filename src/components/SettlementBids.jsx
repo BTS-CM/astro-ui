@@ -56,6 +56,7 @@ import { $blockList, $userBlockList } from "@/stores/blocklist.ts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
+// @lat: [[ui-components#DeFi components]]
 function hasSettlementFund(bitasset) {
   if (!bitasset) {
     return false;
@@ -67,6 +68,7 @@ function hasSettlementFund(bitasset) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getFundAmount(bitasset) {
   if (!bitasset) {
     return 0;
@@ -75,6 +77,7 @@ function getFundAmount(bitasset) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getHumanFund(bitasset, collateralPrecision) {
   try {
     return humanReadableFloat(getFundAmount(bitasset), collateralPrecision ?? 0);
@@ -83,12 +86,14 @@ function getHumanFund(bitasset, collateralPrecision) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function extractAssetIdNumber(assetId) {
   const parts = String(assetId ?? "").split(".");
   const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
   return Number.isFinite(maybe) ? maybe : 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getBsrmMethod(bitasset) {
   // Black swan response method: 0 global / 1 none / 2 individual-to-fund /
   // 3 individual-to-order. Absent extension predates BSRM, behaves as 0.
@@ -98,6 +103,7 @@ function getBsrmMethod(bitasset) {
   return [0, 1, 2, 3].includes(parsed) ? parsed : 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getSettleFeePercent(bitasset) {
   // Chain stores force_settle_fee_percent as percent * 100.
   const raw = bitasset?.options?.extensions?.force_settle_fee_percent;
@@ -105,6 +111,7 @@ function getSettleFeePercent(bitasset) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed / 100 : 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function isCollateralBiddingDisabled(asset) {
   // Same check as the Settlement page: the disable_collateral_bidding
   // flag (0x8000) on the 1.3.x asset means bid_collateral is rejected.
@@ -121,6 +128,7 @@ function isCollateralBiddingDisabled(asset) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function isIssuerBlocked(issuerId, chain, blocklist, chainUserBlockList) {
   if (!issuerId) {
     return false;
@@ -147,6 +155,7 @@ function isIssuerBlocked(issuerId, chain, blocklist, chainUserBlockList) {
   return false;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function SettlementBidRow({ index, style, rows, t }) {
   const row = rows[index];
   if (!row) {
@@ -225,6 +234,7 @@ function SettlementBidRow({ index, style, rows, t }) {
 }
 const MemoSettlementBidRow = React.memo(SettlementBidRow);
 
+// @lat: [[ui-components#DeFi components]]
 export default function SettlementBids() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

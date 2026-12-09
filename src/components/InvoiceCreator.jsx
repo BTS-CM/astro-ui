@@ -75,6 +75,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Account and wallet components]]
 /**
  * 1. Stringify the object.
  * 2. Compress the string using 'gzip' (native browser API).
@@ -94,6 +95,7 @@ async function compressAndGetUint8Array(data) {
   return new Uint8Array(compressedArrayBuffer);
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 async function compress(invoice) {
   try {
     const compressedUint8Array = await compressAndGetUint8Array(invoice);
@@ -109,6 +111,7 @@ async function compress(invoice) {
 }
 
 
+// @lat: [[ui-components#Account and wallet components]]
 function InvoiceChosenRow({ index, style, selectedItems, t, onViewDetails, onRemove }) {
     const it = selectedItems[index];
     if (!it) return null;
@@ -197,6 +200,7 @@ function InvoiceChosenRow({ index, style, selectedItems, t, onViewDetails, onRem
 }
 const MemoInvoiceChosenRow = React.memo(InvoiceChosenRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 function InvoiceSelectableRow({ index, style, selectableItems, onSelect }) {
     const it = selectableItems[index];
     if (!it) return null;
@@ -233,6 +237,7 @@ function InvoiceSelectableRow({ index, style, selectableItems, onSelect }) {
 const MemoInvoiceSelectableRow = React.memo(InvoiceSelectableRow);
 
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function InvoiceCreator(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

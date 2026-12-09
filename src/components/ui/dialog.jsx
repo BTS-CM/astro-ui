@@ -7,30 +7,35 @@ import { Dialog as DialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 
+// @lat: [[ui-components#UI primitives]]
 function Dialog({
   ...props
 }) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogTrigger({
   ...props
 }) {
   return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogPortal({
   ...props
 }) {
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogClose({
   ...props
 }) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogOverlay({
   className,
   ...props
@@ -46,6 +51,7 @@ function DialogOverlay({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogContent({
   className,
   children,
@@ -78,6 +84,7 @@ function DialogContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogHeader({
   className,
   ...props
@@ -90,6 +97,7 @@ function DialogHeader({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogFooter({
   className,
   showCloseButton = false,
@@ -111,6 +119,7 @@ function DialogFooter({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogTitle({
   className,
   ...props
@@ -123,6 +132,7 @@ function DialogTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DialogDescription({
   className,
   ...props

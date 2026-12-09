@@ -7,6 +7,7 @@
  * yield no badges.
  */
 
+// @lat: [[lib#Utilities]]
 function buildDonorRankMap(donors) {
   const rank = {};
   if (!Array.isArray(donors)) {
@@ -20,6 +21,7 @@ function buildDonorRankMap(donors) {
   return rank;
 }
 
+// @lat: [[lib#Utilities]]
 function getDonorBadgeInfo(accountId, donorRank) {
   const rank = donorRank ? donorRank[accountId] : undefined;
   if (!rank) {
@@ -31,6 +33,7 @@ function getDonorBadgeInfo(accountId, donorRank) {
   return { kind: "donor", rank };
 }
 
+// @lat: [[lib#Utilities]]
 function donorMedal(rank) {
   if (rank === 1) {
     return "🥇";
@@ -44,6 +47,7 @@ function donorMedal(rank) {
   return "";
 }
 
+// @lat: [[lib#Utilities]]
 function donorBadgeClassName(rank) {
   const base =
     "inline-flex shrink-0 items-center rounded border px-1.5 py-px text-[10px] font-medium";
@@ -59,6 +63,7 @@ function donorBadgeClassName(rank) {
   return `${base} border-[hsl(var(--accent-success)/0.4)] bg-[hsl(var(--accent-success)/0.1)] text-[hsl(var(--accent-success-fg))]`;
 }
 
+// @lat: [[lib#Utilities]]
 function donorBadgeDialogClassName(rank) {
   if (rank === 1) {
     return "shrink-0 border-[hsl(var(--accent-warning)/0.6)] bg-[hsl(var(--accent-warning)/0.15)] text-[11px] text-[hsl(var(--accent-warning-fg))]";
@@ -72,6 +77,7 @@ function donorBadgeDialogClassName(rank) {
   return "shrink-0 border-[hsl(var(--accent-success)/0.4)] bg-[hsl(var(--accent-success)/0.1)] text-[11px] text-[hsl(var(--accent-success-fg))]";
 }
 
+// @lat: [[lib#Utilities]]
 /**
  * Resolve the display label + tooltip for an account's donor badge.
  * Returns null when the account has no rank.

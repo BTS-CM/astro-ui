@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 
 const DONOR_ROW_HEIGHT = 64;
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function MonthlyReferrer() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

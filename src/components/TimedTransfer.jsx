@@ -80,6 +80,7 @@ import ExternalLink from "./common/ExternalLink.jsx";
 
 import AssetDropDown from "./Market/AssetDropDownCard.jsx";
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function TimedTransfer(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

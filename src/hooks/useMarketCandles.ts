@@ -26,6 +26,7 @@ const FALLBACK_BUCKETS = [60, 300, 900, 1800, 3600, 14400, 86400];
 // params are missing (mirrors the previous null/empty return contract).
 const inactiveState = map({ loading: false as boolean });
 
+// @lat: [[data-layer#React hooks]]
 export function useMarketCandles(options: UseMarketCandlesOptions) {
   const {
     chain,

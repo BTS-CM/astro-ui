@@ -55,12 +55,14 @@ export const NATIVE_LANG_NAMES: Record<string, string> = {
   th: "ไทย",
 };
 
+// @lat: [[data-layer#Social data]]
 export function normalizeTrollboxLang(value: unknown): string {
   return typeof value === "string" && TROLLBOX_LANGS.includes(value)
     ? value
     : "en";
 }
 
+// @lat: [[data-layer#Social data]]
 export function trollboxCatalog(channelId: string, lang: string): string {
   const normalized = normalizeTrollboxLang(lang);
   return normalized === "en"
@@ -68,6 +70,7 @@ export function trollboxCatalog(channelId: string, lang: string): string {
     : `trollbox-${channelId}-${normalized}`;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * DEX pair rooms: "pair-<min>-<max>" derived from two 1.3.x asset ids.
  * Numeric suffixes are sorted small-to-large, so BTS:USD and USD:BTS
@@ -92,10 +95,12 @@ export function pairRoomId(assetIdA: unknown, assetIdB: unknown): string | null 
   return `pair-${min}-${max}`;
 }
 
+// @lat: [[data-layer#Social data]]
 export function isPairRoomChannel(channelId: unknown): boolean {
   return typeof channelId === "string" && /^pair-\d+-\d+$/.test(channelId);
 }
 
+// @lat: [[data-layer#Social data]]
 export function isValidTrollboxChannel(
   channelId: unknown
 ): channelId is string {
@@ -125,6 +130,7 @@ export const CHANNEL_ATTACH_TYPES: Record<string, string[]> = {
   dev: [],
 };
 
+// @lat: [[data-layer#Social data]]
 export function channelAllowsAttach(channelId: string, kind: string | null): boolean {
   if (!kind) {
     return false;
@@ -132,6 +138,7 @@ export function channelAllowsAttach(channelId: string, kind: string | null): boo
   return attachTypesFor(channelId).includes(kind);
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Attachment kinds a channel accepts. Pair rooms accept the same kinds
  * as #trading (a pair badge plus plain asset badges).
@@ -145,6 +152,7 @@ export function attachTypesFor(channelId: string): string[] {
 
 export const TROLLBOX_META_CATALOG = "trollbox-meta";
 
+// @lat: [[data-layer#Social data]]
 export function isSupportedTrollboxLang(lang: unknown): lang is string {
   return typeof lang === "string" && (TROLLBOX_LANGS as string[]).includes(lang);
 }
@@ -167,6 +175,7 @@ export const $trollboxFooter = persistentAtom<string>(
   "0"
 );
 
+// @lat: [[data-layer#Social data]]
 export function resolveContentLang(
   urlLang: unknown,
   fallbackLocale?: unknown
@@ -210,6 +219,7 @@ let rolesCache: {
 } | null = null;
 const ROLES_TTL_MS = 10 * 60 * 1000;
 
+// @lat: [[data-layer#Social data]]
 /**
  * Account IDs of the currently active witnesses and committee members,
  * derived from global properties (active_witnesses / active_committee_
@@ -278,6 +288,7 @@ export type TrollboxMessage = {
   attach: { t: string; [k: string]: string | number } | null;
 };
 
+// @lat: [[data-layer#Social data]]
 /**
  * Live existence proof for an attachment's referenced object(s).
  * Used at send time so dead picks (deleted pool, expired offer) block
@@ -307,6 +318,7 @@ export async function verifyAttachmentOnChain(
   }
 }
 
+// @lat: [[data-layer#Social data]]
 /** Numeric suffix of a "7.0.x" storage ID. Unparseable IDs sort last. */
 export function storageIdNum(id: string): number {
   const tail = (id ?? "").split(".").pop() ?? "";
@@ -317,12 +329,14 @@ export function storageIdNum(id: string): number {
   return Number.isFinite(n) ? n : -1;
 }
 
+// @lat: [[data-layer#Social data]]
 /** Lifetime members have a future membership_expiration_date. */
 function isLifetimeMember(account: any): boolean {
   const expiry = account?.membership_expiration_date;
   return !!expiry && new Date(`${expiry}Z`).getTime() > Date.now();
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * True when an RPC failure means "this node does not run the
  * custom_operations plugin" (as opposed to a timeout or other error).
@@ -350,6 +364,7 @@ export function isPluginMissingError(error: unknown): boolean {
   );
 }
 
+// @lat: [[data-layer#Social data]]
 async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T> {
   const currentAPI = await Apis.instance(node, true, 4000, {
     enableCrypto: false,
@@ -366,10 +381,12 @@ async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T
   }
 }
 
+// @lat: [[data-layer#Social data]]
 function defaultNode(chain: string): string {
   return (chains as any)[chain].nodeList[0].url;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Strip all markup so messages render as inert plain text: no links,
  * no HTML, no XSS vectors. Mirrors the DOMPurify pattern used by
@@ -393,6 +410,7 @@ export function cleanMessageText(input: unknown): string {
   }
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Live message-text budget in UTF-8 bytes, derived from the chain's
  * maximum_transaction_size (global properties 2.0.0). Falls back to the
@@ -416,11 +434,13 @@ export async function fetchMaxMessageBytes(
   return maxMessageBytes(DEFAULT_MAX_TRANSACTION_SIZE);
 }
 
+// @lat: [[data-layer#Social data]]
 function nodeListFor(chain: string): string[] {
   const list = (chains as any)[chain]?.nodeList ?? [];
   return list.map((n: any) => (typeof n === "string" ? n : n.url)).filter(Boolean);
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Probe whether a node runs the custom_operations plugin by issuing a
  * minimal get_storage_info call. Never throws: unsupported/unreachable
@@ -450,6 +470,7 @@ export async function probeTrollboxSupport(
   }
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Walk the chain's node list and return the first node whose
  * custom_operations plugin responds. Returns null when none do.
@@ -477,6 +498,7 @@ export async function findSupportingNode(
   return null;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Fetch + decode every message stored under a channel catalog,
  * paginating get_storage_info (limit 100) by storage id. Throws on

@@ -89,6 +89,7 @@ import {
 } from "lucide-react";
 
 
+// @lat: [[ui-components#DeFi components]]
 function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset, parsedAsset, t, userId, bidderNames, onViewBid, onRemoveBid }) {
     const _bid = collateralBids[index];
     // Bids/feeds can arrive in unexpected shapes (empty feeds, missing legs);
@@ -212,6 +213,7 @@ function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset,
 }
 const MemoSettlementBidRow = React.memo(SettlementBidRow);
 
+// @lat: [[ui-components#DeFi components]]
 // Raw (satoshi) collateral/debt legs of a collateral_bid object. Legs are
 // matched by asset id with the chain positional fallback (base =
 // collateral, quote = debt); null when a leg is missing or malformed.
@@ -247,6 +249,7 @@ function getBidRawAmounts(bid, collateralId, debtId) {
   return { collateral, debt };
 }
 
+// @lat: [[ui-components#DeFi components]]
 // Reference-wallet _analyzeBids: best-priced bids first, accumulate debt
 // until the outstanding supply is covered, pro-rating the marginal bid's
 // collateral. Returns raw totals { collateral, debt }.
@@ -285,6 +288,7 @@ function analyzeBidsForRevive(pricedBids, supplyRaw) {
 // revive_ratio is ICR post HF-2290 (PR #2505), else MCR.
 const REVIVE_RATIO_DENOM = 1000n;
 
+// @lat: [[ui-components#DeFi components]]
 function parseHumanToRawBigInt(value, precision) {
   if (value === null || value === undefined || value === "") return null;
   const str = String(value).trim();
@@ -302,6 +306,7 @@ function parseHumanToRawBigInt(value, precision) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function toBigIntAmount(amount) {
   if (amount === undefined || amount === null) return null;
   try {
@@ -316,6 +321,7 @@ function toBigIntAmount(amount) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 // BigInt variant of getBidRawAmounts: { collateral: BigInt, debt: BigInt }.
 function getBidRawAmountsBigInt(bid, collateralId, debtId) {
   const priceObj = bid?.inv_swan_price ?? bid?.bid ?? null;
@@ -338,6 +344,7 @@ function getBidRawAmountsBigInt(bid, collateralId, debtId) {
   return { collateral, debt };
 }
 
+// @lat: [[ui-components#DeFi components]]
 // Revive collateral ratio: prefer current_feed ICR (HF-2290), fall back to
 // MCR. Returns { ratioRaw: BigInt, kind: "ICR"|"MCR" } or null.
 function getReviveRatioRaw(finalBitasset) {
@@ -354,6 +361,7 @@ function getReviveRatioRaw(finalBitasset) {
   return null;
 }
 
+// @lat: [[ui-components#DeFi components]]
 // Extract debt/collateral raw legs by asset id (robust to leg order).
 // Returns { baseRaw, quoteRaw } with baseRaw=debt, quoteRaw=collateral.
 function getDebtCollateralLegs(priceObj, debtId, collateralId) {
@@ -374,6 +382,7 @@ function getDebtCollateralLegs(priceObj, debtId, collateralId) {
   return { baseRaw, quoteRaw };
 }
 
+// @lat: [[ui-components#DeFi components]]
 function compareBidPriceDesc(a, b) {
   // Compare a.collateral/a.debt vs b.collateral/b.debt via cross product.
   // Zero-debt bids sort last (they cover nothing).
@@ -389,6 +398,7 @@ function compareBidPriceDesc(a, b) {
   return 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 // Faithful port of `database::process_bids` coverage loop (read-only).
 // bidsRaw: [{ collateral: BigInt, debt: BigInt, bidder?, isEntered? }]
 // Returns { willRevive, coveredDebt, sorted, includedCount, failingBid,
@@ -534,6 +544,7 @@ function simulateRevival({
   };
 }
 
+// @lat: [[ui-components#DeFi components]]
 // Additional collateral shortfall for a failing bid to reach CR > ratio:
 //   required = floor? ceil(debt*feedQuote*ratio / (feedBase*1000) - fundPortion) + 1 - additional
 // Core uses strict >, so add 1 satoshi on exact equality.
@@ -551,6 +562,7 @@ function collateralShortfallRaw(failingBid, feedBaseRaw, feedQuoteRaw, reviveRat
   return shortfall > 0n ? shortfall : 0n;
 }
 
+// @lat: [[ui-components#DeFi components]]
 // Feed-independent debt coverage (best-first, no collateral check).
 // Used for encouraging "helps revive / positions for revival" messaging when
 // no valid feed exists yet: covering the outstanding debt now cures the
@@ -572,6 +584,7 @@ function debtCoveredRaw(bidsRaw, supplyRaw) {
   return covered;
 }
 
+// @lat: [[ui-components#DeFi components]]
 export default function Settlement(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

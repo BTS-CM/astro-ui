@@ -1,6 +1,7 @@
 import { cva } from "class-variance-authority";
 import { cn } from "cn"
 
+// @lat: [[ui-components#UI primitives]]
 function Empty({
   className,
   ...props
@@ -16,6 +17,7 @@ function Empty({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function EmptyHeader({
   className,
   ...props
@@ -43,6 +45,7 @@ const emptyMediaVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function EmptyMedia({
   className,
   variant = "default",
@@ -57,6 +60,7 @@ function EmptyMedia({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function EmptyTitle({
   className,
   ...props
@@ -69,6 +73,7 @@ function EmptyTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function EmptyDescription({
   className,
   ...props
@@ -84,6 +89,7 @@ function EmptyDescription({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function EmptyContent({
   className,
   ...props

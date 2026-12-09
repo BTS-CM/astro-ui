@@ -5,6 +5,7 @@
 // underscores (e.g. `change_password`), but account/portfolio routes and a few
 // others use hyphens (e.g. `portfolio-balances`, `blocked-users`, `call-orders`,
 // `top-operations`). Hyphen vs underscore matters — keep them exact.
+// @lat: [[lib#Utilities]]
 export const THEMABLE_PAGES = [
   { slug: "index", label: "Home" },
   { slug: "dex", label: "DEX" },

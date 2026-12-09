@@ -66,6 +66,7 @@ export const FORUM_SANITIZE_SCHEMA = {
   ancestors: {},
 };
 
+// @lat: [[lib#Forum content]]
 /**
  * rehypeRewrite callback (used as a second barrier alongside the schema):
  * wipe every element's properties so no attribute survives to the tree,

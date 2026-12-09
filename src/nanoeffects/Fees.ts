@@ -21,6 +21,7 @@ import { getObjects } from "./src/common";
  *
  * The store keys are `[chain, specificNode?]`.
  */
+// @lat: [[data-layer#System and network]]
 const [createFeesStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

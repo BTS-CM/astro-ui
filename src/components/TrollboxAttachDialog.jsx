@@ -54,6 +54,7 @@ const ATTACH_TYPES = [
   { id: "barter", icon: Handshake },
 ];
 
+// @lat: [[ui-components#Social components]]
 function formatDuration(totalSeconds) {
   const s = Number(totalSeconds);
   if (!Number.isFinite(s) || s <= 0) {
@@ -68,6 +69,7 @@ function formatDuration(totalSeconds) {
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
+// @lat: [[ui-components#Social components]]
 function offerAssetSymbol(o, assets) {
   return (
     (assets || []).find((a) => a && a.id === o.asset_type)?.symbol ??
@@ -75,10 +77,12 @@ function offerAssetSymbol(o, assets) {
   );
 }
 
+// @lat: [[ui-components#Social components]]
 function offerOwner(o) {
   return o.owner_name ?? o.owner_account;
 }
 
+// @lat: [[ui-components#Social components]]
 // Instance number of a "1.space.x" object ID for on-chain storage.
 // Attachments store bare integers; the space prefix is re-attached on read.
 function toInstance(objectId) {
@@ -193,6 +197,7 @@ const BarterLegRow = React.memo(function BarterLegRow({
   );
 });
 
+// @lat: [[ui-components#Social components]]
 function BarterLegEditor(properties) {
   const {
     title,
@@ -400,6 +405,7 @@ function BarterLegEditor(properties) {
   );
 }
 
+// @lat: [[ui-components#Social components]]
 export default function TrollboxAttachDialog(properties) {
   const {
     open,

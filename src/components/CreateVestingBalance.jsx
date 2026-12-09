@@ -46,6 +46,7 @@ import { humanReadableFloat, blockchainFloat } from "@/lib/common.js";
 
 import { PiggyBank, User, Coins, Calendar, Clock, Shield, Timer, ArrowRight, Info, Zap } from "lucide-react";
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function CreateVestingBalance(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

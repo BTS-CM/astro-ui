@@ -10,6 +10,7 @@ import MarketTradeContents from "./Contents/MarketTradeContents";
 import MyOpenOrders from "./Contents/MyOpenOrders";
 import MyCompletedTrades from "./Contents/MyCompletedTrades";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MarketSummaryTabs(properties) {
   const {
     activeLimitCard,

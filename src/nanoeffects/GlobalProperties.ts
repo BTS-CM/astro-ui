@@ -1,6 +1,7 @@
 import { nanoquery } from "@nanostores/query";
 import { getObjects } from "./src/common";
 
+// @lat: [[data-layer#System and network]]
 const [createGlobalPropertiesStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

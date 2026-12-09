@@ -26,6 +26,7 @@ const GROUP_LABELS = {
   ray: "Ray",
 };
 
+// @lat: [[ui-components#Airdrop components]]
 // Adapt the 3-D scene to the active light/dark theme so the geometry stays
 // legible instead of being a faint hint on a hard-coded dark canvas.
 function useThemePalette() {
@@ -56,6 +57,7 @@ function useThemePalette() {
   };
 }
 
+// @lat: [[ui-components#Airdrop components]]
 function CubeWireframe({ palette }) {
   const edges = useMemo(() => {
     const c = [
@@ -91,6 +93,7 @@ function CubeWireframe({ palette }) {
   );
 }
 
+// @lat: [[ui-components#Airdrop components]]
 function AxisLabels({ palette }) {
   const labelStyle = {
     background: palette.labelBg,
@@ -123,6 +126,7 @@ function AxisLabels({ palette }) {
   );
 }
 
+// @lat: [[ui-components#Airdrop components]]
 function HitMarker({ coord, ticket, palette }) {
   const [hovered, setHovered] = React.useState(false);
   const r = hovered ? 30 : 22;
@@ -150,6 +154,7 @@ function HitMarker({ coord, ticket, palette }) {
   );
 }
 
+// @lat: [[ui-components#Airdrop components]]
 function Scene({ geometry, currentHit, palette }) {
   const segments = geometry?.segments || [];
   const points = geometry?.points || [];
@@ -218,6 +223,7 @@ function Scene({ geometry, currentHit, palette }) {
   );
 }
 
+// @lat: [[ui-components#Airdrop components]]
 /**
  * 3-D visualisation of an algorithm's geometry with the winner's hit(s)
  * highlighted.  Uses react-three-fiber + three.js.  Drag to rotate, scroll to

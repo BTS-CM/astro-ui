@@ -8,6 +8,7 @@ import { fetchLenderDeals } from "./LenderDeals";
 /**
  * Fetches all credit deals for a specific account
  */
+// @lat: [[data-layer#DeFi data]]
 const [createAccountDealsStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

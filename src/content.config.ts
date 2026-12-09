@@ -371,6 +371,7 @@ const marketDataSchema = z.object({
   p: z.number(),
 });
 
+// @lat: [[data-pipeline#Content collections]]
 const compressMarketData = (assets: any, issuers: any) => {
   return assets.map((asset: any) => {
     const thisIssuer = issuers.find(

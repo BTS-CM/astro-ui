@@ -157,6 +157,7 @@ const FORUM_CHANNEL_PARAM = "channel";
 // channel. One attachment per topic/reply, enforced by the shape.
 const FORUM_ATTACH_TYPES = ["asset", "pair", "pool", "offer", "barter"];
 
+// @lat: [[ui-components#Social components]]
 function AttachTypeIcon({ type, className }) {
   const Icon =
     type === "pair"
@@ -171,6 +172,7 @@ function AttachTypeIcon({ type, className }) {
   return <Icon className={className ?? "h-3 w-3"} />;
 }
 
+// @lat: [[ui-components#Social components]]
 function channelFromUrl() {
   try {
     const v = new URLSearchParams(window.location.search).get(
@@ -182,6 +184,7 @@ function channelFromUrl() {
   }
 }
 
+// @lat: [[ui-components#Social components]]
 function threadUrl(channel, threadKey) {
   return `/forum_thread.html?channel=${encodeURIComponent(channel)}&thread=${encodeURIComponent(threadKey)}`;
 }
@@ -373,6 +376,7 @@ const ForumTopicRow = React.memo(function ForumTopicRow({
   );
 });
 
+// @lat: [[ui-components#Social components]]
 export default function Forum(properties) {
   const {
     _assetsBTS = [],

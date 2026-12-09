@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#Explorer and ledger]]
 /**
  * Fetch the `witness_signature` string for a given block from the chain.
  *

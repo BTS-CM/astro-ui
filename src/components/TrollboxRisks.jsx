@@ -19,6 +19,7 @@ import {
 } from "@/stores/customTheme.ts";
 import { sectionAccentStyles } from "@/lib/accentStyles.js";
 
+// @lat: [[ui-components#Social components]]
 function RiskGroup({ title, titleStyle, children }) {
   return (
     <div className="rounded-lg border border-border/60 bg-card/40 p-4 mb-3 last:mb-0">
@@ -33,6 +34,7 @@ function RiskGroup({ title, titleStyle, children }) {
   );
 }
 
+// @lat: [[ui-components#Social components]]
 export default function TrollboxRisks({ page = "trollbox" }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   useStore($customTheme);

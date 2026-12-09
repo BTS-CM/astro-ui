@@ -1,3 +1,4 @@
+// @lat: [[architecture#Chains and node selection]]
 export const chains = {
   bitshares: {
     coreSymbol: "BTS",

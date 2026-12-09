@@ -18,6 +18,7 @@ import {
   BlacklistAuthorityRow,
 } from "./AuthorityRow.jsx";
 
+// @lat: [[ui-components#Asset creation forms]]
 export default function AuthorityListsSection({
   flagWhiteList,
   whitelistAuthorities,

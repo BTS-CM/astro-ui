@@ -11,6 +11,7 @@ const args = process.argv.slice(2);
 const filterLocale = args.find((a) => a.startsWith("--locale="))?.split("=")[1];
 const filterFile = args.find((a) => a.startsWith("--file="))?.split("=")[1];
 
+// @lat: [[i18n#Adding or auditing a language]]
 function flatten(obj, prefix = "") {
   const out = {};
   for (const [k, v] of Object.entries(obj || {})) {
@@ -24,6 +25,7 @@ function flatten(obj, prefix = "") {
   return out;
 }
 
+// @lat: [[i18n#Adding or auditing a language]]
 function getLocaleDirs() {
   if (!fs.existsSync(LOCALES_DIR)) return [];
   return fs
@@ -34,12 +36,14 @@ function getLocaleDirs() {
     .filter((n) => (filterLocale ? n === filterLocale : true));
 }
 
+// @lat: [[i18n#Adding or auditing a language]]
 function getFilesForLocale(locale) {
   const dir = path.join(LOCALES_DIR, locale);
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => f.replace(/\.json$/, "")).filter((b) => (filterFile ? b === filterFile : true));
 }
 
+// @lat: [[i18n#Adding or auditing a language]]
 function readJson(filePath) {
   try {
     return JSON.parse(fs.readFileSync(filePath, "utf8"));

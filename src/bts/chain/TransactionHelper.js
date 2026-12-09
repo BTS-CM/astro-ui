@@ -15,6 +15,7 @@ import { Signature } from "../ecc";
 import { ops } from "../serializer";
 import { Apis } from "../ws";
 
+// @lat: [[bts-chain#TransactionHelper]]
 var helper = {};
 
 helper.unique_nonce_entropy = null;

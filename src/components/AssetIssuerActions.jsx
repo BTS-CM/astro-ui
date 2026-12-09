@@ -55,6 +55,7 @@ import {
 
 const CORE_PRECISION = 5;
 
+// @lat: [[ui-components#Trading and market components]]
 function preventNegativeKeys(event) {
   if (
     event.key === "-" ||
@@ -66,6 +67,7 @@ function preventNegativeKeys(event) {
   }
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function sanitizeNonNegativeValue(value) {
   if (value === "" || value === null || value === undefined) {
     return "";
@@ -81,6 +83,7 @@ function sanitizeNonNegativeValue(value) {
   return str;
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function handleNonNegativeChange(setter) {
   return (event) => {
     const sanitized = sanitizeNonNegativeValue(event.target.value);
@@ -90,6 +93,7 @@ function handleNonNegativeChange(setter) {
   };
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function isPositiveAmount(value) {
   if (value === "" || value === null || value === undefined) {
     return false;
@@ -98,6 +102,7 @@ function isPositiveAmount(value) {
   return !Number.isNaN(num) && num > 0;
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function parseDescription(description) {
   if (!description) return { raw: "", parsed: null };
 
@@ -122,6 +127,7 @@ function parseDescription(description) {
 }
 
 
+// @lat: [[ui-components#Trading and market components]]
 function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, asset, priceFeederAccounts, priceFeederIndex, onSelect }) {
     const priceFeed = bitassetData.feeds[index];
     if (
@@ -189,6 +195,7 @@ function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, 
 }
 const MemoAssetIssuerPriceFeedRow = React.memo(AssetIssuerPriceFeedRow);
 
+// @lat: [[ui-components#Trading and market components]]
 function AssetIssuerPriceFeederRow({ index, style, priceFeedPublishers, onRemove }) {
     let res = priceFeedPublishers[index];
     if (!res) {
@@ -238,6 +245,7 @@ function AssetIssuerPriceFeederRow({ index, style, priceFeedPublishers, onRemove
 }
 const MemoAssetIssuerPriceFeederRow = React.memo(AssetIssuerPriceFeederRow);
 
+// @lat: [[ui-components#Trading and market components]]
 function AssetIssuerActions(props) {
   const {
     asset,

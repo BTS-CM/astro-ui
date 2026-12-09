@@ -17,6 +17,7 @@ import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AccountSearch from "@/components/AccountSearch.jsx";
 import { FeeSharingWhitelistRow } from "./AuthorityRow.jsx";
 
+// @lat: [[ui-components#Asset creation forms]]
 export default function ExtensionsSection({
   flagChargeMarketFee,
   commission,

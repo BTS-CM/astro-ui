@@ -48,6 +48,7 @@ const EXTRA_PARAM_LABELS = {
   membership_lifetime_fee: "Lifetime membership fee",
 };
 
+// @lat: [[ui-components#Blockchain overview components]]
 function extraParamLabel(key) {
   return EXTRA_PARAM_LABELS[key] || key.replace(/_/g, " ");
 }
@@ -74,6 +75,7 @@ const OP_FAMILY_TINT = {
   info: "border-[hsl(var(--accent-info)/0.35)] bg-[hsl(var(--accent-info)/0.1)] text-[hsl(var(--accent-info-fg))]",
 };
 
+// @lat: [[ui-components#Blockchain overview components]]
 function opFamilyTint(opId) {
   for (const [family, ids] of Object.entries(OP_FAMILY_IDS)) {
     if (ids.has(opId)) return OP_FAMILY_TINT[family];
@@ -81,6 +83,7 @@ function opFamilyTint(opId) {
   return null;
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 function formatFee(satoshis, symbol) {
   return `${humanReadableFloat(Number(satoshis), 5).toFixed(5)} ${symbol}`;
 }
@@ -88,6 +91,7 @@ function formatFee(satoshis, symbol) {
 const DESKTOP_GRID =
   "grid grid-cols-[56px_minmax(0,1fr)_repeat(4,minmax(130px,1fr))] gap-3 items-center";
 
+// @lat: [[ui-components#Blockchain overview components]]
 function DesktopRow({ index, style, rows, symbol, ltmFactor }) {
   const row = rows[index];
   if (!row) return null;
@@ -161,6 +165,7 @@ function DesktopRow({ index, style, rows, symbol, ltmFactor }) {
   );
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 function MobileRow({ index, style, rows, symbol, ltmFactor }) {
   const row = rows[index];
   if (!row) return null;
@@ -252,6 +257,7 @@ function MobileRow({ index, style, rows, symbol, ltmFactor }) {
   );
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 export default function NetworkFees() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 

@@ -21,11 +21,13 @@
 
 type IdFn<T> = (item: T) => string | number | null | undefined;
 
+// @lat: [[lib#Stability helpers]]
 function defaultId<T>(item: T): string | number | null | undefined {
   const v = (item as any)?.id ?? (item as any)?.key;
   return typeof v === "string" || typeof v === "number" ? v : undefined;
 }
 
+// @lat: [[lib#Stability helpers]]
 function shallowRowEqual(a: any, b: any): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return a === b;
@@ -42,6 +44,7 @@ function shallowRowEqual(a: any, b: any): boolean {
   return true;
 }
 
+// @lat: [[lib#Stability helpers]]
 /** Boolean equality for id-ordered lists. Suitable as `store.eq`. */
 export function listEqual<T>(a: T[] | null | undefined, b: T[] | null | undefined, idFn: IdFn<T> = defaultId): boolean {
   if (a === b) return true;
@@ -57,6 +60,7 @@ export function listEqual<T>(a: T[] | null | undefined, b: T[] | null | undefine
   return true;
 }
 
+// @lat: [[lib#Stability helpers]]
 /** Boolean equality for flat records. Suitable as `store.eq`. */
 export function recordEqual<T extends Record<string, any>>(a: T, b: T): boolean {
   if (a === b) return true;
@@ -70,6 +74,7 @@ export function recordEqual<T extends Record<string, any>>(a: T, b: T): boolean 
   return true;
 }
 
+// @lat: [[lib#Stability helpers]]
 /**
  * setState updater form of `listEqual`: returns `prev` when `next` carries
  * the same ids in the same order with shallow-equal rows; else `next`.
@@ -81,6 +86,7 @@ export function stableArray<T>(prev: T[] | null | undefined, next: T[], idFn: Id
   return listEqual(prev, next, idFn) ? (prev as T[]) : next;
 }
 
+// @lat: [[lib#Stability helpers]]
 /**
  * Merge a tail fetch into `prev`, returning `prev` untouched when the tail
  * contributes nothing new. Otherwise returns the merged, sorted, capped
@@ -114,6 +120,7 @@ export function stableMergeTail<T>(
   return merged.length > cap ? merged.slice(0, cap) : merged;
 }
 
+// @lat: [[lib#Stability helpers]]
 /** setState updater form of `recordEqual`. */
 export function stableRecord<T extends Record<string, any>>(prev: T, next: T): T {
   return recordEqual(prev, next) ? prev : next;

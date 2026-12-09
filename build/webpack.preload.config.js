@@ -1,3 +1,4 @@
+// @lat: [[app-shell#Build and dev scripts]]
 const path = require('path');
 const FriendlyErrorsWebpackPlugin = require('@soda/friendly-errors-webpack-plugin');
 

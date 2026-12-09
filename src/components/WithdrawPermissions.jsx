@@ -51,6 +51,7 @@ import WithdrawDialog from "./WithdrawDialog.jsx";
 import { Shield, ShieldCheck, ShieldAlert, Clock, ArrowUpRight, ArrowDownLeft, Trash2, FileCheck } from "lucide-react";
 
 
+// @lat: [[ui-components#Account and wallet components]]
 function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions, assets, accounts, t, onEdit }) {
     const currentWithdrawPermission = payerWithdrawalPermissions[index];
     const withdrawAsset = assets.find(
@@ -247,6 +248,7 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
 }
 const MemoPayingWithdrawPermissionRow = React.memo(PayingWithdrawPermissionRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermissions, assets, t, usr }) {
     const currentWithdrawPermission = receivingWithdrawalPermissions[index];
     const withdrawAsset = assets.find(
@@ -434,6 +436,7 @@ function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermi
 }
 const MemoReceivingWithdrawPermissionRow = React.memo(ReceivingWithdrawPermissionRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function WithdrawPermissions(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -793,6 +796,7 @@ export default function WithdrawPermissions(properties) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 // Helper function to format seconds into human-readable duration
 function formatDuration(seconds) {
   const days = Math.floor(seconds / 86400);

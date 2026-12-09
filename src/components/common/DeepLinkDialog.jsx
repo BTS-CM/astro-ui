@@ -147,6 +147,7 @@ const operationNumbers = {
   limit_order_update: 77,
 };
 
+// @lat: [[ui-components#Shared widgets]]
 /**
  * Launches a dialog prompt, generating a deep link for the given operation.
  * Buttons link to the Beet/BeetVault multiwallets

@@ -1,5 +1,6 @@
 import { nanoquery } from "@nanostores/query";
 
+// @lat: [[data-layer#Market and DEX data]]
 const [createTopMarketsStore] = nanoquery({
   fetcher: async (chain) => {
     if (!(window as any).electron) {

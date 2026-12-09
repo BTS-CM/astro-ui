@@ -2,18 +2,21 @@ import * as React from "react"
 import { cn } from "cn"
 import { HoverCard as HoverCardPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function HoverCard({
   ...props
 }) {
   return <HoverCardPrimitive.Root data-slot="hover-card" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function HoverCardTrigger({
   ...props
 }) {
   return (<HoverCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function HoverCardContent({
   className,
   align = "center",

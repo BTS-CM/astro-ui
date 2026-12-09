@@ -7,6 +7,7 @@ import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { $blockList } from "@/stores/blocklist";
 
+// @lat: [[data-layer#Account and user data]]
 async function getBlockedaccounts(chain: string, node: string) {
   return new Promise(async (resolve, reject) => {
     let _existingBlockList = $blockList.get();

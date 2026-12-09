@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { Menubar as MenubarPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function Menubar({
   className,
   ...props
@@ -18,30 +19,35 @@ function Menubar({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarMenu({
   ...props
 }) {
   return <MenubarPrimitive.Menu data-slot="menubar-menu" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarGroup({
   ...props
 }) {
   return <MenubarPrimitive.Group data-slot="menubar-group" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarPortal({
   ...props
 }) {
   return <MenubarPrimitive.Portal data-slot="menubar-portal" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarRadioGroup({
   ...props
 }) {
   return (<MenubarPrimitive.RadioGroup data-slot="menubar-radio-group" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarTrigger({
   className,
   ...props
@@ -57,6 +63,7 @@ function MenubarTrigger({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarContent({
   className,
   align = "start",
@@ -80,6 +87,7 @@ function MenubarContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarItem({
   className,
   inset,
@@ -99,6 +107,7 @@ function MenubarItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarCheckboxItem({
   className,
   children,
@@ -125,6 +134,7 @@ function MenubarCheckboxItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarRadioItem({
   className,
   children,
@@ -149,6 +159,7 @@ function MenubarRadioItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarLabel({
   className,
   inset,
@@ -163,6 +174,7 @@ function MenubarLabel({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarSeparator({
   className,
   ...props
@@ -175,6 +187,7 @@ function MenubarSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarShortcut({
   className,
   ...props
@@ -187,12 +200,14 @@ function MenubarShortcut({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarSub({
   ...props
 }) {
   return <MenubarPrimitive.Sub data-slot="menubar-sub" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarSubTrigger({
   className,
   inset,
@@ -214,6 +229,7 @@ function MenubarSubTrigger({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function MenubarSubContent({
   className,
   ...props

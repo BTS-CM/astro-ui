@@ -41,6 +41,7 @@ import { humanReadableFloat } from "@/lib/common.js";
 
 const AUTO_REPAY_OPTIONS = [0, 1, 2];
 
+// @lat: [[ui-components#DeFi components]]
 function autoRepayLabel(t, value) {
   if (value === 0) return t("CreditOffer:cardContent.noAutoRepayment");
   if (value === 1) return t("CreditOffer:cardContent.onlyFullRepayment");
@@ -48,6 +49,7 @@ function autoRepayLabel(t, value) {
   return `#${value}`;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function autoRepayMessage(t, value) {
   if (value === 0)
     return t("CreditOffer:cardContent.noAutoRepaymentMessage");
@@ -58,6 +60,7 @@ function autoRepayMessage(t, value) {
   return "";
 }
 
+// @lat: [[ui-components#DeFi components]]
 export default function EditCreditDeal(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

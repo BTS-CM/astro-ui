@@ -9,10 +9,12 @@
 
 import { packAccountStorageMap } from "../bts/serializer/customOperations.js";
 
+// @lat: [[lib#Trollbox attachments]]
 function isAccountId(v) {
   return typeof v === "string" && /^1\.2\.\d+$/.test(v);
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /**
  * Build a single-op custom removal transaction body.
  * Throws on malformed inputs. `opId` is ignored by the plugin (pass the

@@ -47,6 +47,7 @@ const STRENGTH_COLORS = [
   "bg-[hsl(var(--accent-success-fg))]",
 ];
 
+// @lat: [[ui-components#Account and wallet components]]
 function PasswordFields({ t, password, setPassword, confirm, setConfirm }) {
   const [show, setShow] = useState(false);
   const meter = useMemo(() => strength(password), [password]);
@@ -114,6 +115,7 @@ function PasswordFields({ t, password, setPassword, confirm, setConfirm }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function BlindAccounts({ chain }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const accounts = useStore($blindAccounts);
@@ -271,6 +273,7 @@ export default function BlindAccounts({ chain }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function AccountRow({ t, account, onRemove, onBackup }) {
   const [copied, setCopied] = useState(false);
   const copyTimer = useRef(null);
@@ -322,6 +325,7 @@ function AccountRow({ t, account, onRemove, onBackup }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function CreateDialog({ t, chain, open, setOpen, onError }) {
   const [label, setLabel] = useState("");
   const [brainKey, setBrainKey] = useState("");
@@ -443,6 +447,7 @@ function CreateDialog({ t, chain, open, setOpen, onError }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function ImportDialog({ t, chain, open, setOpen, onError }) {
   const [label, setLabel] = useState("");
   const [brainKey, setBrainKey] = useState("");
@@ -554,6 +559,7 @@ function ImportDialog({ t, chain, open, setOpen, onError }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function RestoreDialog({ t, chain, open, setOpen, onError }) {
   const [error, setLocalError] = useState("");
 

@@ -91,6 +91,7 @@ const $favouritePairs = persistentMap<StoredPairs>(
   }
 );
 
+// @lat: [[stores#Favourites and history]]
 function addFavouriteAsset(chain: string, asset: Asset) {
   const assets = $favouriteAssets.get()[chain] ?? [];
   if (assets.find((a) => a.id === asset.id)) {
@@ -102,6 +103,7 @@ function addFavouriteAsset(chain: string, asset: Asset) {
   $favouriteAssets.set({ ...$favouriteAssets.get(), [chain]: [...assets, asset] });
 }
 
+// @lat: [[stores#Favourites and history]]
 function removeFavouriteAsset(chain: string, asset: Asset) {
   const assets = $favouriteAssets.get()[chain] ?? [];
   if (!assets.some((a) => a.id === asset.id)) {
@@ -113,6 +115,7 @@ function removeFavouriteAsset(chain: string, asset: Asset) {
   });
 }
 
+// @lat: [[stores#Favourites and history]]
 function addFavouriteUser(chain: string, user: User) {
   const users = $favouriteUsers.get()[chain] ?? [];
   if (users.find((u) => u.id === user.id)) {
@@ -121,6 +124,7 @@ function addFavouriteUser(chain: string, user: User) {
   $favouriteUsers.set({ ...$favouriteUsers.get(), [chain]: [...users, user] });
 }
 
+// @lat: [[stores#Favourites and history]]
 function removeFavouriteUser(chain: string, user: User) {
   const users = $favouriteUsers.get()[chain] ?? [];
   if (!users.some((u) => u.id === user.id)) {
@@ -132,6 +136,7 @@ function removeFavouriteUser(chain: string, user: User) {
   });
 }
 
+// @lat: [[stores#Favourites and history]]
 function addFavouritePair(chain: string, pair: MarketPair) {
   if (!pair || !pair.includes("_")) return;
   const pairs = $favouritePairs.get()[chain] ?? [];
@@ -140,6 +145,7 @@ function addFavouritePair(chain: string, pair: MarketPair) {
   $favouritePairs.set({ ...$favouritePairs.get(), [chain]: [...pairs, normalized] });
 }
 
+// @lat: [[stores#Favourites and history]]
 function removeFavouritePair(chain: string, pair: MarketPair) {
   const pairs = $favouritePairs.get()[chain] ?? [];
   const normalized = pair.toUpperCase();

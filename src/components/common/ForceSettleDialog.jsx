@@ -24,6 +24,7 @@ import {
   assetAmountRegex,
 } from "@/lib/common.js";
 
+// @lat: [[ui-components#Shared widgets]]
 function formatDelay(seconds) {
   const s = Number(seconds) || 0;
   if (s <= 0) return "0m";
@@ -32,6 +33,7 @@ function formatDelay(seconds) {
   return `${Math.round((s / 86400) * 10) / 10}d`;
 }
 
+// @lat: [[ui-components#Shared widgets]]
 /**
  * Collateral units per 1 debt unit from a feed settlement_price.
  * Feed convention is base = debt leg, quote = collateral leg, but orient
@@ -61,6 +63,7 @@ function feedRateCollateralPerDebt(feedPrice, debtId, collateralId, debtPrec, co
   return quoteHuman / baseHuman;
 }
 
+// @lat: [[ui-components#Shared widgets]]
 export default function ForceSettleDialog({
   open,
   onClose,

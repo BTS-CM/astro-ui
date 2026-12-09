@@ -254,6 +254,7 @@ const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, po
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function CustomPoolOverview(properties) {
   const {
     _assetsBTS,

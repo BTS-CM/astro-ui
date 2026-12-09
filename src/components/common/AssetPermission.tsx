@@ -27,6 +27,7 @@ interface MakeHoverProps {
   children: React.ReactNode;
 }
 
+// @lat: [[ui-components#Shared widgets]]
 export default function AssetPermission({
   alreadyDisabled,
   id,

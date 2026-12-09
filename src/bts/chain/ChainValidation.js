@@ -8,6 +8,7 @@
  * Modernized: ES module, native methods, no external dependencies.
  */
 
+// @lat: [[bts-chain#Object model helpers]]
 const id_regex = /\b\d+\.\d+\.(\d+)\b/;
 
 const chainValidation = {

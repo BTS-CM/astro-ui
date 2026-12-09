@@ -49,6 +49,7 @@ import {
 } from "@/nanoeffects/Explorer.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 
+// @lat: [[ui-components#Blockchain overview components]]
 function JSONDialog({ open, onOpenChange, title, subtitle, jsonData, favControl }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const [copied, setCopied] = useState(false);
@@ -102,6 +103,7 @@ function JSONDialog({ open, onOpenChange, title, subtitle, jsonData, favControl 
   );
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 function SectionCard({ icon: Icon, accent, title, description, children }) {
   return (
     <Card className="relative overflow-hidden border-border bg-card/60 backdrop-blur">
@@ -122,6 +124,7 @@ function SectionCard({ icon: Icon, accent, title, description, children }) {
   );
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 export default function Explorer() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore($currentUser.subscribe, $currentUser.get, () => true);

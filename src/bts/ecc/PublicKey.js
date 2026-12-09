@@ -16,6 +16,7 @@ import { Buffer } from "buffer";
 
 const NULL_KEY_HEX = "000000000000000000000000000000000000000000000000000000000000000000";
 
+// @lat: [[bts-ecc#Public keys]]
 class PublicKey {
   /** @param {Point} public key */
   constructor(Q) {

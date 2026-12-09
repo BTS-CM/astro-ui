@@ -37,12 +37,14 @@ export const FORUM_CHANNELS = [
   { id: "dev" },
 ];
 
+// @lat: [[lib#Forum content]]
 export function isForumChannel(id) {
   return (
     typeof id === "string" && FORUM_CHANNELS.some((c) => c.id === id)
   );
 }
 
+// @lat: [[lib#Forum content]]
 /** Index catalog for a channel: the only messages in it are topics
  *  (ad + OP unified in a single object). */
 export function forumChannelCatalog(channelId) {
@@ -52,12 +54,14 @@ export function forumChannelCatalog(channelId) {
   return `forum-${channelId}`;
 }
 
+// @lat: [[lib#Forum content]]
 /** Canonical hash preimage. Separator `|` cannot appear in either side:
  *  account ids match /^1\.2\.\d+$/ and thread keys match /^\d+-[0-9a-f]{6}$/. */
 export function threadHashInput(accountId, threadKey) {
   return `${accountId}|${threadKey}`;
 }
 
+// @lat: [[lib#Forum content]]
 /** First 16 lowercase hex chars of SHA256(accountId|threadKey) — 64-bit,
  *  collision-negligible, keeps catalogs short. Frozen at v1: changing the
  *  algo or truncation orphans existing threads. */
@@ -71,12 +75,14 @@ export function threadHash(accountId, threadKey) {
   );
 }
 
+// @lat: [[lib#Forum content]]
 /** Reply catalog for a thread, or null when the inputs are malformed. */
 export function forumTopicCatalog(accountId, threadKey) {
   const h = threadHash(accountId, threadKey);
   return h ? `forum-topic-${h}` : null;
 }
 
+// @lat: [[lib#Forum content]]
 /** Display noun for an attachment kind ("pair" → "trading pair").
  *  Used for hover text; callers translate via Forum:attachNoun* keys. */
 export function attachmentNoun(type) {
@@ -96,11 +102,13 @@ export function attachmentNoun(type) {
   }
 }
 
+// @lat: [[lib#Forum content]]
 /** True when `catalog` is a well-formed thread-reply catalog name. */
 export function isForumTopicCatalog(catalog) {
   return typeof catalog === "string" && /^forum-topic-[0-9a-f]{16}$/.test(catalog);
 }
 
+// @lat: [[lib#Forum content]]
 /**
  * Verify a thread pointer: does `catalog` equal the catalog derived from
  * the topic's chain-stamped author account + key? Mismatch → hide.
@@ -112,10 +120,12 @@ export function verifyThreadCatalog(topicAccount, topicKey, catalog) {
   return forumTopicCatalog(topicAccount, topicKey) === catalog;
 }
 
+// @lat: [[lib#Forum content]]
 export function isAccountId(v) {
   return typeof v === "string" && /^1\.2\.\d+$/.test(v);
 }
 
+// @lat: [[lib#Forum content]]
 /** buildMessageKey format: "<ms>-<rand6hex>". */
 export function isThreadKey(v) {
   return typeof v === "string" && /^\d+-[0-9a-f]{6}$/.test(v);
@@ -130,6 +140,7 @@ export const FORUM_TEXT_MAX_BYTES = 256 * 1024;
 // Legacy char cap, kept for reference only (no longer enforced).
 export const FORUM_TEXT_MAX_CHARS = 1500;
 
+// @lat: [[lib#Forum content]]
 function utf8ByteLength(str) {
   if (typeof TextEncoder !== "undefined") {
     return new TextEncoder().encode(str).length;
@@ -141,10 +152,12 @@ function utf8ByteLength(str) {
   return unescape(encodeURIComponent(str)).length;
 }
 
+// @lat: [[lib#Forum content]]
 function isPlainObject(v) {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
+// @lat: [[lib#Forum content]]
 function hasExactKeys(obj, keys) {
   const actual = Object.keys(obj).sort();
   const expected = [...keys].sort();
@@ -154,6 +167,7 @@ function hasExactKeys(obj, keys) {
   );
 }
 
+// @lat: [[lib#Forum content]]
 function isTitleString(v) {
   if (typeof v !== "string") {
     return false;
@@ -162,6 +176,7 @@ function isTitleString(v) {
   return t.length >= FORUM_TITLE_MIN && t.length <= FORUM_TITLE_MAX;
 }
 
+// @lat: [[lib#Forum content]]
 function isTextString(v) {
   if (typeof v !== "string") {
     return false;
@@ -173,6 +188,7 @@ function isTextString(v) {
   return utf8ByteLength(t) <= FORUM_TEXT_MAX_BYTES;
 }
 
+// @lat: [[lib#Forum content]]
 /**
  * Validate a raw topic value (from a `forum-<channel>` catalog).
  * Shape is {title, text} with an optional `attach` (trollbox attachment
@@ -205,6 +221,7 @@ export function validateTopicShape(raw, validateAttachment) {
   return out;
 }
 
+// @lat: [[lib#Forum content]]
 /**
  * Validate a raw reply value (from a `forum-topic-<hash>` catalog).
  * Shape is {text} with an optional `attach`. Threading is a `> ` quote

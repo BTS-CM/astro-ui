@@ -1,3 +1,4 @@
+// @lat: [[bts-ws#ChainConfig]]
 var config = {
   core_asset: "ABC",
   address_prefix: "CBA",

@@ -1,5 +1,6 @@
 import { humanReadableFloat, getFlagBooleans as getCommonFlagBooleans, permission_flags as canonicalFlags } from "@/lib/common";
 
+// @lat: [[lib#Operation metadata]]
 function formatAsset(satoshis, symbol, precision = null, addSymbol = true) {
   if (precision == null) {
     precision = 5;
@@ -29,6 +30,7 @@ const uia_permission_mask = [
     "disable_confidential",
 ];
 
+// @lat: [[lib#Operation metadata]]
 /**
  *
  * @param {String} mask
@@ -79,6 +81,7 @@ function getFlagBooleans(mask, isBitAsset = false) {
     return booleans;
 }
 
+// @lat: [[lib#Operation metadata]]
 /**
  *
  * @param {Array} accountResults

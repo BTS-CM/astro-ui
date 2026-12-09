@@ -53,6 +53,7 @@ import { humanReadableFloat, debounce } from "@/lib/common";
 import ExternalLink from "./common/ExternalLink.jsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 
+// @lat: [[ui-components#Governance components]]
 function formatDate(dateStr) {
   if (!dateStr) return "";
   const datePart = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
@@ -301,6 +302,7 @@ const WorkerRow = memo(function WorkerRow({
   );
 });
 
+// @lat: [[ui-components#Governance components]]
 export default function Witnesses(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

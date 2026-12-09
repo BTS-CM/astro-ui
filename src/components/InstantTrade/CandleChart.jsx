@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { EnterFullScreenIcon, ExitFullScreenIcon } from "@radix-ui/react-icons";
 import { List } from "react-window";
 
+// @lat: [[ui-components#Instant trade and charts]]
 function bucketSecToTimeframe(sec) {
   switch (sec) {
     case 60: return "1m";
@@ -216,6 +217,7 @@ const PARAM_TOKENS = [
   ["stop", "param_stop"],
 ];
 
+// @lat: [[ui-components#Instant trade and charts]]
 function localizedDesc(desc, t) {
   let out = desc;
   for (const [token, key] of PARAM_TOKENS) {
@@ -227,6 +229,7 @@ function localizedDesc(desc, t) {
   return out;
 }
 
+// @lat: [[ui-components#Instant trade and charts]]
 function IndicatorRow({ index, style, indicators, enabledSet, toggle, t }) {
   const item = indicators[index];
   if (!item) return null;
@@ -253,6 +256,7 @@ function IndicatorRow({ index, style, indicators, enabledSet, toggle, t }) {
   );
 }
 
+// @lat: [[ui-components#Instant trade and charts]]
 export default function CandleChart({
   candles,
   buckets,

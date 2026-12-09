@@ -1,3 +1,4 @@
+// @lat: [[lib#Operation metadata]]
 /**
  * Returns the value of a nested property within an object, given a string path.
  * @param {Object} obj - The object to search for the property.
@@ -14,6 +15,7 @@ const get = (obj, path, defaultValue = undefined) => {
   return result !== undefined && result !== obj ? result : defaultValue;
 };
 
+// @lat: [[lib#Operation metadata]]
 /*
  * Returns a visualization for the input data.
  * @param {Object} operation

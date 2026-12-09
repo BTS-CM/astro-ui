@@ -158,6 +158,7 @@ const REPLY_PAGE_SIZE = 50;
 // One attachment per topic/reply, enforced by the shape.
 const FORUM_ATTACH_TYPES = ["asset", "pair", "pool", "offer", "barter"];
 
+// @lat: [[ui-components#Social components]]
 function AttachTypeIcon({ type, className }) {
   const Icon =
     type === "pair"
@@ -185,6 +186,7 @@ const ATTACH_ACTION_LABELS = {
   proceed: "attachActionProceed",
 };
 
+// @lat: [[ui-components#Social components]]
 function paramsFromUrl() {
   try {
     const q = new URLSearchParams(window.location.search);
@@ -198,6 +200,7 @@ function paramsFromUrl() {
   }
 }
 
+// @lat: [[ui-components#Social components]]
 function quoteBlock(text, maxChars = 400) {
   const clipped =
     text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
@@ -207,6 +210,7 @@ function quoteBlock(text, maxChars = 400) {
     .join("\n");
 }
 
+// @lat: [[ui-components#Social components]]
 function ReplyBody({ text, dark }) {
   return (
     <div className="min-w-0">
@@ -215,6 +219,7 @@ function ReplyBody({ text, dark }) {
   );
 }
 
+// @lat: [[ui-components#Social components]]
 function TipButton({ account, displayAuthor, currentUserId, loggedIn, t, onTip }) {
   if (!loggedIn || !account || account === currentUserId) {
     return null;
@@ -236,6 +241,7 @@ function TipButton({ account, displayAuthor, currentUserId, loggedIn, t, onTip }
   );
 }
 
+// @lat: [[ui-components#Social components]]
 export default function ForumThread(properties) {
   const {
     _assetsBTS = [],

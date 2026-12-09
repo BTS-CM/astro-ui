@@ -41,6 +41,7 @@ const allowedDomains = [
   "https://blog.ipfs.io/2021-04-05-storing-nfts-on-ipfs/",
 ];
 
+// @lat: [[ui-components#Shared widgets]]
 /**
  * Launches a dialog prompt, prompting the user to verify their intent to launch a new tab to an external web resource
  */

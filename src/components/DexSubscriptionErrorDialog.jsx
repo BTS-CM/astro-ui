@@ -9,6 +9,7 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
+// @lat: [[ui-components#Trading and market components]]
 export default function DexSubscriptionErrorDialog({ open, error, onOpenChange }) {
   const handleRedirect = () => {
     window.location.href = "/nodes.html";

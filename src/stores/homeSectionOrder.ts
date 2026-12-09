@@ -16,6 +16,7 @@ export const DEFAULT_SECTION_ORDER = [
   "settings",
 ];
 
+// @lat: [[stores#Visual preferences]]
 function isValidOrder(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
@@ -24,6 +25,7 @@ function isValidOrder(value: unknown): value is string[] {
   );
 }
 
+// @lat: [[stores#Visual preferences]]
 /**
  * Remove unknown ids, drop duplicates, and append any missing default
  * sections at the end (forward-compat when a new section is added).
@@ -43,6 +45,7 @@ export function sanitizeSectionOrder(order: unknown): string[] {
   return clean;
 }
 
+// @lat: [[stores#Visual preferences]]
 /** Move the entry at `from` to `to` (pure helper, tested via drag end). */
 export function moveSectionOrder(order: string[], from: number, to: number): string[] {
   if (from === to) return order;
@@ -68,6 +71,7 @@ export const $homeSectionOrder = persistentAtom<string[]>(
   }
 );
 
+// @lat: [[stores#Visual preferences]]
 export function setSectionOrder(order: string[]) {
   $homeSectionOrder.set(sanitizeSectionOrder(order));
 }

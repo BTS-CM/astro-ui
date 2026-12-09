@@ -15,12 +15,14 @@ import {
 
 const Combobox = ComboboxPrimitive.Root
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxValue({
   ...props
 }) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxTrigger({
   className,
   children,
@@ -39,6 +41,7 @@ function ComboboxTrigger({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxClear({
   className,
   ...props
@@ -54,6 +57,7 @@ function ComboboxClear({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxInput({
   className,
   children,
@@ -84,6 +88,7 @@ function ComboboxInput({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxContent({
   className,
   side = "bottom",
@@ -115,6 +120,7 @@ function ComboboxContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxList({
   className,
   ...props
@@ -130,6 +136,7 @@ function ComboboxList({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxItem({
   className,
   children,
@@ -156,6 +163,7 @@ function ComboboxItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxGroup({
   className,
   ...props
@@ -163,6 +171,7 @@ function ComboboxGroup({
   return (<ComboboxPrimitive.Group data-slot="combobox-group" className={cn(className)} {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxLabel({
   className,
   ...props
@@ -178,12 +187,14 @@ function ComboboxLabel({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxCollection({
   ...props
 }) {
   return (<ComboboxPrimitive.Collection data-slot="combobox-collection" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxEmpty({
   className,
   ...props
@@ -199,6 +210,7 @@ function ComboboxEmpty({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxSeparator({
   className,
   ...props
@@ -211,6 +223,7 @@ function ComboboxSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxChips({
   className,
   ...props
@@ -226,6 +239,7 @@ function ComboboxChips({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxChip({
   className,
   children,
@@ -253,6 +267,7 @@ function ComboboxChip({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ComboboxChipsInput({
   className,
   children,
@@ -266,6 +281,7 @@ function ComboboxChipsInput({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function useComboboxAnchor() {
   return React.useRef(null);
 }

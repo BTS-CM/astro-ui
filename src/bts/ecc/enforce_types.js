@@ -1,3 +1,4 @@
+// @lat: [[bts-ecc#Type guards and barrel]]
 export default function enforce(type, value) {
     // Copied from https://github.com/bitcoinjs/bitcoinjs-lib
     switch (type) {
@@ -41,6 +42,7 @@ export default function enforce(type, value) {
     );
 }
 
+// @lat: [[bts-ecc#Type guards and barrel]]
 function getName(fn) {
     // Why not fn.name: https://kangax.github.io/compat-table/es6/#function_name_property
     var match = fn.toString().match(/function (.*?)\(/);

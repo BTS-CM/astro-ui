@@ -31,6 +31,7 @@ export interface RecentBlock {
   [key: string]: any;
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 /** Graphene block ids: first 4 bytes = block number, big-endian hex. */
 export function blockNumberFromId(blockId: string): number | null {
   try {
@@ -56,6 +57,7 @@ export interface RecentBlocksSubscription {
   catchUp: (fromBlock?: number) => Promise<"emitted" | "empty" | "failed">;
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 function chunkedGetBlocks(
   api: any,
   from: number,
@@ -83,10 +85,12 @@ function chunkedGetBlocks(
   })();
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 export function toEmitBatch(results: any[]): RecentBlock[] {
   return results.filter(Boolean) as RecentBlock[];
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 export async function subscribeRecentBlocks(
   chain: string,
   onUpdate: (blocks: RecentBlock[]) => void,
@@ -139,6 +143,7 @@ export async function subscribeRecentBlocks(
   };
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 async function subscribeRecentBlocksDirect(
   chain: string,
   onUpdate: (blocks: RecentBlock[]) => void,

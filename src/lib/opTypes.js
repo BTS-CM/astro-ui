@@ -1,3 +1,4 @@
+// @lat: [[lib#Operation metadata]]
 const opTypes = {
   0: "Transfer",
   1: "Limit order create",

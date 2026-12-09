@@ -32,6 +32,7 @@ import btsPools from "@/data/bitshares/pools.json";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopPoolSwapsStore } from "@/nanoeffects/TopPoolSwaps.ts";
 
+// @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopPools() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

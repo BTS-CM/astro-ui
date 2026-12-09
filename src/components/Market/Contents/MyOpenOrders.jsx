@@ -8,6 +8,7 @@ import { TrendingDown, TrendingUp, Inbox } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MyOpenOrders(properties) {
   const {
     type,

@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#DeFi data]]
 function getCollateralBids(
   chain: string,
   assetID: string,

@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#Governance data]]
 function getWorkerProposals(chain: string, specificNode?: string | null) {
   return new Promise(async (resolve, reject) => {
     let node = specificNode

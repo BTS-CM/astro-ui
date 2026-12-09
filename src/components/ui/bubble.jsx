@@ -2,6 +2,7 @@ import * as React from "react";
 import { cva } from "class-variance-authority";
 import { cn } from "cn";
 import { Slot } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function BubbleGroup({
   className,
   ...props
@@ -24,6 +25,7 @@ const bubbleVariants = cva("group/bubble relative flex w-fit max-w-[80%] min-w-0
     variant: "default"
   }
 });
+// @lat: [[ui-components#UI primitives]]
 function Bubble({
   variant = "default",
   align = "start",
@@ -34,6 +36,7 @@ function Bubble({
     variant
   }), className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function BubbleContent({
   asChild = false,
   className,
@@ -58,6 +61,7 @@ const bubbleReactionsVariants = cva("absolute z-10 flex w-fit shrink-0 items-cen
     align: "end"
   }
 });
+// @lat: [[ui-components#UI primitives]]
 function BubbleReactions({
   side = "bottom",
   align = "end",

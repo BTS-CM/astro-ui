@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "cn";
+// @lat: [[ui-components#UI primitives]]
 function Textarea({
   className,
   ...props

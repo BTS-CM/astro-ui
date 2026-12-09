@@ -17,6 +17,7 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.jsx";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export default function SmartcoinOptionsSection({
   editing,
   hasEditedBitassetOptions,

@@ -52,17 +52,20 @@ import { humanReadableFloat } from "@/lib/common";
 const MAX_WORKER_NAME_LENGTH = 63;
 const MAX_URL_LENGTH = 127;
 
+// @lat: [[ui-components#Governance components]]
 // Helper to safely parse number inputs
 const safeParseInt = (value, defaultValue = 0) => {
   const parsed = parseInt(value, 10);
   return isNaN(parsed) ? defaultValue : parsed;
 };
 
+// @lat: [[ui-components#Governance components]]
 const safeParseFloat = (value, defaultValue = 0.0) => {
   const parsed = parseFloat(value);
   return isNaN(parsed) ? defaultValue : parsed;
 };
 
+// @lat: [[ui-components#Governance components]]
 /**
  * WorkerCreate component enables users to create worker proposals on the Bitshares blockchain.
  */

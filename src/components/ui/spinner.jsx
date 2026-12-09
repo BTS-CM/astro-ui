@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { Loader2Icon } from "lucide-react";
+// @lat: [[ui-components#UI primitives]]
 function Spinner({
   className,
   ...props

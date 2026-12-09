@@ -10,6 +10,7 @@ import {
 } from "@/bts/chain/chainStoreReady";
 import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
 
+// @lat: [[data-layer#React hooks]]
 /**
  * Skip a poll tick while the tab is hidden; feeds resume on visible.
  * (nanoquery handles this natively for store reads via focus gating; this
@@ -46,6 +47,7 @@ function isBackgrounded(): boolean {
 const DISCONNECT_STALE_MS = 10000;
 const BATCH_TIME = 500;
 
+// @lat: [[data-layer#React hooks]]
 async function seedObjectsIntoCache(api: any, ids: string[], chain: string) {
   const CHUNK = chain === "bitshares" ? 50 : 10;
   let seeded = 0;
@@ -83,6 +85,7 @@ export interface UseChainObjectsLiveOptions {
   specificNode?: string | null;
 }
 
+// @lat: [[data-layer#React hooks]]
 function useReconnect() {
   const [reconnectNonce, setReconnectNonce] = useState(0);
   const attemptReconnect = () => {
@@ -99,6 +102,7 @@ function useReconnect() {
   return { reconnectNonce, attemptReconnect };
 }
 
+// @lat: [[data-layer#React hooks]]
 export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
   const { chain, ids, enabled = true, specificNode } = options;
   const idsKey = JSON.stringify(ids ?? []);
@@ -411,6 +415,7 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
   };
 }
 
+// @lat: [[data-layer#React hooks]]
 /**
  * Live user balances via ChainStore full-account subscription.
  * Output items carry both shapes used across the codebase:

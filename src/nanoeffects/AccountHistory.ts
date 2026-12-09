@@ -1,5 +1,6 @@
 import { nanoquery } from "@nanostores/query";
 
+// @lat: [[data-layer#Account and user data]]
 /**
  * Fetch account history from external elasticsearch server
  * @param chain

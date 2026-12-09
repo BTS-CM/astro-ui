@@ -18,6 +18,7 @@ const alertVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function Alert({
   className,
   variant,
@@ -32,6 +33,7 @@ function Alert({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertTitle({
   className,
   ...props
@@ -44,6 +46,7 @@ function AlertTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDescription({
   className,
   ...props

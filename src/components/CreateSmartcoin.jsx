@@ -76,6 +76,7 @@ const STEP_COLORS = {
   6: { icon: "bg-[hsl(var(--accent-2)/0.15)] text-[hsl(var(--accent-2-fg))] ring-[hsl(var(--accent-2)/0.3)]", badge: "bg-[hsl(var(--accent-2)/0.15)] text-[hsl(var(--accent-2-fg))]", border: "border-[hsl(var(--accent-2)/0.2)]" },
 };
 
+// @lat: [[ui-components#DeFi components]]
 function SectionHeader({ icon: Icon, title, description, step, optional, right }) {
   const colors = STEP_COLORS[step] || STEP_COLORS[1];
   return (
@@ -106,6 +107,7 @@ function SectionHeader({ icon: Icon, title, description, step, optional, right }
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 function SummaryRow({ icon: Icon, label, value, mono }) {
   return (
     <div className="flex items-start gap-3 py-2">
@@ -124,6 +126,7 @@ function SummaryRow({ icon: Icon, label, value, mono }) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getImages(nft_object) {
   if (!nft_object) return [];
   const object_keys = Object.keys(nft_object);
@@ -154,6 +157,7 @@ function getImages(nft_object) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 export default function CreateSmartcoin(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

@@ -53,6 +53,7 @@ const SLIDER_VARIANTS = {
   },
 };
 
+// @lat: [[ui-components#UI primitives]]
 function Slider({
   className,
   variant = "default",

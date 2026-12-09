@@ -87,6 +87,7 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Account and wallet components]]
 function RemoveButton({ onClick, label }) {
   return (
     <TooltipProvider delayDuration={300}>
@@ -111,6 +112,7 @@ function RemoveButton({ onClick, label }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function UserActionsSelect({ userName, t }) {
   const encodedName = encodeURIComponent(userName);
   // Radix drives mouse hover via data-highlighted (the base SelectItem only
@@ -167,6 +169,7 @@ function UserActionsSelect({ userName, t }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function AssetActionsSelect({ item, isSmartCoin, t }) {
   const encodedSymbol = encodeURIComponent(item.symbol);
   const tradeHref = `/dex.html?market=${item.symbol}_${item.symbol === "BTS" ? "HONEST.USD" : "BTS"}`;
@@ -223,6 +226,7 @@ function AssetActionsSelect({ item, isSmartCoin, t }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function PairActionsSelect({ pair, poolId, t }) {
   const pairActionItemCls =
     "cursor-pointer transition-colors data-[highlighted]:bg-[hsl(var(--accent-success)/0.12)] data-[highlighted]:text-[hsl(var(--accent-success-fg))]";
@@ -568,6 +572,7 @@ const FavouriteUserRowDesktop = React.memo(function FavouriteUserRowDesktop({
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function Favourites(properties) {
   const {
     _assetsBTS,

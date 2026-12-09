@@ -1,6 +1,7 @@
 import Apis from "../bts/ws/ApiInstances";
 import TransactionBuilder from "../bts/chain/TransactionBuilder";
 
+// @lat: [[lib#QR codes]]
 /**
  * Generate a transaction object suitable for QR encoding.
  * @param {"bitshares"|"bitshares_testnet"} chain

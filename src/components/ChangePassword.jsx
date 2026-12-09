@@ -40,6 +40,7 @@ import { KeyRound, AlertTriangle, Info, ShieldAlert, CheckCircle2, XCircle } fro
 import { getObjects } from "@/nanoeffects/src/common";
 import { getFullAccountDetails } from "@/nanoeffects/FullAccountDetails";
 
+// @lat: [[ui-components#Account and wallet components]]
 // Validation border idiom (shared with CreateAccount): idle → neutral,
 // match/valid → success, mismatch/invalid → danger, too-short → warning.
 // Status icons render inside the input — no new locale strings needed.
@@ -50,6 +51,7 @@ const validationBorder = (value, expected) => {
   return "border-[hsl(var(--accent-danger)/0.6)] focus-visible:ring-[hsl(var(--accent-danger)/0.3)]";
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 const MatchIcon = ({ value, expected }) => {
   if (!value) return null;
   if (value === expected)
@@ -57,6 +59,7 @@ const MatchIcon = ({ value, expected }) => {
   return <XCircle className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />;
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 const ChangePassword = () => {  const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useStore($currentUser);
   const currentNodeUrl = useStore($currentNodeUrl);

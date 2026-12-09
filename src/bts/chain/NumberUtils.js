@@ -11,6 +11,7 @@ import assert from "assert";
  * Modernized: ES module, native methods, no external dependencies.
  */
 
+// @lat: [[bts-chain#Object model helpers]]
 const NumberUtils = {
   toImpliedDecimal(number, precision) {
     if (typeof number === "number") {

@@ -1,5 +1,6 @@
 import React from "react";
 
+// @lat: [[ui-components#Asset creation forms]]
 export default function SummaryRow({ icon: Icon, label, value, mono }) {
   return (
     <div className="flex items-start gap-3 py-2">

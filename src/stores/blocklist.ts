@@ -57,6 +57,7 @@ const $userBlockList = persistentMap<StoredUserBlocklist>(
   }
 );
 
+// @lat: [[stores#Blocklist]]
 function addBlockedUser(chain: string, user: UserBlock) {
   const users = $userBlockList.get()[chain];
   if (users.find((u) => u.id === user.id)) {
@@ -65,6 +66,7 @@ function addBlockedUser(chain: string, user: UserBlock) {
   $userBlockList.set({ ...$userBlockList.get(), [chain]: [...users, user] });
 }
 
+// @lat: [[stores#Blocklist]]
 function removeBlockedUser(chain: string, user: UserBlock) {
   const users = $userBlockList.get()[chain];
   const index = users.findIndex((u) => u.id === user.id);
@@ -74,6 +76,7 @@ function removeBlockedUser(chain: string, user: UserBlock) {
   $userBlockList.set({ ...$userBlockList.get(), [chain]: users.toSpliced(index, 1) });
 }
 
+// @lat: [[stores#Blocklist]]
 function updateBlockList(users: string[]) {
   console.log("Updating blocklist");
   $blockList.setKey("users", users);

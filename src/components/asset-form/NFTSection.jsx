@@ -35,6 +35,7 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import ExternalLink from "@/components/common/ExternalLink.jsx";
 import MediaRow from "./MediaRow.jsx";
 
+// @lat: [[ui-components#Asset creation forms]]
 export default function NFTSection({
   enabledNFT,
   setEnabledNFT,

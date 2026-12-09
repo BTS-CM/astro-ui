@@ -34,6 +34,7 @@ const SUPPORTED_LANGUAGES = [
   { code: "th", English: "Thai" },
 ];
 
+// @lat: [[ui-components#Settings and theming components]]
 function getOwnLanguageName(code) {
   try {
     const dn = new Intl.DisplayNames([code], { type: "language" });
@@ -46,6 +47,7 @@ function getOwnLanguageName(code) {
   return fallback?.English || code;
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function LanguageRow({ language, nativeName, englishName, currentLanguage, loadingLanguage, onSelect }) {
   const [hover, setHover] = useState(false);
 
@@ -76,6 +78,7 @@ function LanguageRow({ language, nativeName, englishName, currentLanguage, loadi
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function LanguageSelector({ className }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const [loadingLanguage, setLoadingLanguage] = useState(null);

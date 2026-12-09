@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Palette, Check, SlidersHorizontal } from "lucide-react";
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function ThemeSelector() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const state = useStore($customTheme);

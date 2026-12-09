@@ -3,22 +3,26 @@
 import * as React from "react";
 import { cn } from "cn";
 import { Tooltip as TooltipPrimitive } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function TooltipProvider({
   delayDuration = 0,
   ...props
 }) {
   return <TooltipPrimitive.Provider data-slot="tooltip-provider" delayDuration={delayDuration} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function Tooltip({
   ...props
 }) {
   return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function TooltipTrigger({
   ...props
 }) {
   return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function TooltipContent({
   className,
   sideOffset = 0,

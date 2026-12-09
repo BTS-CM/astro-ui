@@ -3,6 +3,7 @@ import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
 
+// @lat: [[data-layer#DeFi data]]
 // Retrieve credit offers by their owner from the blockchain
 function getCreditOffersByOwner(
   chain: string,

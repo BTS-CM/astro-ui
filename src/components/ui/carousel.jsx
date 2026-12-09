@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 
 const CarouselContext = React.createContext(null)
 
+// @lat: [[ui-components#UI primitives]]
 function useCarousel() {
   const context = React.useContext(CarouselContext)
 
@@ -17,6 +18,7 @@ function useCarousel() {
   return context
 }
 
+// @lat: [[ui-components#UI primitives]]
 function Carousel({
   orientation = "horizontal",
   opts,
@@ -99,6 +101,7 @@ function Carousel({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CarouselContent({
   className,
   ...props
@@ -121,6 +124,7 @@ function CarouselContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CarouselItem({
   className,
   ...props
@@ -141,6 +145,7 @@ function CarouselItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CarouselPrevious({
   className,
   variant = "outline",
@@ -166,6 +171,7 @@ function CarouselPrevious({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CarouselNext({
   className,
   variant = "outline",

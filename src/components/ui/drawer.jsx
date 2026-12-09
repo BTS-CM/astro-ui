@@ -2,30 +2,35 @@ import * as React from "react"
 import { cn } from "cn"
 import { Drawer as DrawerPrimitive } from "vaul"
 
+// @lat: [[ui-components#UI primitives]]
 function Drawer({
   ...props
 }) {
   return <DrawerPrimitive.Root data-slot="drawer" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerTrigger({
   ...props
 }) {
   return <DrawerPrimitive.Trigger data-slot="drawer-trigger" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerPortal({
   ...props
 }) {
   return <DrawerPrimitive.Portal data-slot="drawer-portal" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerClose({
   ...props
 }) {
   return <DrawerPrimitive.Close data-slot="drawer-close" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerOverlay({
   className,
   ...props
@@ -41,6 +46,7 @@ function DrawerOverlay({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerContent({
   className,
   children,
@@ -68,6 +74,7 @@ function DrawerContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerHeader({
   className,
   ...props
@@ -83,6 +90,7 @@ function DrawerHeader({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerFooter({
   className,
   ...props
@@ -95,6 +103,7 @@ function DrawerFooter({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerTitle({
   className,
   ...props
@@ -107,6 +116,7 @@ function DrawerTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DrawerDescription({
   className,
   ...props

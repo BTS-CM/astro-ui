@@ -1,3 +1,4 @@
+// @lat: [[lib#Utilities]]
 export const hashCode = (name: string): number => {
   let hash = 0;
   for (const character of name) {
@@ -8,6 +9,7 @@ export const hashCode = (name: string): number => {
   return Math.abs(hash);
 };
 
+// @lat: [[lib#Utilities]]
 export const getContrast = (hexcolor: string): string => {
   const hex = hexcolor.slice(1);
   const [r, g, b] = [0, 2, 4].map((offset) =>
@@ -17,6 +19,7 @@ export const getContrast = (hexcolor: string): string => {
   return yiq >= 128 ? "#000000" : "#FFFFFF";
 };
 
+// @lat: [[lib#Utilities]]
 export class RNG {
   constructor(private _seed: number) {
     if (this._seed <= 0 || this._seed === Number.MAX_VALUE) {

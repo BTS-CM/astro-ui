@@ -3,12 +3,14 @@ import { cn } from "cn"
 import { ChevronRight, MoreHorizontal } from "lucide-react"
 import { Slot } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function Breadcrumb({
   ...props
 }) {
   return <nav aria-label="breadcrumb" data-slot="breadcrumb" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function BreadcrumbList({
   className,
   ...props
@@ -24,6 +26,7 @@ function BreadcrumbList({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function BreadcrumbItem({
   className,
   ...props
@@ -36,6 +39,7 @@ function BreadcrumbItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function BreadcrumbLink({
   asChild,
   className,
@@ -51,6 +55,7 @@ function BreadcrumbLink({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function BreadcrumbPage({
   className,
   ...props
@@ -66,6 +71,7 @@ function BreadcrumbPage({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function BreadcrumbSeparator({
   children,
   className,
@@ -83,6 +89,7 @@ function BreadcrumbSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function BreadcrumbEllipsis({
   className,
   ...props

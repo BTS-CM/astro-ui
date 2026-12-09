@@ -41,6 +41,7 @@ import {
 
 import AccountSelect from "../AccountSelect.jsx";
 
+// @lat: [[ui-components#Shared widgets]]
 export default function CurrentUser(properties) {
   const { usr } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

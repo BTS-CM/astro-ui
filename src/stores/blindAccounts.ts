@@ -34,11 +34,13 @@ const $blindAccounts = persistentMap<StoredBlindAccounts>(
   }
 );
 
+// @lat: [[stores#Blind accounts]]
 function getAccounts(chain: string): StoredBlindAccount[] {
   const store = $blindAccounts.get();
   return (store[chain] || []) as StoredBlindAccount[];
 }
 
+// @lat: [[stores#Blind accounts]]
 function addAccount(chain: string, account: StoredBlindAccount) {
   const store = $blindAccounts.get();
   const list = store[chain] || [];
@@ -51,6 +53,7 @@ function addAccount(chain: string, account: StoredBlindAccount) {
   $blindAccounts.setKey(chain, [...list, account]);
 }
 
+// @lat: [[stores#Blind accounts]]
 function removeAccount(chain: string, label: string) {
   const store = $blindAccounts.get();
   const list = store[chain] || [];
@@ -60,6 +63,7 @@ function removeAccount(chain: string, label: string) {
   );
 }
 
+// @lat: [[stores#Blind accounts]]
 function findByLabel(
   chain: string,
   label: string
@@ -67,6 +71,7 @@ function findByLabel(
   return getAccounts(chain).find((a) => a.label === label);
 }
 
+// @lat: [[stores#Blind accounts]]
 function findByPublicKey(
   chain: string,
   publicKey: string

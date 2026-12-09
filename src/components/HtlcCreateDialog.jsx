@@ -64,6 +64,7 @@ const claimPeriods = {
   "30days": 2592000,
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 // Utility function to calculate hash
 const calculateHash = (cipher, preimage) => {
   let preimageHash = null;
@@ -80,6 +81,7 @@ const calculateHash = (cipher, preimage) => {
   return preimageHash;
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 // Utility function to get cipher integer
 const getCipherInt = (cipher) => {
   switch (cipher) {
@@ -92,6 +94,7 @@ const getCipherInt = (cipher) => {
   }
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 // Info icon with a hover tooltip, used in field labels so the helper text
 // doesn't take up vertical space in the dialog.
 function FieldInfoTip({ text }) {
@@ -112,6 +115,7 @@ function FieldInfoTip({ text }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function HtlcCreateDialog(properties) {
   const {
     usr,

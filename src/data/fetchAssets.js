@@ -4,6 +4,7 @@ import { getMaxObjectIDs } from "@/nanoeffects/MaxObjectID.ts";
 
 const chains = ["bitshares", "bitshares_testnet"];
 
+// @lat: [[data-pipeline#Asset snapshots]]
 const getAllAssetData = async (chain) => {
   const allData = [];
 
@@ -81,6 +82,7 @@ const getAllAssetData = async (chain) => {
   return allData;
 };
 
+// @lat: [[data-pipeline#Asset snapshots]]
 function writeToFile(data, chain, fileName, prettyPrint = true) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
@@ -89,6 +91,7 @@ function writeToFile(data, chain, fileName, prettyPrint = true) {
   );
 }
 
+// @lat: [[data-pipeline#Asset snapshots]]
 const main = async () => {
   for (const chain of chains) {
     const allData = await getAllAssetData(chain);

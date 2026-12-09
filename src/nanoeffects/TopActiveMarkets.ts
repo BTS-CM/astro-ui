@@ -20,6 +20,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 const ES_OPS_INDEX = "bitshares-*";
 const OP_FILL_ORDER = 4;
 
+// @lat: [[data-layer#Market and DEX data]]
 /**
  * Build an Elasticsearch range filter for `block_data.block_time`.
  *
@@ -37,6 +38,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
   return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 /**
  * Canonicalise an unordered trading pair into a stable key.
  *
@@ -52,6 +54,7 @@ function pairKey(a: string, b: string) {
   return [a, b].sort().join("|");
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 /**
  * Fetch the most actively traded market pairs by fill-order volume.
  *

@@ -30,6 +30,7 @@ import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function LTM(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

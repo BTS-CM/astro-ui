@@ -21,6 +21,7 @@ import {
 
 const BATCH_TIME = 500;
 
+// @lat: [[data-layer#Live subscriptions]]
 /**
  * Subscribe to live updates for account limit orders.
  * Callback receives array of limit_order objects for the account.
@@ -51,6 +52,7 @@ export async function subscribeAccountLimitOrders(
   };
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 async function subscribeAccountLimitOrdersDirect(
   chain: string,
   accountId: string,

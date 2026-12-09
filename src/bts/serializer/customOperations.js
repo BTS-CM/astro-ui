@@ -24,6 +24,7 @@ var {
   static_variant,
 } = types;
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 var Serializer = function (operation_name, serilization_types_object) {
   return new SerializerImpl(operation_name, serilization_types_object);
 };
@@ -74,11 +75,13 @@ export const DEFAULT_MAX_TRANSACTION_SIZE = 2048;
 // the message key, and the JSON wrapper around the text.
 export const TX_SIZE_RESERVE = 256;
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /** Byte length of a string as UTF-8. */
 export function utf8Length(str) {
   return new TextEncoder().encode(str).length;
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Max message-text size in UTF-8 bytes such that the packed custom
  * operation stays within the chain's maximum transaction size.
@@ -89,6 +92,7 @@ export function maxMessageBytes(maxTransactionSize = DEFAULT_MAX_TRANSACTION_SIZ
   return Math.max(256, budget);
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 function assertCatalog(catalog) {
   if (typeof catalog !== "string" || catalog.length === 0) {
     throw new Error("trollbox catalog must be a non-empty string");
@@ -98,6 +102,7 @@ function assertCatalog(catalog) {
   }
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 function assertKey(key) {
   if (typeof key !== "string" || key.length === 0) {
     throw new Error("trollbox message key must be a non-empty string");
@@ -107,6 +112,7 @@ function assertKey(key) {
   }
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Pack an account_storage_map payload into the hex string expected for
  * custom_operation.data (fc::raw::pack(custom_plugin_operation)).
@@ -141,6 +147,7 @@ export function packAccountStorageMap({ remove = false, catalog, entries }) {
   return b.copy(0, b.offset).toHex();
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Unpack hex from a custom_operation.data field back into parts.
  * Returns null when the payload is not a custom_plugin_operation.
@@ -173,11 +180,13 @@ export function unpackCustomPluginData(hex) {
   };
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /** Build a unique per-(account, catalog) message key. */
 export function buildMessageKey(nowMs = Date.now(), rand = Math.floor(Math.random() * 0xffffff)) {
   return `${nowMs}-${rand.toString(16).padStart(6, "0")}`;
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Encode a chat message into custom_operation.data hex.
  * The stored value is a JSON string so the plugin parses it into an object.
@@ -215,6 +224,7 @@ export function buildTrollboxData({ channel, catalog, key, username, text, lang 
   return packAccountStorageMap({ remove: false, catalog, entries: [[key, value]] });
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Decode an account_storage_object value (as returned by
  * custom_operations.get_storage_info) into a normalized message.
@@ -252,6 +262,7 @@ export function decodeTrollboxValue(storageObject) {
   };
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Encode a forum topic (ad + OP unified) into custom_operation.data hex.
  * Topics live in `forum-<channel>` catalogs under key `th`. Shape is
@@ -283,6 +294,7 @@ export function buildForumTopicData({ catalog, key, title, text, attach = null, 
   return packAccountStorageMap({ remove: false, catalog, entries: [[key, value]] });
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Encode a forum reply into custom_operation.data hex. Replies live in
  * `forum-topic-<hash16>` catalogs; threading is a `> ` quote convention
@@ -313,6 +325,7 @@ export function buildForumReplyData({ catalog, key, text, attach = null, maxByte
   return packAccountStorageMap({ remove: false, catalog, entries: [[key, value]] });
 }
 
+// @lat: [[bts-serializer#Custom plugin operations]]
 /**
  * Decode an account_storage_object value from a forum catalog into a
  * normalized topic ({kind: "topic", title, text, attach}) or reply

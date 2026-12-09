@@ -17,6 +17,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export default function PlaceholderForm({ form, ratioValue }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 

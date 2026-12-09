@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.js";
 import { humanReadableFloat } from "@/lib/common.js";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function timeAgo(dateString, t) {
   const date = new Date(dateString);
   const now = new Date();
@@ -18,6 +19,7 @@ export function timeAgo(dateString, t) {
   }
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function MarginPositionRow({ index, style, assetCallOrders, parsedCollateralAsset, parsedAsset, currentFeedSettlementPrice }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const res = assetCallOrders[index];
@@ -67,6 +69,7 @@ export function MarginPositionRow({ index, style, assetCallOrders, parsedCollate
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, parsedAsset, parsedCollateralAsset }) {
   let reference;
   let res;
@@ -103,6 +106,7 @@ export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, 
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function SettlementRow({ index, style, assetSettleOrders }) {
   let res = assetSettleOrders[index];
   return (
@@ -114,6 +118,7 @@ export function SettlementRow({ index, style, assetSettleOrders }) {
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function PriceFeedRow({ index, style, finalBitasset, parsedAsset, parsedCollateralAsset }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   let res = finalBitasset.feeds[index];

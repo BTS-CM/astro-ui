@@ -9,6 +9,7 @@ const TEST_LIMIT = 10;
 const MAX_BTS_ITERATIONS = MAXIMUM_CREDIT_OFFERS / BTS_LIMIT;
 const MAX_TEST_ITERATIONS = MAXIMUM_CREDIT_OFFERS / TEST_LIMIT;
 
+// @lat: [[data-layer#DeFi data]]
 // Retrieve all same t funds from the blockchain
 function getSameTFunds(chain: string, specificNode?: string | null) {
   return new Promise(async (resolve, reject) => {

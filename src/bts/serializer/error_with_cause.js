@@ -1,3 +1,4 @@
+// @lat: [[bts-serializer#Serializer core]]
 /** Exception nesting.  */
 class ErrorWithCause {
     constructor(message, cause) {

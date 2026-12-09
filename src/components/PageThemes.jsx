@@ -58,6 +58,7 @@ const SECTION_ORDER = [
   "settings",
 ];
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function PageThemes() {
   const { t } = useTranslation();
   // Rehydrate the header user on cold load, using the last used chain

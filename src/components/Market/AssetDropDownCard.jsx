@@ -49,6 +49,7 @@ import {
   resolvePageAccent,
 } from "@/stores/customTheme.ts";
 
+// @lat: [[ui-components#Market detail components]]
 function StepIndicator({ currentStep, accentColor, step1Label, step2Label }) {
   const steps = [
     { key: 1, label: step1Label },
@@ -122,6 +123,7 @@ function StepIndicator({ currentStep, accentColor, step1Label, step2Label }) {
   );
 }
 
+// @lat: [[ui-components#Market detail components]]
 function BlockchainButton({ name, subtitle, onClick, icon, accentColor }) {
   return (
     <Button
@@ -270,6 +272,7 @@ const AssetRecentRow = React.memo(function AssetRecentRow({
   );
 });
 
+// @lat: [[ui-components#Market detail components]]
 /**
  * Creating an asset dropdown component
  * @param {String} assetSymbol current asset symbol

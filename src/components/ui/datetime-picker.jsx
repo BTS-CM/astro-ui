@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select';
 import { DayPicker } from 'react-day-picker';
 
+// @lat: [[ui-components#UI primitives]]
 // ---------- utils start ----------
 /**
  * regular expression to check for valid hour format (01-23)
@@ -26,6 +27,7 @@ function isValidHour(value) {
   return /^(0[0-9]|1[0-9]|2[0-3])$/.test(value);
 }
 
+// @lat: [[ui-components#UI primitives]]
 /**
  * regular expression to check for valid 12 hour format (01-12)
  */
@@ -33,6 +35,7 @@ function isValid12Hour(value) {
   return /^(0[1-9]|1[0-2])$/.test(value);
 }
 
+// @lat: [[ui-components#UI primitives]]
 /**
  * regular expression to check for valid minute format (00-59)
  */
@@ -40,6 +43,7 @@ function isValidMinuteOrSecond(value) {
   return /^[0-5][0-9]$/.test(value);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidNumber(value, { max, min = 0, loop = false }) {
   let numericValue = parseInt(value, 10);
 
@@ -57,21 +61,25 @@ function getValidNumber(value, { max, min = 0, loop = false }) {
   return '00';
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidHour(value) {
   if (isValidHour(value)) return value;
   return getValidNumber(value, { max: 23 });
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValid12Hour(value) {
   if (isValid12Hour(value)) return value;
   return getValidNumber(value, { min: 1, max: 12 });
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidMinuteOrSecond(value) {
   if (isValidMinuteOrSecond(value)) return value;
   return getValidNumber(value, { max: 59 });
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidArrowNumber(value, { min, max, step }) {
   let numericValue = parseInt(value, 10);
   if (!Number.isNaN(numericValue)) {
@@ -81,36 +89,43 @@ function getValidArrowNumber(value, { min, max, step }) {
   return '00';
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidArrowHour(value, step) {
   return getValidArrowNumber(value, { min: 0, max: 23, step });
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidArrow12Hour(value, step) {
   return getValidArrowNumber(value, { min: 1, max: 12, step });
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getValidArrowMinuteOrSecond(value, step) {
   return getValidArrowNumber(value, { min: 0, max: 59, step });
 }
 
+// @lat: [[ui-components#UI primitives]]
 function setMinutes(date, value) {
   const minutes = getValidMinuteOrSecond(value);
   date.setMinutes(parseInt(minutes, 10));
   return date;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function setSeconds(date, value) {
   const seconds = getValidMinuteOrSecond(value);
   date.setSeconds(parseInt(seconds, 10));
   return date;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function setHours(date, value) {
   const hours = getValidHour(value);
   date.setHours(parseInt(hours, 10));
   return date;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function set12Hours(date, value, period) {
   const hours = parseInt(getValid12Hour(value), 10);
   const convertedHours = convert12HourTo24Hour(hours, period);
@@ -118,6 +133,7 @@ function set12Hours(date, value, period) {
   return date;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function setDateByType(date, value, type, period) {
   switch (type) {
     case 'minutes':
@@ -135,6 +151,7 @@ function setDateByType(date, value, type, period) {
   }
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getDateByType(date, type) {
   if (!date) return '00';
   switch (type) {
@@ -151,6 +168,7 @@ function getDateByType(date, type) {
   }
 }
 
+// @lat: [[ui-components#UI primitives]]
 function getArrowByType(value, step, type) {
   switch (type) {
     case 'minutes':
@@ -166,6 +184,7 @@ function getArrowByType(value, step, type) {
   }
 }
 
+// @lat: [[ui-components#UI primitives]]
 /**
  * handles value change of 12-hour input
  * 12:00 PM is 12:00
@@ -186,6 +205,7 @@ function convert12HourTo24Hour(hour, period) {
   return hour;
 }
 
+// @lat: [[ui-components#UI primitives]]
 /**
  * time is stored in the 24-hour form,
  * but needs to be displayed to the user
@@ -198,6 +218,7 @@ function display12HourValue(hours) {
   return `0${hours % 12}`;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function genMonths(locale) {
   return Array.from({ length: 12 }, (_, i) => ({
     value: i,
@@ -205,6 +226,7 @@ function genMonths(locale) {
   }));
 }
 
+// @lat: [[ui-components#UI primitives]]
 function genYears(yearRange = 50) {
   const today = new Date();
   return Array.from({ length: yearRange * 2 + 1 }, (_, i) => ({
@@ -215,6 +237,7 @@ function genYears(yearRange = 50) {
 
 // ---------- utils end ----------
 
+// @lat: [[ui-components#UI primitives]]
 function Calendar({
   className,
   classNames,

@@ -19,6 +19,7 @@ const CURVE_N =
 // provides the same primitives (RFC6979, low-S canonical signatures, recovery)
 // natively, so we delegate to it while keeping the original function shapes.
 
+// @lat: [[bts-ecc#Signatures]]
 // https://tools.ietf.org/html/rfc6979#section-3.2
 function deterministicGenerateK(curve, hash, d, checkSig, nonce) {
   enforceType("Buffer", hash);
@@ -71,6 +72,7 @@ function deterministicGenerateK(curve, hash, d, checkSig, nonce) {
   return T;
 }
 
+// @lat: [[bts-ecc#Signatures]]
 function sign(curve, hash, d, nonce) {
   const e = BigInt("0x" + Buffer.from(hash).toString("hex"));
   const n = curve.n;
@@ -95,11 +97,13 @@ function sign(curve, hash, d, nonce) {
   return new ECSignature(r, s);
 }
 
+// @lat: [[bts-ecc#Signatures]]
 function msgBytes(e) {
   const hex = e.toString(16).padStart(64, "0");
   return Uint8Array.from(Buffer.from(hex, "hex"));
 }
 
+// @lat: [[bts-ecc#Signatures]]
 // Build a 64-byte compact signature (r||s) for noble's verify()/recoverPublicKey(),
 // which (in @noble/curves@2.x) expect a Uint8Array rather than a Signature instance.
 function compactBytes(signature) {
@@ -108,6 +112,7 @@ function compactBytes(signature) {
   return Uint8Array.from(Buffer.from(r + s, "hex"));
 }
 
+// @lat: [[bts-ecc#Signatures]]
 function verifyRaw(curve, e, signature, Q) {
   const pub = pointToBytes(Q);
   return secp256k1.verify(compactBytes(signature), msgBytes(e), pub, {
@@ -116,11 +121,13 @@ function verifyRaw(curve, e, signature, Q) {
   });
 }
 
+// @lat: [[bts-ecc#Signatures]]
 function verify(curve, hash, signature, Q) {
   const e = BigInt("0x" + Buffer.from(hash).toString("hex"));
   return verifyRaw(curve, e, signature, Q);
 }
 
+// @lat: [[bts-ecc#Signatures]]
 /**
  * Recover a public key from a signature.
  *
@@ -142,6 +149,7 @@ function recoverPubKey(curve, e, signature, i) {
   return recovered;
 }
 
+// @lat: [[bts-ecc#Signatures]]
 /**
  * Calculate pubkey extraction parameter.
  */
@@ -163,11 +171,13 @@ function calcPubKeyRecoveryParam(curve, e, signature, Q) {
   throw new Error("Unable to find valid recovery factor");
 }
 
+// @lat: [[bts-ecc#Signatures]]
 // --- point helpers (Q is a secp256k1.Point) ---
 function pointToBytes(Q) {
   return Buffer.from(Q.toBytes(true));
 }
 
+// @lat: [[bts-ecc#Signatures]]
 // Structural point equality (x AND y), matching the original ecurve Point#equals
 // semantics — independent of compressed/uncompressed encoding.
 function pointEquals(a, b) {

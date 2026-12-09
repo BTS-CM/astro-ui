@@ -16,11 +16,13 @@
 // `window.electron.blind*`. The functions below are thin async wrappers.
 // Only `strength` and `prefixForChain` are pure and run client-side.
 
+// @lat: [[lib#Blind account client]]
 function prefixForChain(chain) {
   if (chain === "bitshares_testnet") return "TEST";
   return "BTS";
 }
 
+// @lat: [[lib#Blind account client]]
 function _electron() {
   if (typeof window === "undefined" || !window.electron) {
     throw new Error(
@@ -30,6 +32,7 @@ function _electron() {
   return window.electron;
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Suggest a fresh 16-word brain key using the canonical Graphene dictionary.
  * @returns {Promise<string>} normalized, space-joined brain key.
@@ -38,6 +41,7 @@ async function suggestBrainKey() {
   return _electron().blindSuggestBrainKey();
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Derive a blind account from a brain key (deterministic, identical to the
  * core CLI `create_blind_account`).
@@ -56,6 +60,7 @@ async function accountFromBrainKey(label, chain, brainKey, sequence = 0) {
   });
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Reconstruct a blind account from a WIF private key (e.g. imported/backed up).
  * @returns {Promise<{label,chain,publicKey,wif,brainKey}>}
@@ -64,6 +69,7 @@ async function accountFromWif(label, chain, wif) {
   return _electron().blindAccountFromWif({ label, chain, wif });
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Encrypt an arbitrary string (e.g. a WIF or a brain key) with a passphrase
  * using AES-256-CBC. Returns a hex ciphertext string.
@@ -73,6 +79,7 @@ async function encrypt(plaintext, password) {
   return _electron().blindEncrypt({ plaintext, password });
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Decrypt a string previously produced by {@link encrypt}. No format
  * assumption is made about the plaintext.
@@ -82,6 +89,7 @@ async function decrypt(encrypted, password) {
   return _electron().blindDecrypt({ encrypted, password });
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Encrypt a WIF key with a passphrase using AES-256-CBC.
  * @returns {Promise<string>} hex ciphertext.
@@ -90,6 +98,7 @@ async function encryptWif(wif, password) {
   return encrypt(wif, password);
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Decrypt a WIF key previously produced by {@link encryptWif}.
  * Throws if the passphrase is wrong (decryption yields an invalid WIF).
@@ -103,6 +112,7 @@ async function decryptWif(encryptedWif, password) {
   });
 }
 
+// @lat: [[lib#Blind account client]]
 /**
  * Estimate passphrase strength as an entropy-based score (bits) plus a 0-4
  * bucket. Transparent and dependency-free: length, character-class variety,

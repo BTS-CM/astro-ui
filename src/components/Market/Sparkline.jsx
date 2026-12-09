@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Market detail components]]
 export default function Sparkline({
   data = [],
   width = 200,

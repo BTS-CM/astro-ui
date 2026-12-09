@@ -34,6 +34,7 @@ const TYPE_SPACE = {
   offer: "1.21.",
 };
 
+// @lat: [[lib#Trollbox attachments]]
 /** Coerce a type tag to its protocol type number. Legacy names map too. */
 function toTypeNumber(t) {
   if (typeof t === "number") {
@@ -50,6 +51,7 @@ function toTypeNumber(t) {
 
 const LEGACY_ID_RE = /^1\.(\d+)\.(\d+)$/;
 
+// @lat: [[lib#Trollbox attachments]]
 /**
  * Coerce an ID to its integer instance number. Accepts canonical integers
  * and legacy "1.x.y" strings (space must match the expected type).
@@ -70,10 +72,12 @@ function toIdNumber(value, space) {
   return null;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 function isPlainObject(v) {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /** Human amount string: positive decimal, at most 12 fraction digits
  *  (asset precision itself is checked against chain data at pick/send). */
 function isAmountString(v) {
@@ -84,6 +88,7 @@ function isAmountString(v) {
   );
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /** Validate one barter leg (offer/want): 1..10 unique-asset entries. */
 function validBarterLeg(leg) {
   if (!Array.isArray(leg) || leg.length === 0 || leg.length > BARTER_MAX_LEGS) {
@@ -108,6 +113,7 @@ function validBarterLeg(leg) {
   return out;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /** Validate the optional barter escrow block. Absent → undefined. */
 function validBarterEscrow(e) {
   if (e === undefined || e === null) {
@@ -129,6 +135,7 @@ function validBarterEscrow(e) {
   return { a, f: e.f, first: e.first };
 }
 
+// @lat: [[lib#Trollbox attachments]]
 function hasExactKeys(obj, keys) {
   const actual = Object.keys(obj).sort();
   const expected = [...keys].sort();
@@ -138,6 +145,7 @@ function hasExactKeys(obj, keys) {
   );
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /**
  * Strictly validate a raw attachment (parsed from a chain message value).
  * Returns a canonical {t: <type number>, ...} object with INTEGER ids, or
@@ -200,6 +208,7 @@ export function validateAttachmentShape(raw) {
   return { t: tn, id };
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /**
  * Display kind name for a (validated or dialog-built) attachment:
  * "asset" | "pair" | "pool" | "offer" | null. Used for icons, labels and
@@ -231,6 +240,7 @@ export function attachKind(attach) {
   return null;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /** Full object ID for a stored type number + integer instance number. */
 export function fullObjectId(typeNum, instance) {
   if (
@@ -243,6 +253,7 @@ export function fullObjectId(typeNum, instance) {
   return `1.${typeNum}.${instance}`;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /** Object IDs referenced by an attachment (for live existence checks). */
 export function attachmentObjectIds(attach) {
   const kind = attachKind(attach);
@@ -279,6 +290,7 @@ export function attachmentObjectIds(attach) {
   return id ? [id] : [];
 }
 
+// @lat: [[lib#Trollbox attachments]]
 function findAsset(assets, id) {
   return (assets || []).find((a) => a && a.id === id) || null;
 }
@@ -291,6 +303,7 @@ function findAsset(assets, id) {
 // O(1). Anything unknown stays hidden — same outcome as a list miss, so a
 // stale snapshot can only hide (never invent) attachments.
 const idIndexCache = new WeakMap();
+// @lat: [[lib#Trollbox attachments]]
 function idIndexFor(list, space) {
   const key = Array.isArray(list) ? list : null;
   if (key) {
@@ -330,13 +343,16 @@ function idIndexFor(list, space) {
   }
   return entry;
 }
+// @lat: [[lib#Trollbox attachments]]
 function assetIdIndex(assets) {
   return idIndexFor(assets, "1.3.");
 }
+// @lat: [[lib#Trollbox attachments]]
 function poolIdIndex(pools) {
   return idIndexFor(pools, "1.19.");
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /**
  * Amount validity against an asset's on-chain limits (cached data, exact
  * integer math — no float rounding): fraction digits must fit the asset
@@ -398,14 +414,17 @@ export function isAmountWithinAsset(amountStr, asset) {
   return amountInt <= maxInt;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 function findPool(pools, id) {
   return (pools || []).find((p) => p && p.id === id) || null;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 function marketOf(a, b) {
   return `${encodeURIComponent(a)}_${encodeURIComponent(b)}`;
 }
 
+// @lat: [[lib#Trollbox attachments]]
 /**
  * Resolve a validated attachment into a display label + navigation actions,
  * using ONLY trusted lists. Returns null when anything fails to resolve —

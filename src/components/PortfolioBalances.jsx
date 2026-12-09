@@ -64,6 +64,7 @@ import {
 
 import { humanReadableFloat } from "@/lib/common";
 
+// @lat: [[ui-components#Account and wallet components]]
 function BalanceActionsSelect({ symbol, assetId, isSmartcoin, hasBalance, onForceSettle, onViewJson, t }) {
   const counterSymbol = symbol === "BTS" ? "HONEST.USD" : "BTS";
   const dexHref = `/dex.html?market=${symbol}_${counterSymbol}`;
@@ -337,6 +338,7 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function PortfolioBalances({
   _assetsBTS,
   _assetsTEST,

@@ -53,11 +53,13 @@ import { createEveryLiquidityPoolStore } from "@/nanoeffects/LiquidityPools.js";
 import { createMultipleTickerStore } from "@/nanoeffects/MarketTradeHistory.js";
 import { createAssetCallOrdersStore } from "@/nanoeffects/AssetCallOrders.ts";
 
+// @lat: [[ui-components#DeFi components]]
 const convertToSatoshis = (value) =>
   value.toString().includes("e-")
     ? `${(value * 1e8).toFixed(0)} sats`
     : value.toString();
 
+// @lat: [[ui-components#DeFi components]]
 const calculateSmartcoinPrice = (
   smartcoin,
   usdPrice,
@@ -97,6 +99,7 @@ const calculateSmartcoinPrice = (
   return usdPrice ? _price / usdPrice : _price;
 };
 
+// @lat: [[ui-components#DeFi components]]
 const calculateStaked = (allUniqueAssets, pools, ownerships, assetId) => {
   if (!pools || !ownerships || !assetId) {
     return 0;
@@ -508,6 +511,7 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function CustomPoolTracker(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);

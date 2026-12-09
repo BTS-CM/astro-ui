@@ -2,6 +2,7 @@
 
 import { AspectRatio as AspectRatioPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function AspectRatio({
   ...props
 }) {

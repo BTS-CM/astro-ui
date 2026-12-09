@@ -12,6 +12,7 @@ import {
 import DeepLinkDialog from "@/components/common/DeepLinkDialog";
 import { humanReadableFloat } from "@/lib/common.js";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export default function UsrMarginPositionCard({
   usrMarginPositions,
   parsedCollateralAsset,

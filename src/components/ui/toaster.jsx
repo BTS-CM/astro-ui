@@ -8,6 +8,7 @@ import {
   ToastViewport,
 } from "@/components/ui/toast"
 
+// @lat: [[ui-components#UI primitives]]
 export function Toaster() {
   const { toasts } = useToast()
 

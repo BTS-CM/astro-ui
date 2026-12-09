@@ -33,6 +33,7 @@ let trackerInitialised = false;
 let lastMouseEmit = 0;
 let idleTimer: ReturnType<typeof setTimeout> | null = null;
 
+// @lat: [[ui-components#Shared widgets]]
 function notifySet(subs: Set<() => void>) {
   subs.forEach((cb) => {
     try {
@@ -43,6 +44,7 @@ function notifySet(subs: Set<() => void>) {
   });
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function resetSharedIdleTimer() {
   if (typeof window === "undefined") return;
   if (idleTimer) clearTimeout(idleTimer);
@@ -52,6 +54,7 @@ function resetSharedIdleTimer() {
   }, 30000);
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function ensureSharedTracker() {
   if (trackerInitialised || typeof window === "undefined") return;
   trackerInitialised = true;
@@ -76,6 +79,7 @@ function ensureSharedTracker() {
   );
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function subscribeMouse(cb: () => void) {
   ensureSharedTracker();
   mouseSubscribers.add(cb);
@@ -84,6 +88,7 @@ function subscribeMouse(cb: () => void) {
   };
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function subscribeIdle(cb: () => void) {
   ensureSharedTracker();
   idleSubscribers.add(cb);
@@ -92,12 +97,17 @@ function subscribeIdle(cb: () => void) {
   };
 }
 
+// @lat: [[ui-components#Shared widgets]]
 const getSharedMouseSnapshot = () => sharedMouse;
 const SERVER_MOUSE_SNAPSHOT: SharedMouse = { x: null, y: null };
+// @lat: [[ui-components#Shared widgets]]
 const getSharedMouseServerSnapshot = () => SERVER_MOUSE_SNAPSHOT;
+// @lat: [[ui-components#Shared widgets]]
 const getSharedIdleSnapshot = () => sharedIdle;
+// @lat: [[ui-components#Shared widgets]]
 const getSharedIdleServerSnapshot = () => false;
 
+// @lat: [[ui-components#Shared widgets]]
 function useSharedMousePosition(): SharedMouse {
   return useSyncExternalStore(
     subscribeMouse,
@@ -106,6 +116,7 @@ function useSharedMousePosition(): SharedMouse {
   );
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function useSharedIdle(): boolean {
   return useSyncExternalStore(
     subscribeIdle,
@@ -114,6 +125,7 @@ function useSharedIdle(): boolean {
   );
 }
 
+// @lat: [[ui-components#Shared widgets]]
 const eyesRendererFactory = (
   renderer: React.FC<EyeProps>,
   renderer2?: React.FC<EyeProps>
@@ -218,6 +230,7 @@ const mouthTypes = {
   ),
 };
 
+// @lat: [[ui-components#Shared widgets]]
 const randomHexColor = (rng: any) => {
   let color = "#";
   for (let i = 0; i < 6; i++) {
@@ -227,6 +240,7 @@ const randomHexColor = (rng: any) => {
   return color;
 };
 
+// @lat: [[ui-components#Shared widgets]]
 function generateData(
   name?: string,
   colors = DEFAULT_COLORS,
@@ -271,6 +285,7 @@ function generateData(
   };
 }
 
+// @lat: [[ui-components#Shared widgets]]
 const AvatarBase = ({
   name,
   extra,

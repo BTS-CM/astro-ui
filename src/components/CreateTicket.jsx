@@ -52,6 +52,7 @@ import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 const THUMBSUP_FALLBACK = { id: "1.3.6623", precision: 5, symbol: "THUMBSUP.1" };
 const THUMBSUP_ISSUER_NAME = "abit";
 
+// @lat: [[ui-components#Governance components]]
 export default function CreateTicket() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
@@ -1132,6 +1133,7 @@ export default function CreateTicket() {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 // Small wrapper to render DeepLinkDialog for ticket_update using current user
 function DeepLinkTicketUpdate({ usr, operation, onDismiss }) {
   if (!operation) return null;

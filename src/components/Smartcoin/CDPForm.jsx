@@ -49,6 +49,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 // Explanatory text lives behind an info icon instead of crowding the form.
 function InfoTip({ content }) {
   if (!content) return null;
@@ -68,6 +69,7 @@ function InfoTip({ content }) {
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export default function CDPForm({
   form,
   usr,

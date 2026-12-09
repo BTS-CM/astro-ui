@@ -246,6 +246,7 @@ export const TEMPLATES = [
 // Restriction factory helpers
 // ---------------------------------------------------------------------------
 
+// @lat: [[ui-components#Governance components]]
 export function makeRestriction({
   member_index = 0,
   restriction_type = 0,
@@ -260,6 +261,7 @@ export function makeRestriction({
   };
 }
 
+// @lat: [[ui-components#Governance components]]
 function defaultArgTagFor(field, rtype) {
   const argMeta =
     ARG_TYPES.find((a) => a.key === (field?.argKey ?? "account_id")) ??
@@ -268,6 +270,7 @@ function defaultArgTagFor(field, rtype) {
   return cardinality === "set" ? argMeta.set : argMeta.single;
 }
 
+// @lat: [[ui-components#Governance components]]
 // Convert a UI restriction row into the on-chain argument shape.
 function coerceValue(argTag, raw) {
   // void_result (tag 0) is an empty struct — it must serialize as {} so the
@@ -281,6 +284,7 @@ function coerceValue(argTag, raw) {
   return coerceScalar(input, raw);
 }
 
+// @lat: [[ui-components#Governance components]]
 function coerceScalar(input, raw) {
   if (input === "number") {
     const n = Number(raw);
@@ -291,11 +295,13 @@ function coerceScalar(input, raw) {
   return raw;
 }
 
+// @lat: [[ui-components#Governance components]]
 // Normalize the whole restriction tree into broadcast-ready JSON.
 export function normalizeRestrictions(rows) {
   return (rows || []).map((row) => normalizeRestriction(row));
 }
 
+// @lat: [[ui-components#Governance components]]
 function normalizeRestriction(row) {
   const rtype = Number(row.restriction_type);
   const meta = RESTRICTION_TYPE_BY_VALUE[rtype];
@@ -360,6 +366,7 @@ const MAX_RESTRICTION_TYPE = 12;
 // Highest argument static_variant tag defined by the chain serializer.
 const MAX_ARG_TAG = 41;
 
+// @lat: [[ui-components#Governance components]]
 // Returns { ok: true } or { ok: false, key, params } where key is an i18n key.
 export function validateRestrictionsJSON(parsed) {
   if (!Array.isArray(parsed)) {
@@ -372,6 +379,7 @@ export function validateRestrictionsJSON(parsed) {
   return { ok: true };
 }
 
+// @lat: [[ui-components#Governance components]]
 function validateOneRestriction(r, path) {
   if (r === null || typeof r !== "object" || Array.isArray(r)) {
     return { ok: false, key: "vErrNotObject", params: { path } };
@@ -444,6 +452,7 @@ function validateOneRestriction(r, path) {
   return { ok: true };
 }
 
+// @lat: [[ui-components#Governance components]]
 function validateNested(list, path) {
   for (let i = 0; i < list.length; i++) {
     const res = validateOneRestriction(list[i], `${path}.${i}`);
@@ -461,6 +470,7 @@ function validateNested(list, path) {
 // members are covered by at least one top-level restriction, and whether
 // optional members are correctly pinned to void (eq + void argument).
 
+// @lat: [[ui-components#Governance components]]
 function isVoidPin(row) {
   return (
     Number(row.restriction_type) === 0 &&
@@ -468,6 +478,7 @@ function isVoidPin(row) {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 export function analyzeCoverage(rows, opType) {
   const fields = OP_FIELDS[Number(opType)] ?? [];
   const covered = new Set(
@@ -515,10 +526,12 @@ const BOX = "rounded-xl border border-border bg-accent/20 p-3 space-y-2";
 const SUBTLE_LABEL =
   "text-[10px] uppercase tracking-wider text-muted-foreground/70";
 
+// @lat: [[ui-components#Governance components]]
 function fieldOptions(opType) {
   return OP_FIELDS[opType] ?? [];
 }
 
+// @lat: [[ui-components#Governance components]]
 function RestrictionRow({ row, opType, depth, t, onChange, onRemove }) {
   const [open, setOpen] = useState(true);
   const rtypeMeta = RESTRICTION_TYPE_BY_VALUE[Number(row.restriction_type)];
@@ -806,6 +819,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }) {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 function RestrictionList({ rows, opType, depth, t, onChange }) {
   const addRow = () => {
     const fields = fieldOptions(opType);
@@ -852,6 +866,7 @@ function RestrictionList({ rows, opType, depth, t, onChange }) {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 function CoveragePanel({ rows, opType, t, onPinVoid }) {
   const analysis = useMemo(
     () => analyzeCoverage(rows, opType),
@@ -989,6 +1004,7 @@ function CoveragePanel({ rows, opType, t, onPinVoid }) {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 export function RestrictionBuilder({
   restrictions,
   opType,

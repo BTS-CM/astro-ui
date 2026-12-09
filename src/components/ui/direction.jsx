@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Direction } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function DirectionProvider({
   dir,
   direction,

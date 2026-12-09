@@ -77,6 +77,7 @@ import { $currentNode } from "@/stores/node.ts";
 import AssetIssuerActions from "./AssetIssuerActions.jsx";
 
 
+// @lat: [[ui-components#Trading and market components]]
 function safeParseDescription(description) {
   if (!description || typeof description !== "string") {
     return undefined;
@@ -94,6 +95,7 @@ function safeParseDescription(description) {
   }
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function getSmartcoinWarnings(bitasset) {
   const reasons = [];
   if (!bitasset) {
@@ -124,10 +126,12 @@ function getSmartcoinWarnings(bitasset) {
   return reasons;
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function isInactiveSmartcoin(bitasset) {
   return getSmartcoinWarnings(bitasset).length > 0;
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function hasSettlementFund(bitasset) {
   if (!bitasset) {
     return false;
@@ -139,6 +143,7 @@ function hasSettlementFund(bitasset) {
   }
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function getCurrentSupply(dynamicEntry) {
   if (!dynamicEntry) {
     return 0;
@@ -147,6 +152,7 @@ function getCurrentSupply(dynamicEntry) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function getHumanSupply(asset, dynamicEntry) {
   const raw = getCurrentSupply(dynamicEntry);
   const precision = asset?.precision ?? 0;
@@ -157,6 +163,7 @@ function getHumanSupply(asset, dynamicEntry) {
   }
 }
 
+// @lat: [[ui-components#Trading and market components]]
 function extractAssetIdNumber(assetId) {
   const parts = String(assetId ?? "").split(".");
   const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
@@ -164,6 +171,7 @@ function extractAssetIdNumber(assetId) {
 }
 
 
+// @lat: [[ui-components#Trading and market components]]
 function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, chain, currentUser, currentNode, poolBySymbol }) {
     const [viewJSON, setViewJSON] = useState(false);
     const [json, setJSON] = useState();
@@ -488,6 +496,7 @@ function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetDat
 }
 const MemoIssuedAssetRow = React.memo(IssuedAssetRow);
 
+// @lat: [[ui-components#Trading and market components]]
 function FilteredEmpty({ icon: Icon, onClear, t }) {
   return (
     <Empty className="mt-2 border border-dashed border-border rounded-xl bg-card/30">
@@ -509,6 +518,7 @@ function FilteredEmpty({ icon: Icon, onClear, t }) {
 }
 
 
+// @lat: [[ui-components#Trading and market components]]
 export default function IssuedAssets(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

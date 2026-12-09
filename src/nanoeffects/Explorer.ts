@@ -8,6 +8,7 @@ import { esSearch } from "./src/esquery";
 // Helpers (one-shot, no subscriptions)
 // ─────────────────────────────────────────────────────────────
 
+// @lat: [[data-layer#Explorer and ledger]]
 async function fetchAccountFull(chain: string, searchName: string, specificNode?: string | null) {
   const trimmed = searchName.trim();
   const isId = /^1\.2\.\d+$/.test(trimmed);
@@ -99,6 +100,7 @@ async function fetchAccountFull(chain: string, searchName: string, specificNode?
   return { account, fullAccount, objectData, accountId };
 }
 
+// @lat: [[data-layer#Explorer and ledger]]
 async function fetchAssetFull(chain: string, symbol: string, specificNode?: string | null) {
   const trimmed = symbol.trim();
   const isId = /^1\.3\.\d+$/.test(trimmed);
@@ -169,6 +171,7 @@ async function fetchAssetFull(chain: string, symbol: string, specificNode?: stri
   return { asset, assetID, dynamicAssetData: extra[0] || null, bitassetData: extra[1] || null };
 }
 
+// @lat: [[data-layer#Explorer and ledger]]
 async function fetchObjectById(chain: string, objectId: string, specificNode?: string | null) {
   const objs = await getObjects(chain, [objectId], specificNode);
   if (!objs || !objs.length || !objs[0]) {
@@ -177,6 +180,7 @@ async function fetchObjectById(chain: string, objectId: string, specificNode?: s
   return objs[0];
 }
 
+// @lat: [[data-layer#Explorer and ledger]]
 async function fetchBlockByNumber(chain: string, blockNum: number, specificNode?: string | null) {
   const node = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
 
@@ -219,6 +223,7 @@ async function fetchBlockByNumber(chain: string, blockNum: number, specificNode?
   return { block, header, blockNumber: blockNum };
 }
 
+// @lat: [[data-layer#Explorer and ledger]]
 async function fetchTransactionByHash(chain: string, hash: string, _specificNode?: string | null) {
   const trimmed = hash.trim().toLowerCase();
   if (!/^[a-f0-9]{40}$|^[a-f0-9]{64}$/.test(trimmed)) {

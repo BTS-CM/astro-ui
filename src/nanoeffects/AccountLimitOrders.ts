@@ -9,6 +9,7 @@ const TEST_LIMIT = 10;
 const MAX_BTS_ITERATIONS = MAX_LIMIT_ORDERS / BTS_LIMIT;
 const MAX_TEST_ITERATIONS = MAX_LIMIT_ORDERS / TEST_LIMIT;
 
+// @lat: [[data-layer#Account and user data]]
 function getAccountLimitOrders(
   chain: string,
   accountID: string,
@@ -140,6 +141,7 @@ const [createAccountLimitOrderStore, , nanoqueryHelpers] = nanoquery({
   },
 });
 
+// @lat: [[data-layer#Account and user data]]
 function revalidateAccountLimitOrders(chain: string, accountID: string) {
   try {
     nanoqueryHelpers.revalidateKeys((key: unknown) =>

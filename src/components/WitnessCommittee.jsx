@@ -21,6 +21,7 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts"; // To fetch witnes
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 
+// @lat: [[ui-components#Governance components]]
 /**
  * GovernanceActions component enables users to register or update their
  * status as a Bitshares witness or committee member.

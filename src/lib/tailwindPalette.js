@@ -37,6 +37,7 @@ export const TAILWIND_HEX = {
 
 // --- Color math -------------------------------------------------------------
 
+// @lat: [[lib#Theming and color]]
 export function hexToRgb(hex) {
   if (!hex) return null;
   let h = hex.replace("#", "");
@@ -46,6 +47,7 @@ export function hexToRgb(hex) {
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
 }
 
+// @lat: [[lib#Theming and color]]
 // Returns { h, s, l } (h in degrees, s/l in percent) from a hex color.
 export function hexToHsl(hex) {
   const rgb = hexToRgb(hex);
@@ -74,22 +76,26 @@ export function hexToHsl(hex) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 // Returns an HSL triplet string in the "H S% L%" form used by shadcn vars.
 export function hexToHslString(hex) {
   const v = hexToHsl(hex);
   return v ? `${v.h} ${v.s}% ${v.l}%` : null;
 }
 
+// @lat: [[lib#Theming and color]]
 // HSV ↔ hex conversions (used by Fluent ColorPicker).
 // Fluent HSV: h 0-360, s/v 0-100. TinyColor toHsv: s/v 0-1.
 export function hsvToHex(h, s, v) {
   return new TinyColor({ h, s, v }).toHexString();
 }
+// @lat: [[lib#Theming and color]]
 export function hexToHsv(hex) {
   const c = new TinyColor(hex).toHsv();
   return { h: c.h, s: Math.round(c.s * 100), v: Math.round(c.v * 100) };
 }
 
+// @lat: [[lib#Theming and color]]
 // Relative luminance for WCAG contrast.
 function relLuminance({ r, g, b }) {
   const chan = [r, g, b].map((c) => {
@@ -99,6 +105,7 @@ function relLuminance({ r, g, b }) {
   return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
 }
 
+// @lat: [[lib#Theming and color]]
 export function contrastRatio(hexA, hexB) {
   const a = hexToRgb(hexA);
   const b = hexToRgb(hexB);
@@ -110,6 +117,7 @@ export function contrastRatio(hexA, hexB) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+// @lat: [[lib#Theming and color]]
 // Given a background hex, returns a readable foreground hex (near-white/near-black)
 // using WCAG contrast ratio (≥4.5:1 for AA compliance).
 export function readableForeground(hex) {
@@ -121,6 +129,7 @@ export function readableForeground(hex) {
   return darkContrast >= lightContrast ? "#0a0a0a" : "#fafafa";
 }
 
+// @lat: [[lib#Theming and color]]
 // Background/foreground pair with a WCAG AA (≥4.5:1) guarantee, mirroring the
 // lightness-march in accentVars.js `pageReadableAccent`. readableForeground()
 // picks the better of near-black/near-white, but for mid-lightness fills (e.g.
@@ -146,6 +155,7 @@ export function aaButtonPair(bgHex) {
   return toWhite ? { bg: "#0a0a0a", fg: "#fafafa" } : { bg: "#fafafa", fg: "#0a0a0a" };
 }
 
+// @lat: [[lib#Theming and color]]
 // Accepts EITHER a PaletteRef { hex } or legacy (color, shade) lookup.
 export function paletteHex(colorOrRef, shade) {
   if (colorOrRef && typeof colorOrRef === "object" && colorOrRef.hex) return colorOrRef.hex;
@@ -156,6 +166,7 @@ export function paletteHex(colorOrRef, shade) {
   return c[s] || c[500];
 }
 
+// @lat: [[lib#Theming and color]]
 // Accepts EITHER a PaletteRef { hex } or legacy (color, shade) lookup.
 export function paletteHslString(colorOrRef, shade) {
   const hex = paletteHex(colorOrRef, shade);
@@ -184,10 +195,12 @@ const SHADE_FLIP = {
   50: 950, 100: 900, 200: 800, 300: 700, 400: 600,
   500: 500, 600: 400, 700: 300, 800: 200, 900: 100, 950: 50,
 };
+// @lat: [[lib#Theming and color]]
 function flipShade(shade) {
   return SHADE_FLIP[shade] ?? shade;
 }
 
+// @lat: [[lib#Theming and color]]
 // Neutral hue derived from a seed so surfaces feel cohesive with the accent.
 function neutralFor(color) {
   // Warmer accents pair with stone/neutral, cool accents with slate/zinc.
@@ -195,6 +208,7 @@ function neutralFor(color) {
   return warm.includes(color) ? "stone" : "slate";
 }
 
+// @lat: [[lib#Theming and color]]
 // Neutral hue derived from a hex seed via hue analysis.
 function neutralForHex(hex) {
   const hsl = hexToHsl(hex);
@@ -203,6 +217,7 @@ function neutralForHex(hex) {
   return (h <= 70 || h >= 340) ? "stone" : "slate";
 }
 
+// @lat: [[lib#Theming and color]]
 // Darkens a hex color by reducing lightness. Returns a new hex string.
 function darkenHex(hex, amount) {
   const hsl = hexToHsl(hex);
@@ -211,6 +226,7 @@ function darkenHex(hex, amount) {
   return new TinyColor({ h: hsl.h, s: hsl.s, l: newL }).toHexString();
 }
 
+// @lat: [[lib#Theming and color]]
 // Lightens a hex color by increasing lightness. Returns a new hex string.
 function lightenHex(hex, amount) {
   const hsl = hexToHsl(hex);
@@ -219,6 +235,7 @@ function lightenHex(hex, amount) {
   return new TinyColor({ h: hsl.h, s: hsl.s, l: newL }).toHexString();
 }
 
+// @lat: [[lib#Theming and color]]
 // Derives a full set of shadcn CSS-var values (both light and dark) from a
 // theme definition. `overrides` maps token name -> { hex } or legacy { color, shade }.
 export function buildThemeVars(theme) {
@@ -399,6 +416,7 @@ export function buildThemeVars(theme) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 // Whole-theme AA audit rows for ThemeCustomizer: raw bg/fg hex pairs for every
 // text-bearing token in both modes (light/dark zipped by index). Rows audit the
 // authored values; `fixed`/`fixedDark` mark pairs the AA marcher corrected in
@@ -413,12 +431,14 @@ export function auditTokenContrast(theme) {
   }));
 }
 
+// @lat: [[lib#Theming and color]]
 function varsToCss(vars) {
   return Object.entries(vars)
     .map(([k, v]) => `${k}: ${v};`)
     .join(" ");
 }
 
+// @lat: [[lib#Theming and color]]
 // prefers-contrast boosts, themed from the neutral hue, so the accessibility
 // behavior of globals.css isn't lost when a custom theme overrides the vars.
 function contrastCss(theme) {
@@ -428,6 +448,7 @@ function contrastCss(theme) {
   return `@media (prefers-contrast: more) { :root { ${light} } .dark { ${dark} } }`;
 }
 
+// @lat: [[lib#Theming and color]]
 // Builds the full <style> text for a theme (both :root and .dark blocks).
 export function buildThemeCss(theme) {
   const { light, dark } = buildThemeVars(theme);

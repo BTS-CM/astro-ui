@@ -14,6 +14,7 @@ import { get, set } from "./state";
 var _keyCachePriv = {};
 var _keyCachePub = {};
 
+// @lat: [[bts-chain#AccountLogin]]
 class AccountLogin {
   constructor() {
     let state = { loggedIn: false, roles: ["active", "owner", "memo"] };

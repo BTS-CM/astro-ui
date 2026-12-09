@@ -3,6 +3,7 @@ import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function Checkbox({
   className,
   ...props

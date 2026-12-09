@@ -35,15 +35,18 @@ var autoReconnect = false; // by default don't use reconnecting-websocket
 var Apis: any = null;
 var statusCb: any = null;
 
+// @lat: [[bts-ws#ApiInstances]]
 export const setRpcConnectionStatusCallback = (callback: any) => {
   statusCb = callback;
   if (Apis) Apis.setRpcConnectionStatusCallback(callback);
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 export const setAutoReconnect = (auto: boolean) => {
   autoReconnect = auto;
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 export const reset = (
   cs: string = "ws://localhost:8090",
   connect: boolean,
@@ -59,6 +62,7 @@ export const reset = (
   });
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 export const instance = (
   cs: string = "ws://localhost:8090",
   connect: boolean = false,
@@ -82,10 +86,12 @@ export const instance = (
   return Apis;
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 export const chainId = () => {
   return instance().chain_id;
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 // Refcounted release. Mirrors the reference `Apis.close()` from the caller's
 // point of view (it releases *this* caller's* connection), but does not
 // tear the shared socket down while other holders still need it.
@@ -95,6 +101,7 @@ export const close = async () => {
   }
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 // Force a hard teardown of the underlying socket and clear the singleton.
 // Used by `reset()` and for explicit full shutdown.
 export const destroy = async () => {
@@ -105,6 +112,7 @@ export const destroy = async () => {
   }
 };
 
+// @lat: [[bts-ws#ApiInstances]]
 const get = (name: string) =>
   new Proxy([], {
     get: (_, method) => (...args: any[]) => Apis[name].exec(method, [...args]),
@@ -116,6 +124,7 @@ export const history = get("_hist");
 export const crypto = get("_crypt");
 export const orders = get("_orders");
 
+// @lat: [[bts-ws#ApiInstances]]
 const newApis = (
   cs: string,
   shouldConnect: boolean,

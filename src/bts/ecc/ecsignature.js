@@ -2,6 +2,7 @@ import assert from "assert";
 
 import enforceType from "./enforce_types.js";
 
+// @lat: [[bts-ecc#Signatures]]
 function ECSignature(r, s) {
   enforceType("bigint", r);
   enforceType("bigint", s);
@@ -122,6 +123,7 @@ ECSignature.prototype.toScriptSignature = function (hashType) {
   return Buffer.concat([this.toDER(), hashTypeBuffer]);
 };
 
+// @lat: [[bts-ecc#Signatures]]
 // --- helpers (256-bit big-endian buffer <-> bigint) ---
 function readUInt256BE(buffer, start) {
   // read 32 bytes big-endian starting at `start`
@@ -135,11 +137,13 @@ function readUInt256BE(buffer, start) {
   return BigInt("0x" + slice.toString("hex"));
 }
 
+// @lat: [[bts-ecc#Signatures]]
 function writeUInt256BE(buffer, value, offset) {
   const hex = value.toString(16).padStart(64, "0");
   Buffer.from(hex, "hex").copy(buffer, offset);
 }
 
+// @lat: [[bts-ecc#Signatures]]
 function toDERInteger(value) {
   var hex = value.toString(16).replace(/^/, "");
   if (hex.length % 2) hex = "0" + hex;

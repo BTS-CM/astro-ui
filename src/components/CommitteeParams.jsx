@@ -180,6 +180,7 @@ const BTS_FEE_KEYS = new Set([
 const INT_FEE_KEYS = new Set(["price_per_kbyte", "price_per_output"]);
 const KNOWN_FEE_KEYS = [...BTS_FEE_KEYS, ...INT_FEE_KEYS];
 
+// @lat: [[ui-components#Governance components]]
 function editableFeeKeys(params) {
   if (!params) return [];
   return KNOWN_FEE_KEYS.filter((k) => params[k] !== undefined);
@@ -220,6 +221,7 @@ const PROTOCOL_DEFAULTS = {
   max_authority_depth: 2,
 };
 
+// @lat: [[ui-components#Governance components]]
 function parseUint(str, max) {
   if (typeof str !== "string" || !INT_RE.test(str.trim())) return null;
   const v = Number(str.trim());
@@ -227,6 +229,7 @@ function parseUint(str, max) {
   return v;
 }
 
+// @lat: [[ui-components#Governance components]]
 function parseBTS(str) {
   // Exact decimal parsing (no float round-trip): "1206523.55825" -> 120652355825.
   // Float math (Number(str) * 100000) can land ±1 unit off for large values,
@@ -239,6 +242,7 @@ function parseBTS(str) {
   return v;
 }
 
+// @lat: [[ui-components#Governance components]]
 function parsePercent(str, maxUnits = GRAPHENE_100_PERCENT) {
   if (typeof str !== "string" || !PERCENT_RE.test(str.trim())) return null;
   const v = Math.round(Number(str.trim()) * 100);
@@ -246,6 +250,7 @@ function parsePercent(str, maxUnits = GRAPHENE_100_PERCENT) {
   return v;
 }
 
+// @lat: [[ui-components#Governance components]]
 function toDisplay(type, chainValue) {
   if (chainValue === null || chainValue === undefined) return "";
   if (type === "bts") return String(humanReadableFloat(chainValue, 5));
@@ -254,6 +259,7 @@ function toDisplay(type, chainValue) {
   return String(chainValue);
 }
 
+// @lat: [[ui-components#Governance components]]
 function toChain(type, str) {
   if (type === "uint8") return parseUint(str, UINT8_MAX);
   if (type === "uint16") return parseUint(str, UINT16_MAX);
@@ -269,6 +275,7 @@ function toChain(type, str) {
   return null;
 }
 
+// @lat: [[ui-components#Governance components]]
 function normalizeChainNumber(v) {
   // get_objects returns >32-bit ints as strings ("120652355825"). Normalize
   // to numbers once at ingest so strict comparisons (dirty checks, diffs)
@@ -281,6 +288,7 @@ function normalizeChainNumber(v) {
   return v;
 }
 
+// @lat: [[ui-components#Governance components]]
 function normalizeChainParams(params) {
   const out = { ...params };
   SCALAR_FIELDS.forEach((f) => {
@@ -325,6 +333,7 @@ function normalizeChainParams(params) {
   return out;
 }
 
+// @lat: [[ui-components#Governance components]]
 function buildInitialState(chainParams) {
   const next = {};
   SCALAR_FIELDS.forEach((f) => {
@@ -398,6 +407,7 @@ const SECTION_BAR = {
   3: "bg-gradient-to-r from-[hsl(var(--accent-3))] to-[hsl(var(--accent-1))]",
 };
 
+// @lat: [[ui-components#Governance components]]
 function SectionCard({ title, accent = 1, Icon, children }) {  return (
     <Card className="relative overflow-hidden border-border bg-card/60 backdrop-blur-xl shadow-lg shadow-black/20 gap-0">
       <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1", SECTION_BAR[accent] ?? SECTION_BAR[1])} />
@@ -482,6 +492,7 @@ const TYPE_BADGE_TINT = {
   bts: "border-[hsl(var(--accent-success)/0.3)] bg-[hsl(var(--accent-success)/0.08)] text-[hsl(var(--accent-success-fg))]",
 };
 
+// @lat: [[ui-components#Governance components]]
 function TypeBadge({ type }) {
   if (!type || !TYPE_BADGE_TINT[type]) return null;
   return (
@@ -563,6 +574,7 @@ const ParamField = memo(function ParamField({
   );
 });
 
+// @lat: [[ui-components#Governance components]]
 export default function CommitteeParams() {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
@@ -1951,6 +1963,7 @@ export default function CommitteeParams() {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 function fmtHuman(type, v) {
   if (v === null || v === undefined) return "—";
   if (type === "bts") return `${humanReadableFloat(v, 5)} BTS`;

@@ -1,5 +1,6 @@
 import { cn } from "cn"
 
+// @lat: [[ui-components#UI primitives]]
 function Kbd({
   className,
   ...props
@@ -17,6 +18,7 @@ function Kbd({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function KbdGroup({
   className,
   ...props

@@ -254,6 +254,7 @@ import {
 
 import { humanReadableFloat, debounce } from "@/lib/common.js";
 
+// @lat: [[ui-components#DeFi components]]
 function hoursTillExpiration(expirationTime) {
   var expirationDate = new Date(expirationTime);
   var currentDate = new Date();
@@ -262,6 +263,7 @@ function hoursTillExpiration(expirationTime) {
   return hours;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function applyOfferFiltersAndSort(list, controls, normalizedAmount, offerIdNumber) {
   if (!list || !list.length) return [];
   let result = [...list];
@@ -399,8 +401,10 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 const isValid = (str) => /^[a-zA-Z0-9.-]+$/.test(str);
 
+// @lat: [[ui-components#DeFi components]]
 export default function CreditBorrow(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

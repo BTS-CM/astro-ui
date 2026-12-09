@@ -72,6 +72,7 @@ const FIELD_LABEL =
   "text-[10px] uppercase tracking-wider text-muted-foreground/70";
 const HEX_MONO = "font-mono text-xs";
 
+// @lat: [[ui-components#Account and wallet components]]
 // A field label that reveals a descriptive tooltip on hover. Used so that
 // unclear cryptographic fields (blinding factor, commitment, range proof)
 // carry an inline explanation of what to enter.
@@ -100,6 +101,7 @@ function LabelWithInfo({ label, info, className }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function newOwner() {
   return {
     weight_threshold: "1",
@@ -108,6 +110,7 @@ function newOwner() {
   };
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function serializeOwner(owner) {
   return {
     weight_threshold: Number(owner.weight_threshold) || 1,
@@ -120,6 +123,7 @@ function serializeOwner(owner) {
   };
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function newOutput() {
   return {
     commitment: "",
@@ -128,6 +132,7 @@ function newOutput() {
   };
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function serializeOutput(o) {
   return {
     commitment: o.commitment,
@@ -136,10 +141,12 @@ function serializeOutput(o) {
   };
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function newInput() {
   return { commitment: "", owner: newOwner() };
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function serializeInput(i) {
   return { commitment: i.commitment, owner: serializeOwner(i.owner) };
 }
@@ -150,6 +157,7 @@ const TABS = [
   { key: "from_blind", icon: ArrowUpFromLine, op: "transfer_from_blind" },
 ];
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function BlindTransfers({
   _assetsBTS,
   _assetsTEST,
@@ -296,6 +304,7 @@ export default function BlindTransfers({
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function SectionCard({ icon: Icon, title, description, children }) {
   return (
     <div className={CARD_SHELL}>
@@ -318,6 +327,7 @@ function SectionCard({ icon: Icon, title, description, children }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function useUserBalances(usr, assets, chain) {
   const currentNodeUrl = useStore($currentNodeUrl);
   const [balances, setBalances] = useState();
@@ -346,11 +356,13 @@ function useUserBalances(usr, assets, chain) {
   return balances;
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function useBlindAccounts(chain) {
   const stored = useStore($blindAccounts);
   return useMemo(() => (stored && stored[chain]) || [], [stored, chain]);
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function AmountAssetField({
   t,
   amount,
@@ -472,6 +484,7 @@ function AmountAssetField({
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }) {
   const [showSearch, setShowSearch] = useState(false);
   const [showBlindPicker, setShowBlindPicker] = useState(false);
@@ -713,6 +726,7 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function OutputEditor({ t, chain, output, setOutput, onRemove, index, removable }) {
   const update = (patch) => setOutput({ ...output, ...patch });
 
@@ -774,6 +788,7 @@ function OutputEditor({ t, chain, output, setOutput, onRemove, index, removable 
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function InputEditor({ t, chain, input, setInput, onRemove, index, removable }) {
   const update = (patch) => setInput({ ...input, ...patch });
   const blindAccounts = useBlindAccounts(chain);
@@ -818,6 +833,7 @@ function InputEditor({ t, chain, input, setInput, onRemove, index, removable }) 
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }) {
   const [amount, setAmount] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");
@@ -923,6 +939,7 @@ function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function BlindTransferForm({ t, chain, onSubmit }) {
   const [inputs, setInputs] = useState([newInput()]);
   const [outputs, setOutputs] = useState([newOutput()]);
@@ -1017,6 +1034,7 @@ function BlindTransferForm({ t, chain, onSubmit }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function FromBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }) {
   const [amount, setAmount] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");

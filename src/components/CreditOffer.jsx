@@ -88,6 +88,7 @@ import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 
 import { Avatar } from "./Avatar.tsx";
 
+// @lat: [[ui-components#DeFi components]]
 function hoursTillExpiration(expirationTime) {
   // Parse the expiration time
   var expirationDate = new Date(expirationTime);
@@ -104,6 +105,7 @@ function hoursTillExpiration(expirationTime) {
   return hours;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function SectionHeader({ icon: Icon, step, title }) {
   return (
     <div className="flex items-center gap-2 mt-6 mb-2 first:mt-2">
@@ -119,6 +121,7 @@ function SectionHeader({ icon: Icon, step, title }) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 function FieldHint({ text }) {
   if (!text) return null;
   return (
@@ -141,6 +144,7 @@ function FieldHint({ text }) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 function TermRow({ label, hint, value, sub, valueClass }) {
   return (
     <div className="flex items-start justify-between gap-3 py-2">
@@ -165,6 +169,7 @@ function TermRow({ label, hint, value, sub, valueClass }) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 export default function CreditOffer(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

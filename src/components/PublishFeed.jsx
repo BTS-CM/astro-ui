@@ -23,11 +23,13 @@ import { assetAmountRegex, blockchainFloat, humanReadableFloat } from "@/lib/com
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 import HoverInfo from "./common/HoverInfo.tsx";
 
+// @lat: [[ui-components#Trading and market components]]
 function parseDescription(description) {
   if (!description || typeof description !== "string") return "";
   return description;
 }
 
+// @lat: [[ui-components#Trading and market components]]
 export default function PublishFeed(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore($currentUser.subscribe, $currentUser.get, () => true);

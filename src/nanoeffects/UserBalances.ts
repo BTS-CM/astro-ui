@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#Account and user data]]
 //Fetch account balances
 async function getAccountBalances(
   chain: string,

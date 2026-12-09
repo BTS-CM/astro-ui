@@ -36,6 +36,7 @@ const locales = filterLocale
   ? [REFERENCE_LOCALE, filterLocale]
   : ALL_LOCALES;
 
+// @lat: [[i18n#Adding or auditing a language]]
 /**
  * Flatten a nested object into dot-notation keys.
  * e.g. { a: { b: 1 } } => { "a.b": 1 }
@@ -53,6 +54,7 @@ function flattenKeys(obj, prefix = "") {
   return result;
 }
 
+// @lat: [[i18n#Adding or auditing a language]]
 /**
  * Get all JSON file basenames from a locale directory.
  */
@@ -65,6 +67,7 @@ function getLocaleFiles(locale) {
     .map((f) => f.replace(".json", ""));
 }
 
+// @lat: [[i18n#Adding or auditing a language]]
 /**
  * Deep compare two values for equality (handles nested objects and arrays).
  */

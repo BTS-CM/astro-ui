@@ -34,6 +34,7 @@ const $searchHistory = persistentMap<StoredSearchHistory>(
   }
 );
 
+// @lat: [[stores#Favourites and history]]
 function addSearchHistory(chain: string, entry: SearchHistoryEntry) {
   const current = $searchHistory.get()[chain] ?? [];
   const existingIndex = current.findIndex((e) => e.id === entry.id);
@@ -54,6 +55,7 @@ function addSearchHistory(chain: string, entry: SearchHistoryEntry) {
   $searchHistory.set({ ...$searchHistory.get(), [chain]: current });
 }
 
+// @lat: [[stores#Favourites and history]]
 function clearSearchHistory(chain: string) {
   $searchHistory.set({ ...$searchHistory.get(), [chain]: [] });
 }

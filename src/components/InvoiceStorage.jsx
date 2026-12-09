@@ -87,6 +87,7 @@ import {
 import ExternalLink from "./common/ExternalLink.jsx";
 import { DialogTrigger } from "@radix-ui/react-dialog";
 
+// @lat: [[ui-components#Account and wallet components]]
 /**
  * Decompresses the data and decodes it back into the original JSON object.
  */
@@ -111,6 +112,7 @@ async function decompressAndGetJson(invoiceData) {
 }
 
 
+// @lat: [[ui-components#Account and wallet components]]
 function InvoiceStorageRow({ index, style, decodedInvoices, viewMode, generatedMetaStore, t, usr, onView, onCopy, onEditMeta, onDelete, statusLabelMap, statusColorClasses }) {
     const entry = decodedInvoices[index];
     if (!entry || !entry.data) return null;
@@ -375,6 +377,7 @@ function InvoiceStorageRow({ index, style, decodedInvoices, viewMode, generatedM
 }
 const MemoInvoiceStorageRow = React.memo(InvoiceStorageRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 function InvoiceStorageDetailRow({ index, style, detailsInvoice, viewMode, onSelectItem }) {
     const sourceItems =
       viewMode === "generated" &&
@@ -407,6 +410,7 @@ function InvoiceStorageDetailRow({ index, style, detailsInvoice, viewMode, onSel
 }
 const MemoInvoiceStorageDetailRow = React.memo(InvoiceStorageDetailRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function InvoiceStorage() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 

@@ -32,6 +32,7 @@ const OPERATION_METHOD_BY_ID: Record<number, string> = (() => {
   return map;
 })();
 
+// @lat: [[data-layer#Explorer and ledger]]
 function timeRange(lookbackDays: number, fromTimestamp?: number) {
   if (fromTimestamp) {
     return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
@@ -40,6 +41,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
   return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
+// @lat: [[data-layer#Explorer and ledger]]
 async function getTopOperations(
   lookbackDays: number = 30,
   fromTimestamp?: number,

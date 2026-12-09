@@ -42,6 +42,7 @@ import { readableForeground } from "@/lib/tailwindPalette.js";
 
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 
+// @lat: [[ui-components#Account and wallet components]]
 function StepIndicator({ currentStep, totalSteps, accentColor, step1Label, step2Label, step3Label }) {
   const steps = [
     { key: 1, label: step1Label },
@@ -116,6 +117,7 @@ function StepIndicator({ currentStep, totalSteps, accentColor, step1Label, step2
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function BlockchainButton({ name, subtitle, onClick, icon, accentColor }) {
   return (
     <Button
@@ -149,6 +151,7 @@ function BlockchainButton({ name, subtitle, onClick, icon, accentColor }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function AccountCard({ user, onClick, onRemove, accentColor, isCurrentChain, t }) {
   const userAccent = user.accentColor || accentColor;
 
@@ -303,6 +306,7 @@ const AccountSelectFavouriteRow = React.memo(function AccountSelectFavouriteRow(
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function AccountSelect(properties) {
   const { accentColor: propsAccentColor } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

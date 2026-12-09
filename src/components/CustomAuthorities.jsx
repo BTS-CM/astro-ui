@@ -74,10 +74,12 @@ const DEFAULT_AUTH = {
   address_auths: [],
 };
 
+// @lat: [[ui-components#Governance components]]
 function nowUnix() {
   return Math.floor(Date.now() / 1000);
 }
 
+// @lat: [[ui-components#Governance components]]
 function unixToInput(unix) {
   if (!unix && unix !== 0) return "";
   const n = typeof unix === "string" ? Date.parse(unix) / 1000 : Number(unix);
@@ -89,6 +91,7 @@ function unixToInput(unix) {
   )}:${pad(d.getMinutes())}`;
 }
 
+// @lat: [[ui-components#Governance components]]
 function inputToUnix(value) {
   if (!value) return 0;
   const ms = Date.parse(value);
@@ -96,6 +99,7 @@ function inputToUnix(value) {
   return Math.floor(ms / 1000);
 }
 
+// @lat: [[ui-components#Governance components]]
 // Chain restrictions already carry { member_index, restriction_type, argument }.
 // The builder rows use the same shape for flat comparisons, so we can seed
 // directly; nested arguments simply remain visible via the Advanced JSON view.
@@ -109,6 +113,7 @@ function normalizeToRows(restrictions) {
   }));
 }
 
+// @lat: [[ui-components#Governance components]]
 // account_auths / key_auths on-chain are arrays of [id, weight] tuples.
 function toAuthPairs(entries) {
   return (entries || []).map((e) => {
@@ -128,6 +133,7 @@ const ICON_CHIP =
 const GRADIENT_BUTTON =
   "gap-2 bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-success))] text-white dark:text-white shadow-[0_8px_30px_-8px_hsl(var(--accent-2)/0.6)] hover:shadow-[0_12px_40px_-8px_hsl(var(--accent-2)/0.9)] active:scale-[0.99] transition-all duration-200 ease-out";
 
+// @lat: [[ui-components#Governance components]]
 export default function CustomAuthorities() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
@@ -369,6 +375,7 @@ export default function CustomAuthorities() {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 function AuthorityRow({ authority, t, onUpdate, onDelete }) {
   const restrictionCount = Array.isArray(authority.restrictions)
     ? authority.restrictions.length
@@ -440,6 +447,7 @@ function AuthorityRow({ authority, t, onUpdate, onDelete }) {
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSubmit }) {
   const isUpdate = mode === "update";
 
@@ -860,6 +868,7 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
   );
 }
 
+// @lat: [[ui-components#Governance components]]
 function RemoveRestrictions({ authority, selected, onChange, t }) {
   const existing = Array.isArray(authority?.restrictions)
     ? authority.restrictions
@@ -940,6 +949,7 @@ const RESTRICTION_FUNC_KEYS = {
   12: "variant_assert",
 };
 
+// @lat: [[ui-components#Governance components]]
 function DeleteDialog({ authority, account, t, onClose, onConfirm }) {
   const opLabel =
     opTypes[authority.operation_type] ?? `#${authority.operation_type}`;

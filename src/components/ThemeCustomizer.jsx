@@ -149,6 +149,7 @@ const SECTION_FALLBACKS = {
   settings: "Settings",
 };
 
+// @lat: [[ui-components#Settings and theming components]]
 // ColorField: label+swatch sidebar on left, Fluent ColorPicker + palette shortcuts on right
 function ColorField({ label, value, onChange, disabled }) {
   const currentHex = value?.hex || "#808080";
@@ -255,6 +256,7 @@ function ColorField({ label, value, onChange, disabled }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function ContrastBadge({ bgHex, fgHex, t }) {
   const ratio = contrastRatio(bgHex, fgHex);
   const rounded = Math.round(ratio * 10) / 10;
@@ -312,6 +314,7 @@ const AUDIT_TOKEN_KEYS = {
   sidebarAccent: "token_sidebarAccent",
 };
 
+// @lat: [[ui-components#Settings and theming components]]
 function tripletToHex(triplet) {
   if (!triplet || typeof triplet !== "string") return "#808080";
   const parts = triplet.trim().split(/\s+/);
@@ -323,6 +326,7 @@ function tripletToHex(triplet) {
   }
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 // Whole-theme contrast audit: every text-bearing token pair plus the page
 // accent/status roles, in both modes. Surfaces AA failures (e.g. a custom
 // primary that neither black nor white text passes on) inside the customizer
@@ -430,6 +434,7 @@ function AuditPanel({ theme, accentPage, t }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 // Compact whole-theme overview (SYS-15): every nav section, status role and
 // the previewed page triple in one place, so section collisions and status
 // camouflage are visible without navigating the app. Chips show raw hexes
@@ -519,6 +524,7 @@ function MatrixPanel({ theme, accentPage, t }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 // Dark-mode variant editors (SYS-03 W2). Optional per-role overrides that
 // replace the light triple/status hexes when `.dark` is active; absence means
 // "same in both modes". Edits flow through pendingEdits, so Save/Discard and
@@ -608,6 +614,7 @@ function DarkVariantsPanel({ theme, accentPage, canEdit, onPickDark, onResetDark
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function PreviewPanel({ theme, accent, status, mode, t }) {
   const { light, dark, bgLightHex, bgDarkHex } = buildThemeVars(theme);
   const vars = mode === "dark" ? dark : light;
@@ -732,6 +739,7 @@ function PreviewPanel({ theme, accent, status, mode, t }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 // Row component for the react-window saved themes list
 function ThemeRow({ index, style, themes, activeId, draftTheme, onSelect, t }) {
   const th = themes[index];
@@ -768,6 +776,7 @@ function ThemeRow({ index, style, themes, activeId, draftTheme, onSelect, t }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 // Row component for the react-window color items list.
 // Each row is either a category header or an item — never both.
 function ColorItemRow({ index, style, colorItems, selectedColor, onSelect }) {
@@ -806,6 +815,7 @@ function ColorItemRow({ index, style, colorItems, selectedColor, onSelect }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function ThemeCustomizer() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   // Rehydrate the header user on cold load, using the last used chain

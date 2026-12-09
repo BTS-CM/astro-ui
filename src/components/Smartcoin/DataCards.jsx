@@ -24,6 +24,7 @@ import {
   PriceFeedRow,
 } from "@/components/Smartcoin/SmartcoinRows.jsx";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 function RefreshButton({ onRefresh, refreshing, label }) {
   return (
     <button
@@ -39,6 +40,7 @@ function RefreshButton({ onRefresh, refreshing, label }) {
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function OrderBookCard({
   parsedAsset,
   parsedCollateralAsset,
@@ -231,6 +233,7 @@ export function OrderBookCard({
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function CallOrdersCard({
   parsedAsset,
   parsedCollateralAsset,
@@ -321,6 +324,7 @@ export function CallOrdersCard({
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function SettleOrdersCard({
   parsedAsset,
   parsedCollateralAsset,
@@ -397,6 +401,7 @@ export function SettleOrdersCard({
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function PriceFeedsCard({
   parsedAsset,
   parsedCollateralAsset,

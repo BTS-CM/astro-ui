@@ -4,12 +4,14 @@
 
 import { hexToRgb, hexToHsl, hexToHslString } from "@/lib/tailwindPalette.js";
 
+// @lat: [[lib#Theming and color]]
 function hexToRGBA(hex, alpha) {
   const rgb = hexToRgb(hex);
   if (!rgb) return `rgba(128,128,128,${alpha})`;
   return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha})`;
 }
 
+// @lat: [[lib#Theming and color]]
 // Hue-preserving, readable text color for an accent that sits on a low-alpha
 // accent tint (light in light mode, dark in dark mode). A fixed readable
 // lightness per mode keeps contrast high while preserving the accent identity
@@ -23,6 +25,7 @@ function readableAccent(hex, isDark) {
   return `${hsl.h} ${s}% ${l}%`;
 }
 
+// @lat: [[lib#Theming and color]]
 // --- Navigation (single color) ---------------------------------------------
 export function getNavAccentStyles(hex, isDark = false) {
   const fg = `hsl(${readableAccent(hex, isDark)})`;
@@ -38,6 +41,7 @@ export function getNavAccentStyles(hex, isDark = false) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 // --- Home item cards (primary + secondary) ---------------------------------
  export function itemAccentStyles(primary, secondary, isDark = false) {
   const fg = `hsl(${readableAccent(primary, isDark)})`;
@@ -50,6 +54,7 @@ export function getNavAccentStyles(hex, isDark = false) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 // --- Home sections (primary + secondary) -----------------------------------
  export function sectionAccentStyles(primary, secondary, isDark = false) {
   const fg = `hsl(${readableAccent(primary, isDark)})`;
@@ -67,6 +72,7 @@ export function getNavAccentStyles(hex, isDark = false) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 // --- Brand: hero panel + page-header backdrop (primary + secondary) ---------
 export function brandHeroStyles(primary, secondary) {
   return {
@@ -76,10 +82,12 @@ export function brandHeroStyles(primary, secondary) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 export function brandBackdropStyles(primary, secondary) {
   return { background: `linear-gradient(to right, ${hexToRGBA(primary, 0.05)}, ${hexToRGBA(secondary || primary, 0.03)})` };
 }
 
+// @lat: [[lib#Theming and color]]
 // --- Status roles (single color): success / danger / warning / info --------
 export function statusAccentStyles(hex, isDark = false) {
   const fg = `hsl(${readableAccent(hex, isDark)})`;

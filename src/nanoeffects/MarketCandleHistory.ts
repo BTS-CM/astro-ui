@@ -16,15 +16,18 @@ export interface CandleDatum {
 const FALLBACK_BUCKETS = [60, 300, 900, 1800, 3600, 14400, 86400];
 const BUCKET_COUNT = 200; // per window, matches bitshares-ui MarketsActions.js:162
 
+// @lat: [[data-layer#Market and DEX data]]
 function nodeUrl(chain: string, specificNode?: string | null) {
   return specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 function isoSlice(date: Date): string {
   // bitshares-ui uses .slice(0,-5) to strip .000Z keeping YYYY-MM-DDTHH:mm:ss
   return date.toISOString().slice(0, 19);
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 // Parse bitshares bucket object into OHLCV
 // bucket shape: { key:{open, close}, high_base, high_quote, low_base, low_quote, open_base, open_quote, close_base, close_quote, base_volume, quote_volume } OR similar
 // We normalise price = quote per base? bitshares-ui uses utils.get_asset_price with inversion; here we return raw ratio and let consumer invert.
@@ -124,6 +127,7 @@ function parseBucket(bucket: any, basePrecision: number, quotePrecision: number,
   }
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 export async function getMarketHistoryBuckets(
   chain: string,
   specificNode?: string | null
@@ -148,6 +152,7 @@ export async function getMarketHistoryBuckets(
   }
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 export async function getMarketHistory(
   chain: string,
   base: string,
@@ -173,6 +178,7 @@ export async function getMarketHistory(
   }
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 // Orchestrated fetch of 600 buckets (3 windows ×200) mirroring bitshares-ui MarketsActions.js:447,468,477
 export async function getCandleHistory(
   chain: string,

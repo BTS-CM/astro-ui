@@ -20,6 +20,7 @@ const $currentUser = map<User>({
   referrer: "",
 });
 
+// @lat: [[stores#User session]]
 /**
  * Setting the current user in a non persistent nanostore map
  * @param username
@@ -49,6 +50,7 @@ function setCurrentUser(
   setCurrentNode(chain);
 }
 
+// @lat: [[stores#User session]]
 function eraseCurrentUser() {
   $currentUser.set({
     username: "",
@@ -87,6 +89,7 @@ const $userStorage = persistentMap<StoredUsers>(
   }
 );
 
+// @lat: [[stores#User session]]
 /**
  * Add an user to the persistent user store
  * @param username
@@ -110,6 +113,7 @@ function addUser(
   $userStorage.setKey("users", newUsers);
 }
 
+// @lat: [[stores#User session]]
 /**
  * Removing a single user from the persistent user store
  * @param id

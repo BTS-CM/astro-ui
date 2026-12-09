@@ -58,6 +58,7 @@ const claimPeriods = {
   "30days": 2592000,
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 // Helper function to get the hash algorithm name
 const getHashAlgorithmName = (hashType) => {
   switch (hashType) {
@@ -70,6 +71,7 @@ const getHashAlgorithmName = (hashType) => {
   }
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 function calculateHash(algorithm, preimage) {
   try {
     if (algorithm === "sha256") {
@@ -84,6 +86,7 @@ function calculateHash(algorithm, preimage) {
   }
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 // Helper function to format expiration date
 const formatExpiration = (expiration) => {
   try {
@@ -94,6 +97,7 @@ const formatExpiration = (expiration) => {
 };
 
 
+// @lat: [[ui-components#Account and wallet components]]
 function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr, chain }) {
     const htlc = senderHtlcs[index];
     const {
@@ -234,6 +238,7 @@ function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr
 }
 const MemoSenderHtlcRow = React.memo(SenderHtlcRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t, usr, chain }) {
     const htlc = receiverHtlcs[index];
     const {
@@ -448,6 +453,7 @@ function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t,
 }
 const MemoReceiverHtlcRow = React.memo(ReceiverHtlcRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function Htlc(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);

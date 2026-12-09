@@ -9,6 +9,7 @@
  * @module donations
  */
 
+// @lat: [[lib#Reward and donation config]]
 const DONATIONS_TARGET_NAME = "nft.artist";
 const DONATIONS_TARGET_ID = "1.2.1804072";
 /** User-facing label for the donation recipient (kept generic/aloof). */

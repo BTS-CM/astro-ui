@@ -3,6 +3,7 @@ import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
 
+// @lat: [[data-layer#DeFi data]]
 // Retrieve all active credit offers from the blockchain
 function getCreditOffers(chain: string, specificNode?: string | null) {
   return new Promise(async (resolve, reject) => {

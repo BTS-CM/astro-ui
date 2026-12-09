@@ -13,6 +13,7 @@ const actionTypes = {
 
 let count = 0
 
+// @lat: [[ui-components#UI primitives]]
 function genId() {
   count = (count + 1) % Number.MAX_SAFE_INTEGER
   return count.toString();
@@ -20,6 +21,7 @@ function genId() {
 
 const toastTimeouts = new Map()
 
+// @lat: [[ui-components#UI primitives]]
 const addToRemoveQueue = (toastId) => {
   if (toastTimeouts.has(toastId)) {
     return
@@ -36,6 +38,7 @@ const addToRemoveQueue = (toastId) => {
   toastTimeouts.set(toastId, timeout)
 }
 
+// @lat: [[ui-components#UI primitives]]
 export const reducer = (state, action) => {
   switch (action.type) {
     case "ADD_TOAST":
@@ -93,6 +96,7 @@ const listeners = []
 
 let memoryState = { toasts: [] }
 
+// @lat: [[ui-components#UI primitives]]
 function dispatch(action) {
   memoryState = reducer(memoryState, action)
   listeners.forEach((listener) => {
@@ -100,6 +104,7 @@ function dispatch(action) {
   })
 }
 
+// @lat: [[ui-components#UI primitives]]
 function toast({
   ...props
 }) {
@@ -131,6 +136,7 @@ function toast({
   }
 }
 
+// @lat: [[ui-components#UI primitives]]
 function useToast() {
   const [state, setState] = React.useState(memoryState)
 

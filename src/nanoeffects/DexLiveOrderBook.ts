@@ -35,6 +35,7 @@ export interface LiveMarketData {
   historyAvailable: boolean;
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 /**
  * Fetch non-orderbook slices of market data. Each call is independent so a
  * history-disabled node only loses trade history, not the whole payload.
@@ -162,6 +163,7 @@ async function fetchMarketSlices(
   };
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 /**
  * Subscribe to market order book live updates.
  * Uses `subscribe_to_market` (ChainWebSocket.ts:169) which registers callback in subs map.
@@ -207,6 +209,7 @@ export async function subscribeMarketOrderBook(
   };
 }
 
+// @lat: [[data-layer#Live subscriptions]]
 async function subscribeMarketOrderBookDirect(
   chain: string,
   baseId: string,

@@ -43,6 +43,7 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+// @lat: [[app-shell#Electron main process#Window and tray lifecycle]]
 const createWindow = async () => {
   mainWindow = new BrowserWindow({
     minWidth: 800,
@@ -155,6 +156,7 @@ const createWindow = async () => {
     isFetching = false;
   };
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("requestBlocks", async (event, arg) => {
     const { url } = arg;
 
@@ -249,6 +251,7 @@ const createWindow = async () => {
     fetchBlocks();
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("stopBlocks", () => {
     continueFetching = false;
     clearTimeout(fetchTimeout);
@@ -259,10 +262,12 @@ const createWindow = async () => {
     isFetching = false;
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("genKey", async () => {
     return key.get_random_key().toWif();
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("generatePasswordKeys", async (event, arg) => {
     const { accountName, password, chain } = arg;
     if (!accountName || !password) {
@@ -289,6 +294,7 @@ const createWindow = async () => {
     }
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("genAccount", async (event, arg) => {
     const { userID, username, password, method, nodeURL } = arg;
 
@@ -406,27 +412,32 @@ const createWindow = async () => {
     };
   }
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("blindSuggestBrainKey", async () => {
     return key.suggest_brain_key(blindDictionary.en);
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("blindAccountFromBrainKey", async (event, arg) => {
     const { label, chain, brainKey, sequence = 0 } = arg;
     const pk = key.get_brainPrivateKey(brainKey, sequence);
     return _blindSerialize(label, chain, pk, brainKey);
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("blindAccountFromWif", async (event, arg) => {
     const { label, chain, wif } = arg;
     const pk = PrivateKey.fromWif(wif);
     return _blindSerialize(label, chain, pk, null);
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("blindEncrypt", async (event, arg) => {
     const { plaintext, password } = arg;
     return Aes.fromSeed(password).encryptToHex(plaintext);
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("blindDecrypt", async (event, arg) => {
     const { encrypted, password, validateWif = false } = arg;
     const decrypted = Aes.fromSeed(password).decryptHexToText(
@@ -507,6 +518,7 @@ const createWindow = async () => {
   });
   */
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   // Localized UI strings sent from the renderer once i18n has loaded
   ipcMain.on("setWindowTitle", (event, title) => {
     if (typeof title === "string" && title) {
@@ -514,18 +526,21 @@ const createWindow = async () => {
     }
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("setTrayTooltip", (event, tooltip) => {
     if (typeof tooltip === "string" && tooltip) {
       tray?.setToolTip(tooltip);
     }
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("setNotificationTitle", (event, title) => {
     if (typeof title === "string" && title) {
       localizedNotificationTitle = title;
     }
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("setMenuLabels", (event, labels) => {
     if (
       labels &&
@@ -536,6 +551,7 @@ const createWindow = async () => {
     }
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("notify", (event, arg) => {
     const NOTIFICATION_TITLE = localizedNotificationTitle;
     const NOTIFICATION_BODY = arg;
@@ -556,6 +572,7 @@ const createWindow = async () => {
     showNotification();
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("faucetRegistration", async (event, arg) => {
     const { chain, bodyParameters } = arg;
 
@@ -596,6 +613,7 @@ const createWindow = async () => {
     }
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("calculateOperationFees", async (event, arg) => {
     const { nodeURL, trxJSON } = arg;
 
@@ -638,6 +656,7 @@ const createWindow = async () => {
     return fee && fee.length ? fee[0].amount : null;
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("generateDeepLink", async (event, arg) => {
     const { usrChain, nodeURL, operationNames, trxJSON } = arg;
 
@@ -656,6 +675,7 @@ const createWindow = async () => {
     return deeplink ?? null;
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("generateTotpDeepLink", async (event, arg) => {
     const { usrChain, nodeURL, operationNames, trxJSON, totpCode } = arg;
 
@@ -675,6 +695,7 @@ const createWindow = async () => {
     return deeplink ?? null;
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("generateQRContents", async (event, arg) => {
     const { usrChain, nodeURL, currentNode, operationNames, trxJSON } = arg;
 
@@ -693,6 +714,7 @@ const createWindow = async () => {
     return qr ?? null;
   });
 
+// @lat: [[app-shell#Electron main process#IPC surface]]
   // Ping handler: perform a TCP connect to the host/port to measure latency using node:net
   // Returns { ok: true, ms: <number> } on success, or { ok: false, error: <string> } on failure
   ipcMain.handle("ping", async (event, urlToPing) => {
@@ -783,6 +805,7 @@ const createWindow = async () => {
     "https://www.eternum.io/",
     "https://blog.ipfs.io/2021-04-05-storing-nfts-on-ipfs/",
   ];
+// @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.on("openURL", (event, arg) => {
     try {
       const parsedUrl = new url.URL(arg);

@@ -186,6 +186,7 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { humanReadableFloat } from "@/lib/common.js";
 
+// @lat: [[ui-components#DeFi components]]
 function hoursTillExpiration(expirationTime) {
   var expirationDate = new Date(expirationTime);
   var currentDate = new Date();
@@ -194,21 +195,25 @@ function hoursTillExpiration(expirationTime) {
   return hours;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function offerIdNumber(offer) {
   const parts = (offer.id ?? "").split(".");
   const num = parseInt(parts[2] ?? parts[parts.length - 1] ?? "0", 10);
   return Number.isNaN(num) ? 0 : num;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function normalizedLendingAmount(offer, assetById) {
   const precision = assetById?.get(offer.asset_type)?.precision ?? 5;
   return Number(offer.current_balance ?? 0) / Math.pow(10, precision);
 }
 
+// @lat: [[ui-components#DeFi components]]
 function normalizedFeeAmount(offer, assetById) {
   return normalizedLendingAmount(offer, assetById) * (offer.fee_rate ?? 0);
 }
 
+// @lat: [[ui-components#DeFi components]]
 function applyOfferFiltersAndSort(list, controls, assetById) {
   if (!list || !list.length) return [];
   let result = [...list];
@@ -372,6 +377,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function CreditOffers(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

@@ -21,6 +21,7 @@ const toggleVariants = cva("inline-flex items-center justify-center gap-2 rounde
     size: "default"
   }
 });
+// @lat: [[ui-components#UI primitives]]
 function Toggle({
   className,
   variant,

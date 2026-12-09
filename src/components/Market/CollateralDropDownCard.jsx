@@ -100,6 +100,7 @@ const CollateralRow = React.memo(function CollateralRow({ index, style, thisResu
     );
   });
 
+// @lat: [[ui-components#Market detail components]]
 /**
  * Creating an asset dropdown component
  * @param {String} assetSymbol current asset symbol

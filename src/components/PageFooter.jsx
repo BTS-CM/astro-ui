@@ -5,6 +5,7 @@ import { i18n as i18nInstance, locale } from "@/lib/i18n.js";
 
 import ExternalLink from "./common/ExternalLink.jsx";
 
+// @lat: [[ui-components#Shared widgets]]
 export default function PageFooter(properties) {
   const { sourceURL } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

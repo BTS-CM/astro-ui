@@ -48,6 +48,7 @@ export type ForumReply = {
   isLtm: boolean;
 };
 
+// @lat: [[data-layer#Social data]]
 async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T> {
   const currentAPI = await Apis.instance(node, true, 4000, {
     enableCrypto: false,
@@ -64,6 +65,7 @@ async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T
   }
 }
 
+// @lat: [[data-layer#Social data]]
 /** Lifetime members have a future membership_expiration_date. */
 function isLifetimeMember(account: any): boolean {
   const expiry = account?.membership_expiration_date;
@@ -81,6 +83,7 @@ type RawEntry = {
   attach?: { t: number; [k: string]: unknown } | null;
 };
 
+// @lat: [[data-layer#Social data]]
 /**
  * Scan a forum catalog to exhaustion (101-per-request pages via start_id).
  * Pages come back oldest-first; a short page terminates the walk, so empty
@@ -129,6 +132,7 @@ async function scanForumCatalog(
   return out;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Best-effort: resolve 1.2.x ids to account names for display.
  * No embedded username exists in forum payloads by design — unresolved
@@ -177,6 +181,7 @@ export async function resolveForumNames<T extends { account: string; displayAuth
   return items;
 }
 
+// @lat: [[data-layer#Social data]]
 function decodeTopics(raw: RawEntry[], channelId: string): ForumTopic[] {
   const out: ForumTopic[] = [];
   for (const r of raw) {
@@ -200,6 +205,7 @@ function decodeTopics(raw: RawEntry[], channelId: string): ForumTopic[] {
   return out;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Fetch every topic in a channel catalog, newest first by
  * plugin-assigned storage ID (chain write order — client timestamps are
@@ -218,6 +224,7 @@ export async function fetchForumTopics(
   return out;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Fetch only topics with storage IDs >= sinceId (inclusive; the overlap
  * object is harmless — callers dedupe by id). Used for high-water-mark
@@ -243,6 +250,7 @@ export async function fetchForumTopicsTail(
   return out;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Find topics by key. Scans are oldest-first, so an early exit helps old
  * topics; recent topics still walk most of the catalog. Keys are unique
@@ -327,6 +335,7 @@ export async function findForumTopic(
   return topic;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Count replies in a thread catalog without resolving display names
  * (badges only need the number). sinceId == null counts everything.
@@ -349,6 +358,7 @@ export async function countThreadReplies(
   return count;
 }
 
+// @lat: [[data-layer#Social data]]
 /**
  * Fetch every reply in a thread catalog, oldest first (reading order).
  * Containment IS the membership proof: only shape-valid objects from

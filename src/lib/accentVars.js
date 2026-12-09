@@ -20,6 +20,7 @@ import {
   readableForeground,
 } from "@/lib/tailwindPalette.js";
 
+// @lat: [[lib#Theming and color]]
 // WCAG contrast ratio between two hex colors.
 function contrastRatio(a, b) {
   const srgbToLin = (c) => {
@@ -38,11 +39,13 @@ function contrastRatio(a, b) {
   return (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
 }
 
+// @lat: [[lib#Theming and color]]
 // hsl triplet -> hex (round-trip via TinyColor).
 function hslToHex({ h, s, l }) {
   return new TinyColor({ h, s, l }).toHexString();
 }
 
+// @lat: [[lib#Theming and color]]
 // For text sitting on a two-tone accent gradient, pick the candidate that
 // maximizes the WORST-case contrast across every stop — so the label stays
 // legible across the whole gradient (a single-role rf can fail on the far stop).
@@ -68,6 +71,7 @@ function gradientForeground(...hexes) {
   return best;
 }
 
+// @lat: [[lib#Theming and color]]
 // Accent-derived TEXT color that is legible ON the page/card background in the
 // given mode, while preserving the accent's hue so it still reads as the brand
 // color. This mirrors the pre-system convention of dark text in light mode and
@@ -117,6 +121,7 @@ export const ACCENT_ROLE_VARS = {
   info: "--accent-info",
 };
 
+// @lat: [[lib#Theming and color]]
 // ---------------------------------------------------------------------------
 // CSS variable value builder.
 // baseVar  = CSS custom property base name (e.g. "--accent-1")
@@ -139,6 +144,7 @@ function roleVars(baseVar, mainHex, fgHex, gradHex, onBg) {
   };
 }
 
+// @lat: [[lib#Theming and color]]
 export function buildAccentVars(accent, status, darkAccent, darkStatus, lightBg, darkBg) {
   const a = accent || {};
   const s = status || {};
@@ -184,12 +190,14 @@ export function buildAccentVars(accent, status, darkAccent, darkStatus, lightBg,
   return { light: build(false, lightBg), dark: build(true, darkBg) };
 }
 
+// @lat: [[lib#Theming and color]]
 function varsToCss(vars) {
   return Object.entries(vars)
     .map(([k, v]) => `${k}: ${v};`)
     .join(" ");
 }
 
+// @lat: [[lib#Theming and color]]
 // Full <style> text for a page's accent roles (both :root and .dark).
 // lightBg/darkBg = page background hex for each mode (used for -foreground contrast).
 export function buildAccentCss(accent, status, darkAccent, darkStatus, lightBg, darkBg) {

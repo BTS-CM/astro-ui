@@ -10,6 +10,7 @@ import { EventEmitter } from "events";
 
 let _emitter = null;
 
+// @lat: [[bts-chain#Object model helpers]]
 export default function emitter() {
   if (!_emitter) {
     _emitter = new EventEmitter();

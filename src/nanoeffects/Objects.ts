@@ -3,6 +3,7 @@ import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
 
+// @lat: [[data-layer#Explorer and ledger]]
 const [createUsernameStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

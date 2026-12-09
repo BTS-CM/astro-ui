@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { debounce } from "@/lib/common.js";
 
+// @lat: [[ui-components#Asset creation forms]]
 /**
  * Custom hook providing debounced input handlers for percentage and max commission fields.
  *

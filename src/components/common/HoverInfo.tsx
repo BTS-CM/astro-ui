@@ -14,6 +14,7 @@ interface HoverInfoProps {
   type: string | null;
 }
 
+// @lat: [[ui-components#Shared widgets]]
 export default function HoverInfo({ header, content, type }: HoverInfoProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   return (

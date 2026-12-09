@@ -10,6 +10,7 @@ import { Buffer } from "buffer";
 
 import ByteBuffer from "../serializer/ByteBuffer.js";
 
+// @lat: [[bts-ecc#Signatures]]
 class Signature {
   constructor(r1, s1, i1) {
     this.r = r1;
@@ -142,6 +143,7 @@ class Signature {
   }
 }
 
+// @lat: [[bts-ecc#Signatures]]
 // --- 256-bit big-endian buffer <-> bigint helpers (shared shape with ecsignature) ---
 function readUInt256BE(buffer, start) {
   var end = start + 32;
@@ -152,6 +154,7 @@ function readUInt256BE(buffer, start) {
   }
   return BigInt("0x" + slice.toString("hex"));
 }
+// @lat: [[bts-ecc#Signatures]]
 function writeUInt256BE(buffer, value, offset) {
   const hex = value.toString(16).padStart(64, "0");
   Buffer.from(hex, "hex").copy(buffer, offset);

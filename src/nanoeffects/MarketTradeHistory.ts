@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#Market and DEX data]]
 function getTicker(
   chain: string,
   base: string,
@@ -47,6 +48,7 @@ function getTicker(
   });
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 function getMultipleTickers(
   chain: string,
   tradingPairs: string[],
@@ -95,6 +97,7 @@ function getMultipleTickers(
   });
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 function getMarketTradeHistory(
   chain: string,
   base: string,

@@ -5,24 +5,28 @@ import { cn } from "cn"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenu({
   ...props
 }) {
   return <DropdownMenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuPortal({
   ...props
 }) {
   return (<DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuTrigger({
   ...props
 }) {
   return (<DropdownMenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuContent({
   className,
   sideOffset = 4,
@@ -42,12 +46,14 @@ function DropdownMenuContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuGroup({
   ...props
 }) {
   return (<DropdownMenuPrimitive.Group data-slot="dropdown-menu-group" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuItem({
   className,
   inset,
@@ -67,6 +73,7 @@ function DropdownMenuItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuCheckboxItem({
   className,
   children,
@@ -93,12 +100,14 @@ function DropdownMenuCheckboxItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuRadioGroup({
   ...props
 }) {
   return (<DropdownMenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuRadioItem({
   className,
   children,
@@ -123,6 +132,7 @@ function DropdownMenuRadioItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuLabel({
   className,
   inset,
@@ -137,6 +147,7 @@ function DropdownMenuLabel({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuSeparator({
   className,
   ...props
@@ -149,6 +160,7 @@ function DropdownMenuSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuShortcut({
   className,
   ...props
@@ -161,12 +173,14 @@ function DropdownMenuShortcut({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuSub({
   ...props
 }) {
   return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuSubTrigger({
   className,
   inset,
@@ -188,6 +202,7 @@ function DropdownMenuSubTrigger({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function DropdownMenuSubContent({
   className,
   ...props

@@ -29,6 +29,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { asset } from "@/bts/serializer/operations";
 
+// @lat: [[ui-components#Trading and market components]]
 export default function MarketPlaceholder(properties) {
   const { usr, assetA, assetB, assets, marketSearch } = properties;
 

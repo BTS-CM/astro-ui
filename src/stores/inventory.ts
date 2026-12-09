@@ -70,10 +70,12 @@ const $categoriesStorage = persistentMap<StoredCategories>(
   }
 );
 
+// @lat: [[stores#Inventory]]
 function getCategories(): string[] {
   return $categoriesStorage.get().categories || [];
 }
 
+// @lat: [[stores#Inventory]]
 function addCategory(name: string): boolean {
   const n = (name || "").trim();
   if (!n) return false;
@@ -84,6 +86,7 @@ function addCategory(name: string): boolean {
   return true;
 }
 
+// @lat: [[stores#Inventory]]
 function removeCategory(name: string): boolean {
   const n = (name || "").trim();
   if (!n) return false;
@@ -104,6 +107,7 @@ function removeCategory(name: string): boolean {
   return removed;
 }
 
+// @lat: [[stores#Inventory]]
 function updateCategory(oldName: string, newName: string): boolean {
   const o = (oldName || "").trim();
   const n = (newName || "").trim();
@@ -124,14 +128,17 @@ function updateCategory(oldName: string, newName: string): boolean {
   return true;
 }
 
+// @lat: [[stores#Inventory]]
 function setItems(items: InventoryItem[]) {
   $inventoryStorage.setKey("items", items);
 }
 
+// @lat: [[stores#Inventory]]
 function generateId() {
   return uuidv4();
 }
 
+// @lat: [[stores#Inventory]]
 function addItem(item: InventoryItem) {
   const items = $inventoryStorage.get().items || [];
   // Normalize and provide defaults for new fields to avoid breaking callers
@@ -164,6 +171,7 @@ function addItem(item: InventoryItem) {
   return newItem;
 }
 
+// @lat: [[stores#Inventory]]
 function updateItemById(id: string, updates: Partial<InventoryItem>): boolean {
   if (!id) return false;
   const items = $inventoryStorage.get().items || [];
@@ -199,6 +207,7 @@ function updateItemById(id: string, updates: Partial<InventoryItem>): boolean {
   return updated;
 }
 
+// @lat: [[stores#Inventory]]
 function removeItemById(id: string): boolean {
   const items = $inventoryStorage.get().items || [];
   const newItems = items.filter((it) => it.id !== id);
@@ -209,6 +218,7 @@ function removeItemById(id: string): boolean {
   return removed;
 }
 
+// @lat: [[stores#Inventory]]
 function removeItemByBarcode(barcode: string): boolean {
   const items = $inventoryStorage.get().items || [];
   const newItems = items.filter((it) => it.barcode !== barcode);
@@ -219,11 +229,13 @@ function removeItemByBarcode(barcode: string): boolean {
   return removed;
 }
 
+// @lat: [[stores#Inventory]]
 function findItemByBarcode(barcode: string): InventoryItem | undefined {
   const items = $inventoryStorage.get().items || [];
   return items.find((it) => it.barcode === barcode);
 }
 
+// @lat: [[stores#Inventory]]
 function clearInventory() {
   $inventoryStorage.set({ items: [] });
 }

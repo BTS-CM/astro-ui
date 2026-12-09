@@ -184,6 +184,7 @@ const ITEM_ICONS = {
   custom_authorities: KeyRound,
 };
 
+// @lat: [[ui-components#Shared widgets]]
 export default function AppSidebar() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 

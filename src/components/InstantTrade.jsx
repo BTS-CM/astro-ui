@@ -83,6 +83,7 @@ import { Label } from "@/components/ui/label";
 import AssetDropDown from "./Market/AssetDropDownCard.jsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 
+// @lat: [[ui-components#Trading and market components]]
 function InstantTradeRow({ index, style, buyOrders, buyOrderDetails, assetBData, assetAData, t }) {
   const order = buyOrders[index];
   if (!order) return null;
@@ -126,6 +127,7 @@ function InstantTradeRow({ index, style, buyOrders, buyOrderDetails, assetBData,
 }
 const MemoInstantTradeRow = React.memo(InstantTradeRow);
 
+// @lat: [[ui-components#Trading and market components]]
 export default function InstantTrade(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

@@ -16,6 +16,7 @@ const INITIAL_DIMENSION = {
 
 const ChartContext = React.createContext(null)
 
+// @lat: [[ui-components#UI primitives]]
 function useChart() {
   const context = React.useContext(ChartContext)
 
@@ -26,6 +27,7 @@ function useChart() {
   return context
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ChartContainer({
   id,
   className,
@@ -56,6 +58,7 @@ function ChartContainer({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 const ChartStyle = ({
   id,
   config
@@ -97,6 +100,7 @@ return color ? `  --color-${key}: ${color};` : null
 
 const ChartTooltip = RechartsPrimitive.Tooltip
 
+// @lat: [[ui-components#UI primitives]]
 function ChartTooltipContent({
   active,
   payload,
@@ -233,6 +237,7 @@ function ChartTooltipContent({
 
 const ChartLegend = RechartsPrimitive.Legend
 
+// @lat: [[ui-components#UI primitives]]
 function ChartLegendContent({
   className,
   hideIcon = false,
@@ -282,6 +287,7 @@ function ChartLegendContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 // Helper to extract item config from a payload.
 function getPayloadConfigFromPayload(
   config,

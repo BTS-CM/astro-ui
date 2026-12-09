@@ -29,6 +29,7 @@ type ManagerOpts = {
   chain?: string;
 };
 
+// @lat: [[bts-ws#ConnectionManager]]
 class Manager {
   url: string | null;
   urls: string[];

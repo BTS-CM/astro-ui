@@ -8,6 +8,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function GlobalSettlementCard({
   settlementFund,
   parsedCollateralAsset,
@@ -102,6 +103,7 @@ export function GlobalSettlementCard({
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export function IndividualSettlementCard({
   individualSettlementFund,
   individualSettlementPrice,

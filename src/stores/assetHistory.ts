@@ -35,6 +35,7 @@ const $assetHistory = persistentMap<StoredAssetHistory>(
   }
 );
 
+// @lat: [[stores#Favourites and history]]
 function addAssetHistory(chain: string, entry: AssetHistoryEntry) {
   if (!chain) return;
   const current = $assetHistory.get()[chain] ?? [];
@@ -56,6 +57,7 @@ function addAssetHistory(chain: string, entry: AssetHistoryEntry) {
   $assetHistory.set({ ...$assetHistory.get(), [chain]: current });
 }
 
+// @lat: [[stores#Favourites and history]]
 function clearAssetHistory(chain: string) {
   if (!chain) return;
   $assetHistory.set({ ...$assetHistory.get(), [chain]: [] });

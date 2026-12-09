@@ -61,6 +61,7 @@ import { $blockList } from "@/stores/blocklist.ts";
 import { humanReadableFloat } from "@/lib/common";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#DeFi components]]
 /**
  * Derive the current settlement price in "debt per collateral" units from a
  * bitasset feed settlement_price, matching the orientation of the position.
@@ -81,6 +82,7 @@ function toRaw(amount) {
   return Number(amount) || 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function settlementPriceInDebtPerCollateral(
   settlementPrice,
   collateralAssetId,
@@ -120,6 +122,7 @@ function settlementPriceInDebtPerCollateral(
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 /**
  * Resolve the current collateral ratio of a margin position.
  *
@@ -290,6 +293,7 @@ const SortHeaderButton = memo(function SortHeaderButton({
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function CallOrders({
   _assetsBTS,
   _assetsTEST,

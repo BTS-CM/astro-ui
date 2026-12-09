@@ -3,6 +3,7 @@
 import * as React from "react";
 import { cn } from "cn";
 import { ScrollArea as ScrollAreaPrimitive } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function ScrollArea({
   className,
   children,
@@ -16,6 +17,7 @@ function ScrollArea({
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>;
 }
+// @lat: [[ui-components#UI primitives]]
 function ScrollBar({
   className,
   orientation = "vertical",

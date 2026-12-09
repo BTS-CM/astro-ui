@@ -1,5 +1,6 @@
 import { app, Menu } from "electron";
 
+// @lat: [[app-shell#Application menu]]
 /**
  * For configuring the electron window menu.
  * Labels may be overridden with localized strings sent from the renderer

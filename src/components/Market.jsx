@@ -41,6 +41,7 @@ import ExternalLink from "./common/ExternalLink.jsx";
 import { getTimeSince } from "@/lib/common";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Trading and market components]]
 function SummaryRow({ icon, label, value, color = "text-foreground/85" }) {
   return (
     <div className="flex items-center justify-between gap-2 rounded-md border border-border/40 bg-white/[0.015] px-2.5 py-1.5">
@@ -55,6 +56,7 @@ function SummaryRow({ icon, label, value, color = "text-foreground/85" }) {
   );
 }
 
+// @lat: [[ui-components#Trading and market components]]
 export default function Market(properties) {
   const {
     usr,

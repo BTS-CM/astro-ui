@@ -6,6 +6,7 @@ import { i18n as i18nInstance, locale } from "@/lib/i18n.js";
 import { Spinner } from "@/components/ui/spinner";
 import { Layers } from "lucide-react";
 
+// @lat: [[ui-components#Instant trade and charts]]
 export default function DepthChart({ bids, asks, baseSymbol, quoteSymbol, loading, height = 260 }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const data = useMemo(() => {

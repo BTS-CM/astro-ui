@@ -169,6 +169,7 @@ const TROLLBOX_MAX_MESSAGES = 100;
 const TROLLBOX_CHANNEL_PARAM = "channel";
 const TROLLBOX_LANG_PARAM = "lang";
 
+// @lat: [[ui-components#Social components]]
 function channelFromUrl() {
   try {
     const v = new URLSearchParams(window.location.search).get(
@@ -180,6 +181,7 @@ function channelFromUrl() {
   }
 }
 
+// @lat: [[ui-components#Social components]]
 function langFromUrl() {
   try {
     const v = new URLSearchParams(window.location.search).get(
@@ -194,6 +196,7 @@ const TROLLBOX_MIN_ROWS = 7;
 const TROLLBOX_MAX_ROWS = 9;
 const TROLLBOX_PREVIEW_CHARS = 140;
 
+// @lat: [[ui-components#Social components]]
 function truncatePreview(text, max = TROLLBOX_PREVIEW_CHARS) {
   if (!text) {
     return "";
@@ -201,6 +204,7 @@ function truncatePreview(text, max = TROLLBOX_PREVIEW_CHARS) {
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
+// @lat: [[ui-components#Social components]]
 function AttachTypeIcon({ type, className }) {
   const Icon =
     type === "pair"
@@ -229,6 +233,7 @@ const ATTACH_ACTION_LABELS = {
   favourite: null, // labeled inline (toggle state)
 };
 
+// @lat: [[ui-components#Social components]]
 function attachActionLabel(t, action) {
   if (action.key === "favourite") {
     return action.label;
@@ -237,6 +242,7 @@ function attachActionLabel(t, action) {
   return key ? t(`Trollbox:${key}`, action.key) : action.key;
 }
 
+// @lat: [[ui-components#Social components]]
 function buildDonorRankMap(donors) {
   const rank = {};
   if (!Array.isArray(donors)) {
@@ -250,6 +256,7 @@ function buildDonorRankMap(donors) {
   return rank;
 }
 
+// @lat: [[ui-components#Social components]]
 function getDonorBadgeInfo(accountId, donorRank) {
   const rank = donorRank ? donorRank[accountId] : undefined;
   if (!rank) {
@@ -261,6 +268,7 @@ function getDonorBadgeInfo(accountId, donorRank) {
   return { kind: "donor", rank };
 }
 
+// @lat: [[ui-components#Social components]]
 function donorMedal(rank) {
   if (rank === 1) {
     return "🥇";
@@ -274,6 +282,7 @@ function donorMedal(rank) {
   return "";
 }
 
+// @lat: [[ui-components#Social components]]
 function donorBadgeClassName(rank) {
   const base =
     "inline-flex shrink-0 items-center rounded border px-1.5 py-px text-[10px] font-medium";
@@ -289,6 +298,7 @@ function donorBadgeClassName(rank) {
   return `${base} border-[hsl(var(--accent-success)/0.4)] bg-[hsl(var(--accent-success)/0.1)] text-[hsl(var(--accent-success-fg))]`;
 }
 
+// @lat: [[ui-components#Social components]]
 function donorBadgeDialogClassName(rank) {
   if (rank === 1) {
     return "shrink-0 border-[hsl(var(--accent-warning)/0.6)] bg-[hsl(var(--accent-warning)/0.15)] text-[11px] text-[hsl(var(--accent-warning-fg))]";
@@ -449,6 +459,7 @@ const TrollboxMessageRow = React.memo(function TrollboxMessageRow({
   );
 });
 
+// @lat: [[ui-components#Social components]]
 export default function Trollbox(properties) {
   const {
     _assetsBTS = [],

@@ -13,6 +13,7 @@ import PublicKey from "./PublicKey.js";
 import { CURVE_N } from "./ecdsa.js";
 import ByteBuffer from "../serializer/ByteBuffer.js";
 
+// @lat: [[bts-ecc#Private keys]]
 // Adapted from bitsharesjs PrivateKey (lib/ecc/src/PrivateKey.js).
 // Re-expressed without bigi/ecurve: scalar arithmetic uses native BigInt,
 // curve ops use @noble/curves@2.x (Point.BASE, Point.add/multiply),
@@ -163,6 +164,7 @@ class PrivateKey {
   /* </helper_functions> */
 }
 
+// @lat: [[bts-ecc#Private keys]]
 let toPublic = (data) =>
   data == null ? data : data.Q ? data : PublicKey.fromStringOrThrow(data);
 

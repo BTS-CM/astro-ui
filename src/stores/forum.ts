@@ -39,6 +39,7 @@ type StoredWatchedForumTopics = {
   bitshares_testnet: WatchedForumTopic[];
 };
 
+// @lat: [[stores#Forum state]]
 function codec<T>(fallback: T) {
   return {
     encode(value: T) {
@@ -88,6 +89,7 @@ const $watchedForumTopics = persistentMap<StoredWatchedForumTopics>(
   codec(EMPTY_WATCHED)
 );
 
+// @lat: [[stores#Forum state]]
 /**
  * Drop entries for `channel` whose key is absent from a successful,
  * non-empty fetch. Callers must only invoke this after an error-free,
@@ -102,6 +104,7 @@ function pruneAbsent<
   );
 }
 
+// @lat: [[stores#Forum state]]
 /** Cap retained entries per chain (newest first by `at`). */
 function capEntries<T extends { at: number }>(entries: T[], max: number): T[] {
   if (entries.length <= max) {
@@ -110,12 +113,14 @@ function capEntries<T extends { at: number }>(entries: T[], max: number): T[] {
   return [...entries].sort((a, b) => b.at - a.at).slice(0, max);
 }
 
+// @lat: [[stores#Forum state]]
 function entryKey(channel: string, key: string): string {
   return `${channel} ${key}`;
 }
 
 // ---- Hidden topics (per-topic hide) ----
 
+// @lat: [[stores#Forum state]]
 function hideForumTopic(chain: string, topic: HiddenForumTopic) {
   const list = $hiddenForumTopics.get()[chain] ?? [];
   if (list.some((t) => entryKey(t.channel, t.key) === entryKey(topic.channel, topic.key) && t.account === topic.account)) {
@@ -127,6 +132,7 @@ function hideForumTopic(chain: string, topic: HiddenForumTopic) {
   });
 }
 
+// @lat: [[stores#Forum state]]
 function unhideForumTopic(chain: string, channel: string, key: string) {
   const list = $hiddenForumTopics.get()[chain] ?? [];
   $hiddenForumTopics.set({
@@ -135,10 +141,12 @@ function unhideForumTopic(chain: string, channel: string, key: string) {
   });
 }
 
+// @lat: [[stores#Forum state]]
 function unhideAllForumTopics(chain: string) {
   $hiddenForumTopics.set({ ...$hiddenForumTopics.get(), [chain]: [] });
 }
 
+// @lat: [[stores#Forum state]]
 function pruneHiddenForumTopics(chain: string, channel: string, fetchedKeys: Set<string>) {
   const list = $hiddenForumTopics.get()[chain] ?? [];
   const pruned = pruneAbsent(list, channel, fetchedKeys);
@@ -151,6 +159,7 @@ function pruneHiddenForumTopics(chain: string, channel: string, fetchedKeys: Set
 
 const MAX_VIEWED_PER_CHAIN = 500;
 
+// @lat: [[stores#Forum state]]
 function markForumTopicViewed(chain: string, viewed: ViewedForumTopic) {
   const list = $viewedForumTopics.get()[chain] ?? [];
   const rest = list.filter(
@@ -162,6 +171,7 @@ function markForumTopicViewed(chain: string, viewed: ViewedForumTopic) {
   });
 }
 
+// @lat: [[stores#Forum state]]
 function pruneViewedForumTopics(chain: string, channel: string, fetchedKeys: Set<string>) {
   const list = $viewedForumTopics.get()[chain] ?? [];
   const pruned = pruneAbsent(list, channel, fetchedKeys);
@@ -172,6 +182,7 @@ function pruneViewedForumTopics(chain: string, channel: string, fetchedKeys: Set
 
 // ---- Watched topics (explicit watch + unread cursor) ----
 
+// @lat: [[stores#Forum state]]
 function watchForumTopic(chain: string, topic: WatchedForumTopic) {
   const list = $watchedForumTopics.get()[chain] ?? [];
   if (list.some((t) => entryKey(t.channel, t.key) === entryKey(topic.channel, topic.key))) {
@@ -183,6 +194,7 @@ function watchForumTopic(chain: string, topic: WatchedForumTopic) {
   });
 }
 
+// @lat: [[stores#Forum state]]
 function unwatchForumTopic(chain: string, channel: string, key: string) {
   const list = $watchedForumTopics.get()[chain] ?? [];
   $watchedForumTopics.set({
@@ -191,6 +203,7 @@ function unwatchForumTopic(chain: string, channel: string, key: string) {
   });
 }
 
+// @lat: [[stores#Forum state]]
 function pruneWatchedForumTopics(chain: string, channel: string, fetchedKeys: Set<string>) {
   const list = $watchedForumTopics.get()[chain] ?? [];
   const pruned = pruneAbsent(list, channel, fetchedKeys);

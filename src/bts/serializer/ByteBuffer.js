@@ -9,6 +9,7 @@
 const DEFAULT_CAPACITY = 1024;
 const LITTLE_ENDIAN = true;
 
+// @lat: [[bts-serializer#ByteBuffer]]
 function ensureCapacity(buf, needed) {
   if (buf.length >= needed) return buf;
   let cap = buf.length || DEFAULT_CAPACITY;
@@ -18,6 +19,7 @@ function ensureCapacity(buf, needed) {
   return next;
 }
 
+// @lat: [[bts-serializer#ByteBuffer]]
 class ByteBuffer {
   constructor(capacity = DEFAULT_CAPACITY, _endian = LITTLE_ENDIAN) {
     this.buffer = Buffer.alloc(capacity);

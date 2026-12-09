@@ -12,6 +12,7 @@ import { getGeometry, ticketToCoords, explainHit } from "@/lib/airdropAlgos.js";
 import AlgoGeometryView from "./AlgoGeometryView.jsx";
 import AlgoMathExplanation from "./AlgoMathExplanation.jsx";
 
+// @lat: [[ui-components#Airdrop components]]
 /**
  * Dialog opened when a user clicks a winner row in the results list.  Shows,
  * for every algorithm that hit this account, either a 3-D visualisation of

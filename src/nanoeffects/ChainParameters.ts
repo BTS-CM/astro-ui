@@ -23,6 +23,7 @@ import { getObjects } from "./src/common";
  * // store.value = { maxBytes: 2097152, transferFeeSat: 200000, pricePerKbyteSat: 100000 }
  * ```
  */
+// @lat: [[data-layer#System and network]]
 const [createChainParametersStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

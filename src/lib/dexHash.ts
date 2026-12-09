@@ -1,3 +1,4 @@
+// @lat: [[lib#Utilities]]
 /**
  * Node URL display helper for the subscription footer card.
  * Strips protocol (wss://) and path suffix (/ws) leaving just the domain.

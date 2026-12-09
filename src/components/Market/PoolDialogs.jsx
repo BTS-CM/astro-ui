@@ -39,6 +39,7 @@ import { Button } from "@/components/ui/button";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 
+// @lat: [[ui-components#Market detail components]]
 function RowHyperlink({
     id,
     share_asset_symbol,
@@ -187,6 +188,7 @@ const PoolRowMarket = React.memo(function PoolRowMarket({ index, style, pools, t
     );
   });
 
+// @lat: [[ui-components#Market detail components]]
 export default function PoolDialogs(properties) {
   const { assetA, assetB, assetAData, assetBData, chain } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

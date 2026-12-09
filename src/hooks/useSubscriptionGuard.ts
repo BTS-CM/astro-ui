@@ -27,6 +27,7 @@ export interface SubscriptionGuardOptions {
   onReconnectNeeded?: () => void;
 }
 
+// @lat: [[data-layer#React hooks]]
 export function useSubscriptionGuard(options: SubscriptionGuardOptions) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -68,6 +69,7 @@ let guardUnsub: (() => void) | null = null;
 const CONNECT_GRACE_MS = 15000;
 const RECONNECT_MIN_INTERVAL_MS = 15000;
 
+// @lat: [[data-layer#React hooks]]
 function requestReconnect(entry: GuardEntry) {
   const now = Date.now();
   if (now - entry.lastReconnectAt < RECONNECT_MIN_INTERVAL_MS) return;
@@ -77,6 +79,7 @@ function requestReconnect(entry: GuardEntry) {
   } catch {}
 }
 
+// @lat: [[data-layer#React hooks]]
 function guardCheckEntry(entry: GuardEntry) {
   if (!entry.mounted) return;
   if (
@@ -100,6 +103,7 @@ function guardCheckEntry(entry: GuardEntry) {
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function guardTickStale() {
   if (typeof navigator !== "undefined" && !navigator.onLine) return;
   const now = Date.now();
@@ -120,6 +124,7 @@ function guardTickStale() {
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function guardOnOnline() {
   for (const entry of guardEntries) {
     if (!entry.mounted) continue;
@@ -129,6 +134,7 @@ function guardOnOnline() {
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function guardOnOffline() {
   for (const entry of guardEntries) {
     if (!entry.mounted) continue;
@@ -138,6 +144,7 @@ function guardOnOffline() {
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function guardOnVisibility() {
   if (
     typeof document !== "undefined" &&
@@ -147,6 +154,7 @@ function guardOnVisibility() {
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function guardOnConnectionStatus(v: unknown) {
   if (v !== "closed" && v !== "error") return;
   for (const entry of guardEntries) {
@@ -157,6 +165,7 @@ function guardOnConnectionStatus(v: unknown) {
   }
 }
 
+// @lat: [[data-layer#React hooks]]
 function ensureGuardBackend() {
   if (guardBackendStarted || typeof window === "undefined") return;
   guardBackendStarted = true;
@@ -176,6 +185,7 @@ function ensureGuardBackend() {
   guardStaleId = setInterval(guardTickStale, 2000);
 }
 
+// @lat: [[data-layer#React hooks]]
 function ensureSharedGuard(
   staleMs: number,
   optionsRef: React.MutableRefObject<SubscriptionGuardOptions>

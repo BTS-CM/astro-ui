@@ -37,6 +37,7 @@ const chains = {
 const VERSION_BYTE = 0x01;
 const NONCE_LENGTH = 24;
 
+// @lat: [[lib#Deep links]]
 function encryptForBeetVault(plaintext, totpCode) {
   const key = sha256(utf8ToBytes(totpCode));
   const nonce = randomBytes(NONCE_LENGTH);
@@ -51,6 +52,7 @@ function encryptForBeetVault(plaintext, totpCode) {
   return Buffer.from(packed).toString("base64");
 }
 
+// @lat: [[lib#Deep links]]
 async function generateTotpDeepLink(chain, nodeURL, opTypes, operations, totpCode) {
   return new Promise(async (resolve, reject) => {
     if (!totpCode || typeof totpCode !== "string" || !totpCode.trim().length) {
@@ -165,6 +167,7 @@ async function generateTotpDeepLink(chain, nodeURL, opTypes, operations, totpCod
   });
 }
 
+// @lat: [[lib#Deep links]]
 async function generateDeepLink(chain, nodeURL, opTypes, operations) {
   return new Promise(async (resolve, reject) => {
     const _node =

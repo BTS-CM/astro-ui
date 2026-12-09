@@ -19,6 +19,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 const ES_OPS_INDEX = "bitshares-*";
 const OP_LIMIT_ORDER_CREATE = 1;
 
+// @lat: [[data-layer#Market and DEX data]]
 /**
  * Build an Elasticsearch range filter for `block_data.block_time`.
  *
@@ -36,6 +37,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
   return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
+// @lat: [[data-layer#Market and DEX data]]
 /**
  * Fetch accounts that created the most limit orders selling a given asset.
  *
@@ -104,6 +106,7 @@ const [createTopLimitOrderCreatorsStore] = nanoquery({
   },
 });
 
+// @lat: [[data-layer#Market and DEX data]]
 /**
  * Fetch accounts that created the most limit orders on a specific trading
  * pair: the seller offers `sellAssetId` and receives `buyAssetId`

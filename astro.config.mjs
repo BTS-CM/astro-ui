@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 import starlight from "@astrojs/starlight";
 
+// @lat: [[app-shell#Astro configuration]]
 export default defineConfig({
   outDir: "./astroDist",
   publicDir: './src/data',

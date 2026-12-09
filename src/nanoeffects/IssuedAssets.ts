@@ -9,6 +9,7 @@ const TEST_LIMIT = 10;
 const MAX_BTS_ITERATIONS = MAXIMUM_ISSUED_ASSETS / BTS_LIMIT;
 const MAX_TEST_ITERATIONS = MAXIMUM_ISSUED_ASSETS / TEST_LIMIT;
 
+// @lat: [[data-layer#Asset data]]
 async function fetchingIssuedAssets(
   chain: string,
   accountID: string,

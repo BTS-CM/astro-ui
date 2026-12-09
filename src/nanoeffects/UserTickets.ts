@@ -1,6 +1,7 @@
 import { nanoquery } from "@nanostores/query";
 import { getTickets } from "@/nanoeffects/Tickets.ts";
 
+// @lat: [[data-layer#Account and user data]]
 const [createUserTicketsStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

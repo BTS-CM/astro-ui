@@ -4,6 +4,7 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils"
 import { Cross2Icon } from "@radix-ui/react-icons"
 
+// @lat: [[ui-components#UI primitives]]
 const ToastProvider = ToastPrimitives.Provider
 
 const ToastViewport = React.forwardRef(({ className, ...props }, ref) => (

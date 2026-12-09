@@ -47,6 +47,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { getObjects } from "@/nanoeffects/src/common";
 import { DialogTrigger } from "@radix-ui/react-dialog";
 
+// @lat: [[ui-components#Governance components]]
 export default function TicketLeaderboard() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

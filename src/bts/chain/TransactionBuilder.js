@@ -15,6 +15,7 @@ import ChainTypes from "./ChainTypes.js";
 
 var head_block_time_string, committee_min_review;
 
+// @lat: [[bts-chain#TransactionBuilder]]
 class TransactionBuilder {
   constructor(tx = null) {
     this.signer_private_keys = [];
@@ -695,6 +696,7 @@ class TransactionBuilder {
   }
 }
 
+// @lat: [[bts-chain#TransactionBuilder]]
 var base_expiration_sec = () => {
   var head_block_sec = Math.ceil(getHeadBlockDate().getTime() / 1000);
   var now_sec = Math.ceil(Date.now() / 1000);
@@ -707,6 +709,7 @@ var base_expiration_sec = () => {
   return Math.max(now_sec, head_block_sec);
 };
 
+// @lat: [[bts-chain#TransactionBuilder]]
 function _broadcast(apiInstance, was_broadcast_callback) {
   return new Promise((resolve, reject) => {
     if (!this.signed) {
@@ -753,10 +756,12 @@ function _broadcast(apiInstance, was_broadcast_callback) {
   });
 }
 
+// @lat: [[bts-chain#TransactionBuilder]]
 function getHeadBlockDate() {
   return timeStringToDate(head_block_time_string);
 }
 
+// @lat: [[bts-chain#TransactionBuilder]]
 function timeStringToDate(time_string) {
   if (!time_string) return new Date("1970-01-01T00:00:00.000Z");
   if (!/Z$/.test(time_string))

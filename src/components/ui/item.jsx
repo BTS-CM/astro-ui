@@ -5,6 +5,7 @@ import { Slot } from "radix-ui"
 
 import { Separator } from "@/components/ui/separator"
 
+// @lat: [[ui-components#UI primitives]]
 function ItemGroup({
   className,
   ...props
@@ -18,6 +19,7 @@ function ItemGroup({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemSeparator({
   className,
   ...props
@@ -52,6 +54,7 @@ const itemVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function Item({
   className,
   variant = "default",
@@ -87,6 +90,7 @@ const itemMediaVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function ItemMedia({
   className,
   variant = "default",
@@ -101,6 +105,7 @@ function ItemMedia({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemContent({
   className,
   ...props
@@ -116,6 +121,7 @@ function ItemContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemTitle({
   className,
   ...props
@@ -131,6 +137,7 @@ function ItemTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemDescription({
   className,
   ...props
@@ -147,6 +154,7 @@ function ItemDescription({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemActions({
   className,
   ...props
@@ -159,6 +167,7 @@ function ItemActions({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemHeader({
   className,
   ...props
@@ -171,6 +180,7 @@ function ItemHeader({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ItemFooter({
   className,
   ...props

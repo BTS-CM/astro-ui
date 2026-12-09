@@ -2,6 +2,7 @@ import v from "../serializer/SerializerValidation.js";
 
 var DB_MAX_INSTANCE_ID = (1n << 48n) - 1n;
 
+// @lat: [[bts-chain#Object model helpers]]
 class ObjectId {
   constructor(space, type, instance) {
     this.space = space;

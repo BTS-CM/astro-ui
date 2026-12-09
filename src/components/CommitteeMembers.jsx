@@ -191,6 +191,7 @@ const CommitteeRow = React.memo(function CommitteeRow({
   );
 });
 
+// @lat: [[ui-components#Governance components]]
 export default function CommitteeMembers(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

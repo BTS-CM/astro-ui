@@ -47,6 +47,7 @@ import DeepLinkDialog from "./DeepLinkDialog.jsx";
 
 import { ArrowRight, HandCoins } from "lucide-react";
 
+// @lat: [[ui-components#Shared widgets]]
 /**
  * Shared tip dialog: transfer page contents minus the memo.
  * Recipient is locked (passed in via props for verification).

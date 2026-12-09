@@ -8,6 +8,7 @@ import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.jsx";
 import { AllowedMarketsRow, BannedMarketsRow } from "./MarketsRow.jsx";
 
+// @lat: [[ui-components#Asset creation forms]]
 export default function MarketFilteringSection({
   allowedMarketsEnabled,
   setAllowedMarketsEnabled,

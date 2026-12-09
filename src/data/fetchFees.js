@@ -1,6 +1,7 @@
 import fs from "fs";
 import { getObjects } from "@/nanoeffects/src/common.ts";
 
+// @lat: [[data-pipeline#Fee snapshot]]
 function writeToFile(data, chain, fileName) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
@@ -9,6 +10,7 @@ function writeToFile(data, chain, fileName) {
   );
 }
 
+// @lat: [[data-pipeline#Fee snapshot]]
 const main = async () => {
   for (const chain of ["bitshares", "bitshares_testnet"]) {
     let data;

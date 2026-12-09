@@ -17,6 +17,7 @@ import { THEMABLE_PAGES } from "@/lib/pages.js";
 
 const STYLE_ID = "custom-theme-vars";
 
+// @lat: [[ui-components#Shared widgets]]
 // Applies the resolved (per-page or global) theme + accent roles to the injected
 // <style>. The blocking <head> script already applied the *global* shadcn tokens
 // before paint; this component handles live edits, dropdown switches, per-page
@@ -35,6 +36,7 @@ function applyCss(css) {
   document.head.appendChild(el);
 }
 
+// @lat: [[ui-components#Shared widgets]]
 export default function CustomThemeStyle() {
   const state = useStore($customTheme);
   const page = useStore($currentPage);

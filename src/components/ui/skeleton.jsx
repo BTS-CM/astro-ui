@@ -1,4 +1,5 @@
 import { cn } from "cn";
+// @lat: [[ui-components#UI primitives]]
 function Skeleton({
   className,
   ...props

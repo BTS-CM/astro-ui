@@ -19,6 +19,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 const ES_OPS_INDEX = "bitshares-*";
 const OP_ACCOUNT_UPGRADE = 8;
 
+// @lat: [[data-layer#Account and user data]]
 /**
  * Build an Elasticsearch range filter for `block_data.block_time`.
  *
@@ -41,6 +42,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
   return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
+// @lat: [[data-layer#Account and user data]]
 /**
  * Fetch accounts that recently upgraded to lifetime member, aggregated
  * by upgrade count.

@@ -14,6 +14,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
 const ES_BALANCES_INDEX = "objects-balance";
 
+// @lat: [[data-layer#Asset data]]
 /**
  * Fetch the top holders of a specific asset from the Elasticsearch
  * balances index.

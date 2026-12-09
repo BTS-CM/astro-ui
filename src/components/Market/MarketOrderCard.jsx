@@ -192,6 +192,7 @@ const MarketOrderRow = React.memo(function MarketOrderRow({ index, style, market
     );
   });
 
+// @lat: [[ui-components#Market detail components]]
 export default function MarketOrderCard(properties) {
   const { cardType, assetA, assetAData, assetB, assetBData, marketOrders } =
     properties;

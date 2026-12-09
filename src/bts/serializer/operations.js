@@ -46,6 +46,7 @@ public_key = new Serializer(
 var operation = static_variant();
 
 export { operation };
+// @lat: [[bts-serializer#Operations]]
 // For module.exports
 var Serializer = function (operation_name, serilization_types_object) {
   return new SerializerImpl(operation_name, serilization_types_object);

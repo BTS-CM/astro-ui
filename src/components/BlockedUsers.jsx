@@ -62,6 +62,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import AccountSearch from "@/components/AccountSearch.jsx";
 
+// @lat: [[ui-components#Settings and theming components]]
 function RemoveButton({ onClick, label }) {
   return (
     <TooltipProvider delayDuration={300}>
@@ -165,6 +166,7 @@ const HiddenTopicRow = React.memo(function HiddenTopicRow({
   );
 });
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function BlockedUsers() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 

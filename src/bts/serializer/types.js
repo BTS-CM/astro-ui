@@ -507,6 +507,7 @@ Types.fixed_array = function (count, st_operation) {
   };
 };
 
+// @lat: [[bts-serializer#Types registry]]
 /* Supports instance numbers (11) or object types (1.2.11).  Object type
 Validation is enforced when an object type is used. */
 var id_type = function (reserved_spaces, object_type) {
@@ -960,8 +961,11 @@ Types.address = {
   },
 };
 
+// @lat: [[bts-serializer#Types registry]]
 let strCmp = (a, b) => (a > b ? 1 : a < b ? -1 : 0);
+// @lat: [[bts-serializer#Types registry]]
 let firstEl = (el) => (Array.isArray(el) ? el[0] : el);
+// @lat: [[bts-serializer#Types registry]]
 let sortOperation = (array, st_operation) =>
   st_operation.nosort
     ? array

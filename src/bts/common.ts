@@ -1,3 +1,4 @@
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Convert human readable quantity into the token's blockchain representation
  */
@@ -6,6 +7,7 @@ function blockchainFloat(satoshis: number, precision: number) {
   return Math.round(satoshis * factor);
 }
 
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Copy the provided text to the user's clipboard
  */
@@ -20,6 +22,7 @@ function copyToClipboard(text: string) {
     });
 }
 
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Convert the token's blockchain representation into a human readable quantity
  */
@@ -27,6 +30,7 @@ function humanReadableFloat(satoshis: number, precision: number) {
   return parseFloat((satoshis / 10 ** precision).toFixed(precision));
 }
 
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Trim market order prices
  */
@@ -34,6 +38,7 @@ function trimPrice(price: string, precision: number) {
   return parseFloat(price).toFixed(precision);
 }
 
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Convert date time string to time since string
  */
@@ -57,6 +62,7 @@ function getTimeSince(timestamp: string) {
   return timeSince;
 }
 
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Delaying the execution of the function until the user stops typing
  */
@@ -70,6 +76,7 @@ function debounce(func: Function, delay: number) {
   };
 }
 
+// @lat: [[bts-chain#Shared helpers]]
 /**
  * Checks the current order of the base and quote assets and returns a boolean identifying the order
  */
@@ -79,7 +86,8 @@ function isInvertedMarket(_baseID: string, _quoteID: string) {
   return baseID > quoteID;
 }
 
-async function closeWSS(API: any) {
+async // @lat: [[bts-chain#Shared helpers]]
+function closeWSS(API: any) {
   if (API) {
     try {
       await API.close();

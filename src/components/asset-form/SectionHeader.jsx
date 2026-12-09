@@ -11,6 +11,7 @@ const STEP_COLORS = {
   6: { icon: "bg-[hsl(var(--accent-2)/0.15)] text-[hsl(var(--accent-2-fg))] ring-[hsl(var(--accent-2)/0.3)]", badge: "bg-[hsl(var(--accent-2)/0.15)] text-[hsl(var(--accent-2-fg))]", border: "border-[hsl(var(--accent-2)/0.2)]" },
 };
 
+// @lat: [[ui-components#Asset creation forms]]
 export default function SectionHeader({ icon: Icon, title, description, step, optional, recommended, right }) {
   const { t } = useTranslation("AssetCommon", { i18n: i18nInstance });
   const colors = STEP_COLORS[step] || STEP_COLORS[1];

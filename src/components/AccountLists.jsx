@@ -165,6 +165,7 @@ const AccountRow = React.memo(function AccountRow({
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function AccountLists(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);

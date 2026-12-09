@@ -34,6 +34,7 @@ import { createTopMarketsStore } from "@/nanoeffects/TopMarkets.ts";
 import { $currentUser } from "@/stores/users.ts";
 import PoolDialogs from "@/components/Market/PoolDialogs.jsx";
 
+// @lat: [[ui-components#Trading and market components]]
 export default function Featured(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

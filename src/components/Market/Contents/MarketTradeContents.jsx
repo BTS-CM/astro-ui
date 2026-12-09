@@ -9,6 +9,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MarketTradeContents(properties) {
   const {
     type,

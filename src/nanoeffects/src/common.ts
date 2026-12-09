@@ -10,6 +10,7 @@ import { chains } from "@/config/chains";
  * @module common
  */
 
+// @lat: [[data-layer#Shared query helpers]]
 /**
  * Split an array into chunks of the given size.
  *
@@ -30,6 +31,7 @@ function _sliceIntoChunks(arr: any[], size: number) {
   return chunks;
 }
 
+// @lat: [[data-layer#Shared query helpers]]
 /**
  * Fetch an array of on-chain objects by their ids.
  *

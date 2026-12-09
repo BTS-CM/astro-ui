@@ -30,6 +30,7 @@
 // Minimal vector math (replaces the reference app's three.js dependency)
 // ---------------------------------------------------------------------------
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Minimal 3D vector used by the geometric lottery algorithms.
  * Carries only the subset of three.js `Vector3` functionality needed for
@@ -77,6 +78,7 @@ class Vector3 {
   }
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * A line segment between two {@link Vector3} points.
  * Supports linear interpolation (`at`) and squared-length measurement.
@@ -121,6 +123,7 @@ class Line3 {
 // Seed-shaping helpers
 // ---------------------------------------------------------------------------
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Returns `true` when `c` is a character in the range `'0'`–`'9'`.
  * Used by {@link filterSignature} to decide whether a character can be
@@ -133,6 +136,7 @@ function isCharNumber(c) {
   return c >= "0" && c <= "9";
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Strip leading non-numeric characters from `parseTarget` and return the
  * remaining integer value.
@@ -177,6 +181,7 @@ const COORD_MAX = 1023; // 2^10 - 1
 // Must match CUBE_TICKETS in airdrop.js (2³⁰ − 1).
 const CUBE_TICKETS = 1073741823;
 
+// @lat: [[lib#Airdrop algorithms]]
 function mortonEncode(x, y, z) {
   let code = 0;
   for (let i = 0; i < 10; i++) {
@@ -187,6 +192,7 @@ function mortonEncode(x, y, z) {
   return code;
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 function mortonDecode(t) {
   const ti = Math.trunc(Number(t)) || 0;
   let x = 0;
@@ -200,6 +206,7 @@ function mortonDecode(t) {
   return [x, y, z];
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 // Map a 0..999 signature digit-group into a full-range cube coordinate so the
 // whole 1024³ volume is exercised.  Without this a 3-digit group only ever
 // reaches coordinate 999, leaving the top ~7% of Morton codes unused and the
@@ -209,6 +216,7 @@ function sigCoord(v) {
   return Math.round((n / 999) * COORD_MAX);
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Split an array (or string) into equal-length chunks.
  *
@@ -251,6 +259,7 @@ function chunk(arr, chunkSize) {
  */
 const TICKET_DENSITY = 2;
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Sample ticket numbers along a {@link Line3} at a constant density.
  *
@@ -288,6 +297,7 @@ function extractTickets(quantity, targetLine) {
   return chosenTickets;
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Draw tickets along a line at the global {@link TICKET_DENSITY}, returning
  * the de-duplicated set of unique integer coordinates the line passes near.
@@ -308,6 +318,7 @@ function lineTickets(line) {
 // in `getTickets`) and returns an array of integer ticket numbers.
 // ---------------------------------------------------------------------------
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Forward lottery — the simplest algorithm.
  *
@@ -321,6 +332,7 @@ function forward(chunks) {
   return chunks.map((x) => filterParseInt(x));
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Reverse lottery — digit-mirrors each chunk before parsing.
  *
@@ -335,6 +347,7 @@ function reverse(chunks) {
   return chunks.map((x) => filterParseInt(x.split("").reverse().join("")));
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Reverse-π lottery — reversed chunks with π-based non-linear mixing.
  *
@@ -373,6 +386,7 @@ function reverse_pi(chunks) {
   return piChunks;
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Forward-π lottery — like {@link reverse_pi} but without the initial
  * digit reversal.
@@ -407,6 +421,7 @@ function forward_pi(chunks) {
   return piChunks;
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Cubed lottery — amplifies small signature differences via cubic scaling.
  *
@@ -425,6 +440,7 @@ function cubed(filtered_signature) {
   return smallerChunks.map((x) => parseInt(x * x * x, 10));
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Average-point-lines lottery — distance-weighted ticket extraction from
  * lines connecting each vector to the centroid.
@@ -489,6 +505,7 @@ function avg_point_lines(chunks) {
   };
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * "Alien blood" lottery — vertical-line ticket extraction.
  *
@@ -534,6 +551,7 @@ function alien_blood(filtered_signature) {
   };
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * "Bouncing ball" lottery — simulates a ball path between signature vectors.
  *
@@ -612,6 +630,7 @@ function bouncing_ball(initialChunks) {
   };
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * "Barrel of fish" lottery — origin-to-endpoint line sampling.
  *
@@ -693,6 +712,7 @@ function barrel_of_fish(initialChunks, projectile, splinter) {
 // Additional geometric / numeric lottery algorithms
 // ---------------------------------------------------------------------------
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Fibonacci-lattice ("golden") lottery — uniform point distribution.
  *
@@ -746,6 +766,7 @@ function golden(filtered_signature) {
   };
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Deterministic "walk" lottery — a meandering path through the cube.
  *
@@ -829,6 +850,7 @@ function walk(initialChunks) {
   };
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * "Helix" lottery — tickets sampled along a 3-D spiral through the cube.
  *
@@ -895,6 +917,7 @@ function helix(filtered_signature) {
 }
 
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * "Hash" lottery — uniformly distributed tickets from a signature-seeded PRNG.
  *
@@ -938,6 +961,7 @@ function hash(filtered_signature) {
 // Filter algorithms (operate on the loaded candidate pool)
 // ---------------------------------------------------------------------------
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * "Freebie" filter — every leaderboard participant receives exactly one
  * ticket at the start of their range.
@@ -958,6 +982,7 @@ function freebie(leaderboardJSON) {
 // Core dispatcher & orchestrator
 // ---------------------------------------------------------------------------
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Dispatch to the correct lottery or filter algorithm.
  *
@@ -1033,6 +1058,7 @@ function getTickets(algoType, filtered_signature, leaderboardJSON, opts = {}) {
   return [...new Set(inRange)];
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Internal dispatcher returning the *raw* algorithm result — either a bare
  * ticket array (non-geometric algos) or a `{tickets, geometry}` object
@@ -1092,6 +1118,7 @@ function dispatchAlgo(
   }
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Reconstruct the geometric primitives an algorithm used to draw its tickets,
  * so the 3-D result can be visualised.  Returns `null` for non-geometric
@@ -1123,6 +1150,7 @@ function getGeometry(algoType, filtered_signature, opts = {}) {
   return raw && raw.geometry ? raw.geometry : null;
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Decode a ticket number back into its 3-D cube coordinate.
  *
@@ -1137,6 +1165,7 @@ function ticketToCoords(ticket) {
   return mortonDecode(ticket);
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Produce a wordy, step-by-step breakdown of *how* a specific ticket was
  * produced by a **non-geometric** algorithm.  Geometric algorithms
@@ -1335,6 +1364,7 @@ function explainHit(algoType, ticket, filtered_signature) {
   }
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Convert a block's `witness_signature` string into a purely numeric seed
  * that drives all lottery algorithms.
@@ -1357,6 +1387,7 @@ function filterSignature(witnessSignature) {
     .join("");
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Run a full lottery calculation across one or more algorithms and map
  * the drawn tickets back to leaderboard accounts.
@@ -1404,6 +1435,7 @@ function buildRangeIndex(leaderboardJSON) {
     .sort((a, b) => a.from - b.from);
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 // The unique holder whose contiguous, half-open range `[from, to)` contains
 // `ticket` (each `to` is exclusive and equals the next holder's `from`, so a
 // boundary ticket belongs to the later holder).  Ranges partition
@@ -1434,6 +1466,7 @@ function findHolderIndex(rangeIndex, ticket) {
   return ticket <= r.to ? r.idx : -1;
 }
 
+// @lat: [[lib#Airdrop algorithms]]
 function executeCalculation(
   filtered_signature,
   distributions,
@@ -1547,6 +1580,7 @@ export {
   helix,
 };
 
+// @lat: [[lib#Airdrop algorithms]]
 /**
  * Lottery over the entire account space (1.2.1 .. 1.2.maxAccountId).
  *

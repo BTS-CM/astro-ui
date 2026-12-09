@@ -25,6 +25,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
 const ES_OPS_INDEX = "bitshares-*";
 
+// @lat: [[data-layer#Account and user data]]
 /**
  * Parse an `operation_history.op` value into a `[opType, opData]` tuple.
  *
@@ -50,6 +51,7 @@ function parseOp(opRaw: unknown): [number, any] {
   return [0, {}];
 }
 
+// @lat: [[data-layer#Account and user data]]
 /**
  * Fetch the most recent operations that involve a given account.
  *

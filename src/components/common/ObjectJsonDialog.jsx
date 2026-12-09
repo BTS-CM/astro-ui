@@ -14,6 +14,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { CircleCheck } from "lucide-react";
 
+// @lat: [[ui-components#Shared widgets]]
 /**
  * Controlled dialog showing the raw JSON of any blockchain object.
  * Same look as the limit-order JSON dialog (scrollable <pre> + copy).

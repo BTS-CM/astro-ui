@@ -29,11 +29,13 @@ import { createTopOperationsStore } from "@/nanoeffects/TopOperations.ts";
 // slices the same dark navy).
 const PIE_MIN_HUE_SEP = 30;
 
+// @lat: [[ui-components#Blockchain overview components]]
 function pieHueDistance(a, b) {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 // Keep the theme's hue but enforce vivid saturation + mode-appropriate
 // lightness, so slices stay legible on both light and dark cards.
 function normalizePieColor(hex, isDark) {
@@ -45,6 +47,7 @@ function normalizePieColor(hex, isDark) {
   return new TinyColor({ h, s: Math.max(s, 0.62), l: isDark ? 0.62 : 0.5 });
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 // Build a categorical palette from the active theme's roles. Candidates that
 // clash in hue with an already-picked slice are rotated away (+47° steps,
 // which cycle through many distinct hues), and any overflow beyond the roles
@@ -93,6 +96,7 @@ function buildDistinctPiePalette(roleHexes, isDark, count) {
   return picked.map((c) => c.toHexString());
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 // Tracks light/dark via the .dark class (covers the toggle + system mode).
 function useIsDark() {
   const [isDark, setIsDark] = useState(
@@ -110,6 +114,7 @@ function useIsDark() {
   return isDark;
 }
 
+// @lat: [[ui-components#Blockchain overview components]]
 const Row = ({ index, style, operations, t, data }) => {
   // react-window v2 spreads rowProps directly, but be defensive: support both {operations,t} and {data:{operations,t}}
   const ops = operations ?? data?.operations;
@@ -140,6 +145,7 @@ const Row = ({ index, style, operations, t, data }) => {
   );
 };
 
+// @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopOperations() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

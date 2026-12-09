@@ -1,6 +1,7 @@
 import * as React from "react"
 import { cn } from "cn"
 
+// @lat: [[ui-components#UI primitives]]
 function Card({
   className,
   ...props
@@ -16,6 +17,7 @@ function Card({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CardHeader({
   className,
   ...props
@@ -31,6 +33,7 @@ function CardHeader({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CardTitle({
   className,
   ...props
@@ -43,6 +46,7 @@ function CardTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CardDescription({
   className,
   ...props
@@ -55,6 +59,7 @@ function CardDescription({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CardAction({
   className,
   ...props
@@ -70,6 +75,7 @@ function CardAction({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CardContent({
   className,
   ...props
@@ -77,6 +83,7 @@ function CardContent({
   return (<div data-slot="card-content" className={cn("px-6", className)} {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CardFooter({
   className,
   ...props

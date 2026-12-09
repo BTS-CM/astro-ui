@@ -8,6 +8,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+// @lat: [[ui-components#Asset creation forms]]
 const MediaRow = ({ index, style, nftMedia, setNFTMedia }) => {
   if (!nftMedia || !nftMedia.length || !nftMedia[index]) {
     return null;

@@ -110,6 +110,7 @@ const pages = [
 
 const locale = persistentAtom("locale", "en");
 
+// @lat: [[i18n#Locale registry and loading]]
 async function fetchTranslations() {
   const _locale = locale.get();
 
@@ -150,6 +151,7 @@ async function fetchTranslations() {
   return translations;
 }
 
+// @lat: [[i18n#Locale registry and loading]]
 async function initialize() {
   const resources = await fetchTranslations();
 

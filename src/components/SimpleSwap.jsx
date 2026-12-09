@@ -79,6 +79,7 @@ import MarketAssetCard from "./Market/MarketAssetCard.jsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 import DepthChart from "./InstantTrade/DepthChart.jsx";
 
+// @lat: [[ui-components#DeFi components]]
 export default function SimpleSwap(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({
@@ -1609,6 +1610,7 @@ export default function SimpleSwap(properties) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 function AssetCardSkeleton({ title }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   return (
@@ -1659,6 +1661,7 @@ const ACTION_ACCENTS = {
   },
 };
 
+// @lat: [[ui-components#DeFi components]]
 function ActionCard({ title, description, content, icon, accent = "emerald" }) {
   const a = ACTION_ACCENTS[accent] || ACTION_ACCENTS.emerald;
   return (

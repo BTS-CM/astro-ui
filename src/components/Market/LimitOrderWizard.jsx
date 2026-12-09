@@ -509,6 +509,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
     );
   });
 
+// @lat: [[ui-components#Market detail components]]
 export default function LimitOrderWizard(properties) {
   const {
     addOperationDialog,

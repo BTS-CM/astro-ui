@@ -81,10 +81,12 @@ const $generatedInvoiceMetaStorage =
     }
   );
 
+// @lat: [[stores#Invoices]]
 function normalize(code: string): string {
   return (code || "").trim();
 }
 
+// @lat: [[stores#Invoices]]
 // Generated helpers
 function hasGeneratedInvoice(code: string): boolean {
   const c = normalize(code);
@@ -93,6 +95,7 @@ function hasGeneratedInvoice(code: string): boolean {
   return invoices.includes(c);
 }
 
+// @lat: [[stores#Invoices]]
 function saveGeneratedInvoice(code: string): boolean {
   const c = normalize(code);
   if (!c) return false;
@@ -102,6 +105,7 @@ function saveGeneratedInvoice(code: string): boolean {
   return true;
 }
 
+// @lat: [[stores#Invoices]]
 function removeGeneratedInvoice(code: string): boolean {
   const c = normalize(code);
   if (!c) return false;
@@ -112,10 +116,12 @@ function removeGeneratedInvoice(code: string): boolean {
   return true;
 }
 
+// @lat: [[stores#Invoices]]
 function clearGeneratedInvoices() {
   $generatedInvoiceStorage.set({ invoices: [] });
 }
 
+// @lat: [[stores#Invoices]]
 // Metadata helpers (generated invoices only)
 function getGeneratedInvoiceMeta(
   code: string
@@ -126,6 +132,7 @@ function getGeneratedInvoiceMeta(
   return store.meta[c];
 }
 
+// @lat: [[stores#Invoices]]
 function updateGeneratedInvoiceMeta(
   code: string,
   partial: Partial<Omit<GeneratedInvoiceMeta, "updatedAt">>
@@ -152,10 +159,12 @@ function updateGeneratedInvoiceMeta(
   return next;
 }
 
+// @lat: [[stores#Invoices]]
 function clearAllGeneratedInvoiceMeta() {
   $generatedInvoiceMetaStorage.set({ meta: {} });
 }
 
+// @lat: [[stores#Invoices]]
 // Received helpers
 function hasReceivedInvoice(code: string): boolean {
   const c = normalize(code);
@@ -164,6 +173,7 @@ function hasReceivedInvoice(code: string): boolean {
   return invoices.includes(c);
 }
 
+// @lat: [[stores#Invoices]]
 function saveReceivedInvoice(code: string): boolean {
   const c = normalize(code);
   if (!c) return false;
@@ -173,6 +183,7 @@ function saveReceivedInvoice(code: string): boolean {
   return true;
 }
 
+// @lat: [[stores#Invoices]]
 function removeReceivedInvoice(code: string): boolean {
   const c = normalize(code);
   if (!c) return false;
@@ -183,6 +194,7 @@ function removeReceivedInvoice(code: string): boolean {
   return true;
 }
 
+// @lat: [[stores#Invoices]]
 function clearReceivedInvoices() {
   $receivedInvoiceStorage.set({ invoices: [] });
 }

@@ -7,6 +7,7 @@ export const $connectionStatus = atom<ConnectionStatus>("unknown");
 
 let initialized = false;
 
+// @lat: [[stores#Node and connection stores]]
 export function initConnectionStatus() {
   if (initialized) return;
   initialized = true;

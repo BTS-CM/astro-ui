@@ -37,6 +37,7 @@ const buttonVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function Button({
   className,
   variant = "default",

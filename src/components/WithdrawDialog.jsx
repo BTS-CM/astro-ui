@@ -60,6 +60,7 @@ import AssetDropDown from "./Market/AssetDropDownCard.jsx";
 
 import { Shield, ShieldCheck, Clock, CalendarDays, Coins, User, AlertTriangle, Info, Zap } from "lucide-react";
 
+// @lat: [[ui-components#Account and wallet components]]
 // Info icon with a hover tooltip, used in labels so helper text doesn't
 // take up vertical space in the dialog.
 function FieldInfoTip({ text }) {
@@ -92,6 +93,7 @@ const hoursToSeconds = {
   "12m": 31104000,
 };
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function WithdrawPermissions(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

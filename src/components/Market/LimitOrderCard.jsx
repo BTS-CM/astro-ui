@@ -70,6 +70,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+// @lat: [[ui-components#Market detail components]]
 /**
  * Creating a market card component for buy and sell limit orders
  */

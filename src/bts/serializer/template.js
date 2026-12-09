@@ -5,6 +5,7 @@
  * Modernized: ES module, native methods, no external dependencies.
  */
 
+// @lat: [[bts-serializer#Support modules]]
 export default function template(op) {
   const object = op.toObject(void 0, { use_default: true, annotate: true });
 

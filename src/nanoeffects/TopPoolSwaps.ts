@@ -17,6 +17,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 const ES_OPS_INDEX = "bitshares-*";
 const OP_LIQUIDITY_POOL_EXCHANGE = 63;
 
+// @lat: [[data-layer#Liquidity pool data]]
 /**
  * Build an Elasticsearch range filter for `block_data.block_time`.
  *
@@ -34,6 +35,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
   return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
+// @lat: [[data-layer#Liquidity pool data]]
 /**
  * Fetch the liquidity pools with the most swaps (exchange operations).
  *

@@ -3,17 +3,20 @@
 import { cn } from "cn";
 import { GripVerticalIcon } from "lucide-react";
 import * as ResizablePrimitive from "react-resizable-panels";
+// @lat: [[ui-components#UI primitives]]
 function ResizablePanelGroup({
   className,
   ...props
 }) {
   return <ResizablePrimitive.Group data-slot="resizable-panel-group" className={cn("flex h-full w-full aria-[orientation=vertical]:flex-col", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function ResizablePanel({
   ...props
 }) {
   return <ResizablePrimitive.Panel data-slot="resizable-panel" {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function ResizableHandle({
   withHandle,
   className,

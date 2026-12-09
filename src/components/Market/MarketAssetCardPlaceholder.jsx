@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 
 import CardRowPlaceholder from "../common/CardRowPlaceholder.jsx";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MarketAssetCard(properties) {
   const { type } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

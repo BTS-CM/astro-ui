@@ -80,6 +80,7 @@ import {
   saveReceivedInvoice,
 } from "@/stores/invoices";
 
+// @lat: [[ui-components#Account and wallet components]]
 /**
  * Decompresses the data and decodes it back into the original JSON object.
  */
@@ -104,6 +105,7 @@ async function decompressAndGetJson(invoiceData) {
 }
 
 
+// @lat: [[ui-components#Account and wallet components]]
 function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSelectPayment }) {
     const it = selectedItems[index];
     if (!it) return null;
@@ -196,6 +198,7 @@ function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSe
 }
 const MemoPayChosenRow = React.memo(PayChosenRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }) {
     const assetSymbols = Object.keys(totalAssetAmounts);
     const assetSymbol = assetSymbols[index];
@@ -268,6 +271,7 @@ function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }) {
 }
 const MemoPayFinalRow = React.memo(PayFinalRow);
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function PayInvoice(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

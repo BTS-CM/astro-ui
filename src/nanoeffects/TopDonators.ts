@@ -24,6 +24,7 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 const ES_OPS_INDEX = "bitshares-*";
 const OP_TRANSFER = 0;
 
+// @lat: [[data-layer#System and network]]
 /**
  * Build an Elasticsearch range filter for `block_data.block_time`.
  *
@@ -46,6 +47,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
   return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
+// @lat: [[data-layer#System and network]]
 /**
  * Fetch the accounts that transferred the most of a given asset to a target
  * account over the lookback window, aggregated by total amount sent.

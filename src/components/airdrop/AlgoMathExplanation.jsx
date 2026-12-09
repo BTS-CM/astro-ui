@@ -1,5 +1,6 @@
 import React from "react";
 
+// @lat: [[ui-components#Airdrop components]]
 /**
  * Renders the wordy, step-by-step maths behind a non-geometric algorithm's
  * hit, straight from `explainHit(...)`.

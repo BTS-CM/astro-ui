@@ -8,6 +8,7 @@ import { fetchPayerWithdrawPermissions } from "./WithdrawPermissionPayer";
 /**
  * Fetches all withdrawal permissions for a given account
  */
+// @lat: [[data-layer#Account and user data]]
 const [createWithdrawPermissionsStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

@@ -1,6 +1,7 @@
 import v from "./SerializerValidation";
 
 // _internal is for low-level transaction code
+// @lat: [[bts-serializer#Support modules]]
 const _internal = {
   // Warning: Long operations may over-flow without detection
   to_long64(

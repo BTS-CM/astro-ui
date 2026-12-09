@@ -60,6 +60,7 @@ import {
   Send,
 } from "lucide-react";
 
+// @lat: [[ui-components#Trading and market components]]
 function getImages(nft_object) {
   if (!nft_object) return [];
   const object_keys = Object.keys(nft_object);
@@ -90,6 +91,7 @@ function getImages(nft_object) {
   );
 }
 
+// @lat: [[ui-components#Trading and market components]]
 export default function UIA(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

@@ -128,6 +128,7 @@ import {
   ArrowDownUp,
 } from "lucide-react";
 
+// @lat: [[ui-components#DeFi components]]
 export default function PoolStake(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

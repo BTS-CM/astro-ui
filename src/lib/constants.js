@@ -17,10 +17,12 @@ export const TEST_CHAIN = "bitshares-testnet";
 // 80% LTM fee rebate applied in several fee dialogs
 export const LTM_REBATE_MULTIPLIER = 0.8;
 
+// @lat: [[lib#Formatting and chain helpers]]
 export function chainSymbol(chain) {
   return chain === BTS_CHAIN ? "BTS" : "TEST";
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 export function feePct(feeRate) {
   return (feeRate / GRAPHENE_100_PCT).toFixed(2);
 }

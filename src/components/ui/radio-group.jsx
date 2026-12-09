@@ -4,12 +4,14 @@ import * as React from "react";
 import { cn } from "cn";
 import { CircleIcon } from "lucide-react";
 import { RadioGroup as RadioGroupPrimitive } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function RadioGroup({
   className,
   ...props
 }) {
   return <RadioGroupPrimitive.Root data-slot="radio-group" className={cn("grid gap-3", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function RadioGroupItem({
   className,
   ...props

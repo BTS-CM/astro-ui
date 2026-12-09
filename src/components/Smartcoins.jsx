@@ -208,6 +208,7 @@ const BitassetRow = memo(function BitassetRow({ index, style, rows, t }) {
   return <SmartcoinCard index={index} style={style} row={rows[index]} t={t} />;
 });
 
+// @lat: [[ui-components#DeFi components]]
 function getBsrmMethod(bitasset) {
   // Black swan recovery method: 0 global / 1 none / 2 individual-to-fund /
   // 3 individual-to-order. Absent extension predates BSRM, behaves as 0.
@@ -217,6 +218,7 @@ function getBsrmMethod(bitasset) {
   return [0, 1, 2, 3].includes(parsed) ? parsed : 0;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function isGloballySettled(bitasset) {
   // Mirrors core `is_globally_settled()`: settlement_price set AND fund held.
   // The borrow list treats (price==0 OR fund==0) as borrowable, so settled is
@@ -232,6 +234,7 @@ function isGloballySettled(bitasset) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function isCollateralBiddingDisabledByFlags(flags) {
   // disable_collateral_bidding (0x8000) on the 1.3.x asset: bid_collateral rejected.
   const n = Number(flags);
@@ -247,6 +250,7 @@ function isCollateralBiddingDisabledByFlags(flags) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getDynamicSupplyRaw(dynamicEntry) {
   if (!dynamicEntry) {
     return null;
@@ -255,6 +259,7 @@ function getDynamicSupplyRaw(dynamicEntry) {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function getDynamicSupplyHuman(dynamicEntry, precision) {
   const raw = getDynamicSupplyRaw(dynamicEntry);
   if (raw == null) {
@@ -267,6 +272,7 @@ function getDynamicSupplyHuman(dynamicEntry, precision) {
   }
 }
 
+// @lat: [[ui-components#DeFi components]]
 function applySmartcoinFiltersAndSort(list, controls, isPrivateMode) {
   if (!list || !list.length) return [];
   let result = [...list];
@@ -463,6 +469,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function Smartcoins(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

@@ -34,6 +34,7 @@ const implObjectTypesArray = Object.keys(impl_object_type);
 
 let default_auto_subscribe = true;
 
+// @lat: [[bts-chain#ChainStore]]
 function getObjectType(id) {
   let [one, two] = id.split(".");
   two = parseInt(two, 10);
@@ -50,12 +51,14 @@ function getObjectType(id) {
   }
 }
 
+// @lat: [[bts-chain#ChainStore]]
 function timeStringToDate(time_string) {
   if (!time_string) return new Date("1970-01-01T00:00:00.000Z");
   if (!/Z$/.test(time_string)) time_string = time_string + "+00:00";
   return new Date(time_string);
 }
 
+// @lat: [[bts-chain#ChainStore]]
 // Plain-object deep merge (Immutable.Map.mergeDeep replacement).
 function mergeDeep(target, source) {
   if (!isObject(target) || !isObject(source)) return source;
@@ -70,10 +73,12 @@ function mergeDeep(target, source) {
   return out;
 }
 
+// @lat: [[bts-chain#ChainStore]]
 function isObject(val) {
   return val && typeof val === "object" && !Array.isArray(val);
 }
 
+// @lat: [[bts-chain#ChainStore]]
 class ChainStore {
   constructor() {
     /** tracks everyone who wants to receive updates when the cache changes */
@@ -1255,6 +1260,7 @@ class ChainStore {
 
 let chain_store = new ChainStore();
 
+// @lat: [[bts-chain#ChainStore]]
 function FetchChainObjects(method, object_ids, timeout, subMap) {
   let get_object = method.bind(chain_store);
 
@@ -1293,6 +1299,7 @@ function FetchChainObjects(method, object_ids, timeout, subMap) {
 }
 chain_store.FetchChainObjects = FetchChainObjects;
 
+// @lat: [[bts-chain#ChainStore]]
 function FetchChain(methodName, objectIds, timeout = 3000, subMap = {}) {
   let method = chain_store[methodName];
   if (!method) throw new Error("ChainStore does not have method " + methodName);
@@ -1307,6 +1314,7 @@ function FetchChain(methodName, objectIds, timeout = 3000, subMap = {}) {
 
 chain_store.FetchChain = FetchChain;
 
+// @lat: [[bts-chain#ChainStore]]
 // Count of set bits in a BigInt (BigInteger.bitCount replacement).
 function bitCount(n) {
   let count = 0;

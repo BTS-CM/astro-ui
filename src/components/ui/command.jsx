@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
+// @lat: [[ui-components#UI primitives]]
 function Command({
   className,
   ...props
@@ -26,6 +27,7 @@ function Command({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandDialog({
   title = "Command Palette",
   description = "Search for a command to run...",
@@ -52,6 +54,7 @@ function CommandDialog({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandInput({
   className,
   ...props
@@ -72,6 +75,7 @@ function CommandInput({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandList({
   className,
   ...props
@@ -84,12 +88,14 @@ function CommandList({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandEmpty({
   ...props
 }) {
   return (<CommandPrimitive.Empty data-slot="command-empty" className="py-6 text-center text-sm" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandGroup({
   className,
   ...props
@@ -105,6 +111,7 @@ function CommandGroup({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandSeparator({
   className,
   ...props
@@ -117,6 +124,7 @@ function CommandSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandItem({
   className,
   ...props
@@ -132,6 +140,7 @@ function CommandItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CommandShortcut({
   className,
   ...props

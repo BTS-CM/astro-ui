@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#Asset data]]
 // Returns an id if the asset exists
 async function checkAssetExists(
   chain: string,

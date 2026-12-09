@@ -91,6 +91,7 @@ const TYPE_ACCENTS = {
 const DIALOG_CLASS =
   "!bg-card border border-border text-foreground/85";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MarketAssetCard(properties) {
   const {
     asset,

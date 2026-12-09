@@ -6,24 +6,28 @@ import { AlertDialog as AlertDialogPrimitive } from "radix-ui"
 
 import { Button } from "@/components/ui/button"
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialog({
   ...props
 }) {
   return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogTrigger({
   ...props
 }) {
   return (<AlertDialogPrimitive.Trigger data-slot="alert-dialog-trigger" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogPortal({
   ...props
 }) {
   return (<AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />);
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogOverlay({
   className,
   ...props
@@ -39,6 +43,7 @@ function AlertDialogOverlay({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogContent({
   className,
   size = "default",
@@ -59,6 +64,7 @@ function AlertDialogContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogHeader({
   className,
   ...props
@@ -74,6 +80,7 @@ function AlertDialogHeader({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogFooter({
   className,
   ...props
@@ -89,6 +96,7 @@ function AlertDialogFooter({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogTitle({
   className,
   ...props
@@ -104,6 +112,7 @@ function AlertDialogTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogDescription({
   className,
   ...props
@@ -116,6 +125,7 @@ function AlertDialogDescription({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogMedia({
   className,
   ...props
@@ -131,6 +141,7 @@ function AlertDialogMedia({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogAction({
   className,
   variant = "default",
@@ -144,6 +155,7 @@ function AlertDialogAction({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AlertDialogCancel({
   className,
   variant = "outline",

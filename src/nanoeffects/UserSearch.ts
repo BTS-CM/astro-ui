@@ -3,6 +3,7 @@ import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { $nodes } from "@/stores/node";
 
+// @lat: [[data-layer#Account and user data]]
 async function accountSearch(
   chain: string,
   search_string: string,

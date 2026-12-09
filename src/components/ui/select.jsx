@@ -4,21 +4,25 @@ import * as React from "react";
 import { cn } from "cn";
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react";
 import { Select as SelectPrimitive } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function Select({
   ...props
 }) {
   return <SelectPrimitive.Root data-slot="select" {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectGroup({
   ...props
 }) {
   return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectValue({
   ...props
 }) {
   return <SelectPrimitive.Value data-slot="select-value" {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectTrigger({
   className,
   size = "default",
@@ -32,6 +36,7 @@ function SelectTrigger({
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectContent({
   className,
   children,
@@ -49,12 +54,14 @@ function SelectContent({
       </SelectPrimitive.Content>
     </SelectPrimitive.Portal>;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectLabel({
   className,
   ...props
 }) {
   return <SelectPrimitive.Label data-slot="select-label" className={cn("px-2 py-1.5 text-xs text-muted-foreground", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectItem({
   className,
   children,
@@ -69,12 +76,14 @@ function SelectItem({
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectSeparator({
   className,
   ...props
 }) {
   return <SelectPrimitive.Separator data-slot="select-separator" className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectScrollUpButton({
   className,
   ...props
@@ -83,6 +92,7 @@ function SelectScrollUpButton({
       <ChevronUpIcon className="size-4" />
     </SelectPrimitive.ScrollUpButton>;
 }
+// @lat: [[ui-components#UI primitives]]
 function SelectScrollDownButton({
   className,
   ...props

@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#DeFi data]]
 function getFullSmartcoin(
   chain: string,
   assetID: string,
@@ -142,6 +143,7 @@ const [createFullSmartcoinStore] = nanoquery({
 
 export { createFullSmartcoinStore };
 
+// @lat: [[data-layer#DeFi data]]
 // Lightweight manual refresh for the position/order lists only (used by the
 // manual refresh buttons on the debt page). Opens its own connection and
 // closes it — no subscriptions, no timers.

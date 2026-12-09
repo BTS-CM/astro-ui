@@ -40,6 +40,7 @@ const FORUM_COMMANDS = [
 // so a fresh `[]` every render would churn state on every parent render.
 const FORUM_EXTRA_COMMANDS = [commands.fullscreen];
 
+// @lat: [[ui-components#Social components]]
 /**
  * Shared markdown composer for forum topics and replies. Markdown-first:
  * value IS the stored source (same string the byte budget measures), so

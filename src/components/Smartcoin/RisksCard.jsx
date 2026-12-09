@@ -8,6 +8,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 function RiskSection({ title, defaultOpen, children }) {
   return (
     <details
@@ -25,6 +26,7 @@ function RiskSection({ title, defaultOpen, children }) {
   );
 }
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export default function RisksCard() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   return (

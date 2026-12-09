@@ -3,6 +3,7 @@ import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
 
+// @lat: [[data-layer#DeFi data]]
 /**
  * Parse the raw settlement fund value from a 2.4.x bitasset object.
  */
@@ -14,6 +15,7 @@ function parseFundAmount(bitasset: any): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+// @lat: [[data-layer#DeFi data]]
 /**
  * Normalize a cached asset entry to { id, symbol, precision, issuer? }.
  *

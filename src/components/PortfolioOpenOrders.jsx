@@ -82,6 +82,7 @@ import { cn } from "@/lib/utils";
 
 const TIME_TICK_MS = 30_000;
 
+// @lat: [[ui-components#Account and wallet components]]
 function formatTimeRemaining(expiration, now) {
   const expirationDate = new Date(expiration);
   const timeDiff = expirationDate - now;
@@ -97,6 +98,7 @@ function formatTimeRemaining(expiration, now) {
   return { text: `${days}d ${hours}h ${minutes}m`, status };
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function ActionIconLink({ href, icon: Icon, label, accent = "default" }) {
   const palette = {
     default: "text-muted-foreground hover:text-foreground/80 hover:bg-accent/60",
@@ -122,6 +124,7 @@ function ActionIconLink({ href, icon: Icon, label, accent = "default" }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function ActionLabelLink({
   href,
   icon: Icon,
@@ -155,6 +158,7 @@ function ActionLabelLink({
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function OrderJsonDialog({ order, orderId, t, children }) {
   const orderJSON = JSON.stringify(order, null, 2);
   return (
@@ -419,6 +423,7 @@ const OpenOrdersRow = memo(function OpenOrdersRow({ index, style, sortedOpenOrde
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function PortfolioOpenOrders({
   _assetsBTS,
   _assetsTEST,

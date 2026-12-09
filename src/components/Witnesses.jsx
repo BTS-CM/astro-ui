@@ -51,6 +51,7 @@ import {
 import { humanReadableFloat, debounce } from "@/lib/common";
 import ExternalLink from "./common/ExternalLink.jsx";
 
+// @lat: [[ui-components#Governance components]]
 // Helper function to format time difference (replace TimeAgo if not available/desired)
 function formatTimeAgo(dateString, t) {
   const date = new Date(dateString);
@@ -253,6 +254,7 @@ const WitnessRow = React.memo(function WitnessRow({
   );
 });
 
+// @lat: [[ui-components#Governance components]]
 export default function Witnesses(properties) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

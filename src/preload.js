@@ -1,5 +1,6 @@
 import { ipcRenderer, contextBridge } from "electron";
 
+// @lat: [[app-shell#Preload bridge]]
 contextBridge.exposeInMainWorld("electron", {
   // MISC
   openURL: async (target) => ipcRenderer.send("openURL", target), // Links to explorers

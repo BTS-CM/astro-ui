@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 
+// @lat: [[ui-components#UI primitives]]
 function FieldSet({
   className,
   ...props
@@ -21,6 +22,7 @@ function FieldSet({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldLegend({
   className,
   variant = "legend",
@@ -40,6 +42,7 @@ function FieldLegend({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldGroup({
   className,
   ...props
@@ -76,6 +79,7 @@ const fieldVariants = cva("group/field flex w-full gap-3 data-[invalid=true]:tex
   },
 })
 
+// @lat: [[ui-components#UI primitives]]
 function Field({
   className,
   orientation = "vertical",
@@ -91,6 +95,7 @@ function Field({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldContent({
   className,
   ...props
@@ -103,6 +108,7 @@ function FieldContent({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldLabel({
   className,
   ...props
@@ -120,6 +126,7 @@ function FieldLabel({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldTitle({
   className,
   ...props
@@ -135,6 +142,7 @@ function FieldTitle({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldDescription({
   className,
   ...props
@@ -152,6 +160,7 @@ function FieldDescription({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldSeparator({
   children,
   className,
@@ -178,6 +187,7 @@ function FieldSeparator({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function FieldError({
   className,
   children,

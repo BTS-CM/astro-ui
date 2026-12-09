@@ -125,6 +125,7 @@ const repaymentPeriods = {
   "1825d": 1825 * 24 * 60 * 60,
 };
 
+// @lat: [[ui-components#DeFi components]]
 function chunkArray(array, chunkSize) {
   let chunks = [];
   for (let i = 0; i < array.length; i += chunkSize) {
@@ -133,6 +134,7 @@ function chunkArray(array, chunkSize) {
   return chunks;
 }
 
+// @lat: [[ui-components#DeFi components]]
 export default function CreditOfferEditor(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

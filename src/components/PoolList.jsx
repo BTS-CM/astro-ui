@@ -73,6 +73,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 
+// @lat: [[ui-components#DeFi components]]
 function extractPoolNum(id) {
   const parts = id.split(".");
   return parseInt(parts[parts.length - 1], 10) || 0;
@@ -312,6 +313,7 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t 
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function CustomPoolOverview(properties) {
   const {
     _assetsBTS,

@@ -9,6 +9,7 @@ import { Buffer } from "buffer";
  * package) and native `Buffer` instead of `safe-buffer`. No new deps.
  */
 
+// @lat: [[bts-serializer#Support modules]]
 export default function convert(type) {
   return {
     fromHex(hex) {
@@ -44,6 +45,7 @@ export default function convert(type) {
   };
 }
 
+// @lat: [[bts-serializer#Support modules]]
 const toByteBuffer = function (type, object) {
   const b = new ByteBuffer(
     ByteBuffer.DEFAULT_CAPACITY,

@@ -3,6 +3,7 @@ import React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
+// @lat: [[ui-components#Shared widgets]]
 export default function CardRowPlaceholder(properties) {
   return (
     <div className="col-span-1" key={`${properties.dialogtitle}`}>

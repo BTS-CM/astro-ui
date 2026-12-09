@@ -36,6 +36,7 @@ import {
   resolvePageAccent,
 } from "@/stores/customTheme.ts";
 
+// @lat: [[ui-components#Account and wallet components]]
 function StepIndicator({ currentStep, accentColor, step1Label, step2Label }) {
   const steps = [
     { key: 1, label: step1Label },
@@ -109,6 +110,7 @@ function StepIndicator({ currentStep, accentColor, step1Label, step2Label }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function BlockchainButton({ name, subtitle, onClick, icon, accentColor }) {
   return (
     <Button
@@ -142,6 +144,7 @@ function BlockchainButton({ name, subtitle, onClick, icon, accentColor }) {
   );
 }
 
+// @lat: [[ui-components#Account and wallet components]]
 function AccountCard({ user, onClick, accentColor }) {
   const userAccent = user.accentColor || accentColor;
 
@@ -234,6 +237,7 @@ const AccountSearchHistoryRow = React.memo(function AccountSearchHistoryRow({
   );
 });
 
+// @lat: [[ui-components#Account and wallet components]]
 export default function AccountSearch(properties) {
   const { chain, excludedUsers, setChosenAccount, skipCheck, accentColor: propsAccentColor } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

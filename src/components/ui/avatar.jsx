@@ -2,6 +2,7 @@ import * as React from "react"
 import { cn } from "cn"
 import { Avatar as AvatarPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function Avatar({
   className,
   size = "default",
@@ -19,6 +20,7 @@ function Avatar({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AvatarImage({
   className,
   ...props
@@ -31,6 +33,7 @@ function AvatarImage({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AvatarFallback({
   className,
   ...props
@@ -46,6 +49,7 @@ function AvatarFallback({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AvatarBadge({
   className,
   ...props
@@ -64,6 +68,7 @@ function AvatarBadge({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AvatarGroup({
   className,
   ...props
@@ -79,6 +84,7 @@ function AvatarGroup({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AvatarGroupCount({
   className,
   ...props

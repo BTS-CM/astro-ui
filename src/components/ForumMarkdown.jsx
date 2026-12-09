@@ -8,6 +8,7 @@ import {
   stripForumHtmlAttrs,
 } from "@/lib/forumMarkdown.js";
 
+// @lat: [[ui-components#Social components]]
 /**
  * Component overrides: links render as inert text (href never reaches the
  * DOM), images render nothing, h1-h3 demote to h4 (page hierarchy stays
@@ -20,19 +21,23 @@ function ForumLink({ node, children }) {
   return <span>{children}</span>;
 }
 
+// @lat: [[ui-components#Social components]]
 function ForumNull() {
   return null;
 }
 
+// @lat: [[ui-components#Social components]]
 function ForumH4({ node, children }) {
   void node;
   return <h4>{children}</h4>;
 }
 
+// @lat: [[ui-components#Social components]]
 function ForumTaskBox() {
   return <span>[ ]</span>;
 }
 
+// @lat: [[ui-components#Social components]]
 function ForumTable({ node, children }) {
   void node;
   return (
@@ -52,6 +57,7 @@ const FORUM_COMPONENTS = {
   table: ForumTable,
 };
 
+// @lat: [[ui-components#Social components]]
 /**
  * Hardened markdown viewer for forum topics and replies. `text` is the
  * stored markdown source (untrusted, permanent). Renders the shared

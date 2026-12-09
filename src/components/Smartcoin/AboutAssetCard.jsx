@@ -28,6 +28,7 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Smartcoin detail components]]
 export default function AboutAssetCard({
   assetInfo,
   bitassetInfo,

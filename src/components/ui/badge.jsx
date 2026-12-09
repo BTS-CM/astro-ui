@@ -25,6 +25,7 @@ const badgeVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function Badge({
   className,
   variant = "default",

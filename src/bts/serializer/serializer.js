@@ -11,6 +11,7 @@ const HEX_DUMP =
   process.env.npm_config__graphene_serializer_hex_dump;
 
 
+// @lat: [[bts-serializer#Serializer core]]
 class Serializer {
   constructor(operation_name, types) {
     this.operation_name = operation_name;

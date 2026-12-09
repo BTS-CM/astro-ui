@@ -51,10 +51,12 @@ const IPFS_GATEWAYS = [
 
 const HEX_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
+// @lat: [[ui-components#Settings and theming components]]
 function isValidHex(value) {
   return HEX_PATTERN.test(value);
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function normalizeHex(value) {
   if (!value) return value;
   if (value.startsWith("#")) value = value.slice(1);
@@ -65,6 +67,7 @@ function normalizeHex(value) {
   return `#${value.toLowerCase()}`;
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function ColorField({ label, value, onChange }) {
   const [draft, setDraft] = React.useState(value);
 
@@ -111,6 +114,7 @@ const VALUE_CHIP_TINT = {
   3: "border-[hsl(var(--accent-3)/0.3)] bg-[hsl(var(--accent-3)/0.1)] text-[hsl(var(--accent-3-fg))]",
 };
 
+// @lat: [[ui-components#Settings and theming components]]
 function ValueChip({ accent, wide, children }) {
   return (
     <span
@@ -123,6 +127,7 @@ function ValueChip({ accent, wide, children }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function PaletteDots({ colors }) {
   return (
     <span className="flex -space-x-1 shrink-0">
@@ -137,6 +142,7 @@ function PaletteDots({ colors }) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function SettingRow({ label, description, children }) {  return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-start py-3 border-b border-border/60 last:border-b-0">
       <div className="sm:col-span-1">
@@ -150,6 +156,7 @@ function SettingRow({ label, description, children }) {  return (
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function ConfigureVisuals() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   // Rehydrate the header user on cold load, using the last used chain

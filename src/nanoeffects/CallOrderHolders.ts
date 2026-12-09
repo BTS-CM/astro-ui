@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#DeFi data]]
 /**
  * Fetch call orders for a specific smartcoin using the chain's
  * `get_call_orders` database API.

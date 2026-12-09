@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Shared widgets]]
 export default function CardRow(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const [dialogOpen, setDialogOpen] = useState(false);

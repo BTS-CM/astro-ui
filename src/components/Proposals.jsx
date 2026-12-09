@@ -261,6 +261,7 @@ const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals,
   );
 });
 
+// @lat: [[ui-components#Governance components]]
 export default function Proposals(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);

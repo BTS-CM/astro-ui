@@ -1,11 +1,13 @@
 import { i18n, locale } from "./i18n.js";
 
+// @lat: [[lib#Window chrome]]
 function isElectron() {
   return (
     typeof window !== "undefined" && typeof window.electron !== "undefined"
   );
 }
 
+// @lat: [[lib#Window chrome]]
 export function getPagePath() {
   if (typeof window === "undefined") return "/";
   let path = window.location.pathname || "/";
@@ -27,6 +29,7 @@ export function getPagePath() {
   return path;
 }
 
+// @lat: [[lib#Window chrome]]
 export function resolvePageTitle(path) {
   const key = `PageTitles:pages.${path}`;
   if (i18n.exists(key, { lng: locale.get() })) {
@@ -40,6 +43,7 @@ export function resolvePageTitle(path) {
   return typeof document !== "undefined" ? document.title : "";
 }
 
+// @lat: [[lib#Window chrome]]
 // Push all localized main-process strings: window title, tray tooltip,
 // notification title and application menu labels.
 export function applyWindowUI() {

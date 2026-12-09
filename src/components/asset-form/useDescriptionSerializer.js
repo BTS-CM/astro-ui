@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+// @lat: [[ui-components#Asset creation forms]]
 /**
  * Custom hook that serializes the asset description JSON string,
  * including NFT metadata when enabled.

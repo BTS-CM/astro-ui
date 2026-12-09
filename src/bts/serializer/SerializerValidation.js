@@ -1,5 +1,6 @@
 import ChainTypes from "../chain/ChainTypes.js";
 
+// @lat: [[bts-serializer#Validation]]
 var MAX_SAFE_INT = 9007199254740991;
 var MIN_SAFE_INT = -9007199254740991;
 

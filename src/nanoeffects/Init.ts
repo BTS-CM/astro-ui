@@ -5,6 +5,7 @@ import {
   $currentUser,
 } from "@/stores/users.ts";
 
+// @lat: [[data-layer#System and network]]
 async function useInitCache(chain: string) {
   if (!$currentUser || !$currentUser.get().username) {
     //console.log("No current user");

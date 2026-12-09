@@ -7,6 +7,7 @@ import deepEqual from "deep-equal";
 import ChainConfig from "../ws/ChainConfig";
 import { sha256, sha512, ripemd160 } from "./hash.js";
 
+// @lat: [[bts-ecc#Addresses]]
 /** Addresses are shortened non-reversable hashes of a public key.  The full PublicKey is preferred.
  */
 class Address {

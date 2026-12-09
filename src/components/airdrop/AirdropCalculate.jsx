@@ -113,6 +113,7 @@ const LOTTERY_ALGOS = [
     { key: "helix", lottery: true },
   ];
 
+// @lat: [[ui-components#Airdrop components]]
 // Reward "shares" for a single winner under the chosen airdrop basis.
 //  - hits:  each hit is one share (2 hits → 2 shares)
 //  - weight: the winner's held weight in the candidate pool
@@ -129,6 +130,7 @@ const winnerShare = (winner, basis, leaderboardById) => {
   }
 };
 
+// @lat: [[ui-components#Airdrop components]]
 const SummaryStat = ({ icon: Icon, label, value }) => (
   <div className="rounded-xl border border-border/60 bg-card/30 px-4 py-3">
     <div className="flex items-center gap-2 text-muted-foreground">
@@ -368,6 +370,7 @@ const BatchRowMemo = React.memo(function BatchRow({ index, style, items, execute
     );
   });
 
+// @lat: [[ui-components#Airdrop components]]
 export default function AirdropCalculate(props) {
   const { _assetsBTS, _assetsTEST, _marketSearchBTS, _marketSearchTEST, _globalParamsBTS, _globalParamsTEST } = props;
 

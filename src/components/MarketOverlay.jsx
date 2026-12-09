@@ -20,6 +20,7 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { createAssetFromSymbolStore } from "@/nanoeffects/Assets.ts";
 
+// @lat: [[ui-components#Trading and market components]]
 export default function MarketOverlay(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

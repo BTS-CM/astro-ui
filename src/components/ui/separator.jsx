@@ -3,6 +3,7 @@
 import * as React from "react";
 import { cn } from "cn";
 import { Separator as SeparatorPrimitive } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function Separator({
   className,
   orientation = "horizontal",

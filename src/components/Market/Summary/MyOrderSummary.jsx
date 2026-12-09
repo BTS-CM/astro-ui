@@ -24,6 +24,7 @@ import {
 import { $currentUser } from "@/stores/users.ts";
 import { cn } from "@/lib/utils";
 
+// @lat: [[ui-components#Market detail components]]
 export default function MyOrderSummary(properties) {
   const { type, assetAData, assetBData, usrLimitOrders } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

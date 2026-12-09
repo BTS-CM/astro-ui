@@ -1,3 +1,4 @@
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Convert human readable quantity into the token's blockchain representation
  * @param {Float} satoshis
@@ -9,6 +10,7 @@ function blockchainFloat(satoshis, precision) {
   return Math.round(satoshis * factor);
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Copy the provided text to the user's clipboard
  * @param {String} text
@@ -31,6 +33,7 @@ function copyToClipboard(text) {
     });
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Convert the token's blockchain representation into a human readable quantity
  * @param {Float} satoshis
@@ -41,6 +44,7 @@ function humanReadableFloat(satoshis, precision) {
   return parseFloat((satoshis / 10 ** precision).toFixed(precision));
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Trim market order prices
  * @param {string} price
@@ -51,6 +55,7 @@ function trimPrice(price, precision) {
   return parseFloat(price).toFixed(precision);
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Convert date time string to time since string
  * @param {string} timestamp
@@ -108,6 +113,7 @@ const uia_permission_mask = [
   "disable_confidential",
 ];
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Given flag mask, return an object with booleans indicating which flags are set
  * @param {number} mask
@@ -125,6 +131,7 @@ function getFlagBooleans(mask) {
   return booleans;
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Given form values return the asset flag value
  */
@@ -142,6 +149,7 @@ function getFlags(flagBooleans) {
   return flags;
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Given form values return the asset permissions value
  */
@@ -163,6 +171,7 @@ function getPermissions(flagBooleans, isBitAsset = false) {
   return flags;
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Delaying the execution of the function until the user stops typing
  * @param {function} func
@@ -179,6 +188,7 @@ function debounce(func, delay) {
   };
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Checks the current order of the base and quote assets and returns a boolean identifying the order
  * @param {string} _baseID
@@ -191,6 +201,7 @@ function isInvertedMarket(_baseID, _quoteID) {
   return baseID > quoteID;
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Given an asset, return a regex to validate input amounts for that asset
  * @param {Object} asset
@@ -209,6 +220,7 @@ function assetAmountRegex(asset) {
   return new RegExp(`^[0-9]*(?:\\.[0-9]{0,${asset.precision}})?$`);
 }
 
+// @lat: [[lib#Formatting and chain helpers]]
 /**
  * Split an array into chunks of the given size (pure, keeps tail).
  * Single canonical implementation — use everywhere instead of local forks.

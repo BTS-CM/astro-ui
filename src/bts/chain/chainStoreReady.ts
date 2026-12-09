@@ -22,6 +22,7 @@ import { $connectionStatus } from "@/stores/connection";
 let sharedInitPromise: Promise<void> | null = null;
 let sharedInitKey: string | null = null;
 
+// @lat: [[bts-chain#Chain store readiness]]
 export function nodeUrlFor(
   chain: string,
   specificNode?: string | null
@@ -38,6 +39,7 @@ export function nodeUrlFor(
 
 let invalidationSubscribed = false;
 
+// @lat: [[bts-chain#Chain store readiness]]
 function subscribeInvalidation() {
   if (invalidationSubscribed) return;
   invalidationSubscribed = true;
@@ -56,6 +58,7 @@ function subscribeInvalidation() {
   }
 }
 
+// @lat: [[bts-chain#Chain store readiness]]
 function canReuse(key: string): boolean {
   return (
     sharedInitPromise !== null &&
@@ -66,6 +69,7 @@ function canReuse(key: string): boolean {
   );
 }
 
+// @lat: [[bts-chain#Chain store readiness]]
 /**
  * Acquire a ChainStore-backed connection token.
  *
@@ -80,6 +84,7 @@ export function isTestnetChain(chain: string): boolean {
   return !!(chains as any)[chain]?.testnet;
 }
 
+// @lat: [[bts-chain#Chain store readiness]]
 export async function acquireChainStore(
   chain: string,
   specificNode?: string | null

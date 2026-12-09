@@ -11,6 +11,7 @@ import { DayPicker, getDefaultClassNames } from "react-day-picker";
 
 import { Button, buttonVariants } from "@/components/ui/button"
 
+// @lat: [[ui-components#UI primitives]]
 function Calendar({
   className,
   classNames,
@@ -138,6 +139,7 @@ function Calendar({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function CalendarDayButton({
   className,
   day,

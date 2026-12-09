@@ -43,6 +43,7 @@ export const PRESET_PALETTES = {
   ],
 };
 
+// @lat: [[ui-components#Settings and theming components]]
 function hexToRgb(hex) {
   const m = hex.replace("#", "");
   const v =
@@ -53,11 +54,13 @@ function hexToRgb(hex) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function rgbToHex(r, g, b) {
   const c = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function interpolateColor(c1, c2, t) {
   const a = hexToRgb(c1);
   const b = hexToRgb(c2);
@@ -68,6 +71,7 @@ function interpolateColor(c1, c2, t) {
   );
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function getActiveColors(palette, customColor1, customColor2) {
   if (palette === "custom") {
     return [
@@ -81,6 +85,7 @@ function getActiveColors(palette, customColor1, customColor2) {
   return PRESET_PALETTES[palette] || PRESET_PALETTES.rainbow;
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function sinePath(baselineY, amplitude, period, phase) {
   const stepX = VIEWBOX_WIDTH / SEGMENTS;
   const k = (2 * Math.PI) / period;
@@ -108,6 +113,7 @@ function sinePath(baselineY, amplitude, period, phase) {
   return path;
 }
 
+// @lat: [[ui-components#Settings and theming components]]
 function buildWaves(waveCount, waveSpeed, waveThickness) {
   const waves = [];
   for (let i = 0; i < waveCount; i++) {
@@ -151,6 +157,7 @@ const PARTICLES = [
   { cx: 560, cy: 450, r: 2, dur: 22, range: 65 },
 ];
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function WaveBackground({ className = "", overrideSettings = null }) {
   // Derived $waveSettings atom (with custom eq): re-renders only when one
   // of the 9 wave fields changes, not on unrelated keys (e.g. ipfsGateway).

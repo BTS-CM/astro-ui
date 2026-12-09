@@ -3,12 +3,14 @@ import { cn } from "cn"
 import { ChevronDownIcon } from "lucide-react"
 import { Accordion as AccordionPrimitive } from "radix-ui"
 
+// @lat: [[ui-components#UI primitives]]
 function Accordion({
   ...props
 }) {
   return <AccordionPrimitive.Root data-slot="accordion" {...props} />;
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AccordionItem({
   className,
   ...props
@@ -21,6 +23,7 @@ function AccordionItem({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AccordionTrigger({
   className,
   children,
@@ -43,6 +46,7 @@ function AccordionTrigger({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function AccordionContent({
   className,
   children,

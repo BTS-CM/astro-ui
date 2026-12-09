@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 
+// @lat: [[ui-components#UI primitives]]
 function InputGroup({
   className,
   ...props
@@ -55,6 +56,7 @@ const inputGroupAddonVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function InputGroupAddon({
   className,
   align = "inline-start",
@@ -91,6 +93,7 @@ const inputGroupButtonVariants = cva("flex items-center gap-2 text-sm shadow-non
   },
 })
 
+// @lat: [[ui-components#UI primitives]]
 function InputGroupButton({
   className,
   type = "button",
@@ -108,6 +111,7 @@ function InputGroupButton({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function InputGroupText({
   className,
   ...props
@@ -122,6 +126,7 @@ function InputGroupText({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function InputGroupInput({
   className,
   ...props
@@ -137,6 +142,7 @@ function InputGroupInput({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function InputGroupTextarea({
   className,
   ...props

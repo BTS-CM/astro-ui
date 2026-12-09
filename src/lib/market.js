@@ -1,6 +1,7 @@
 import { BigNumber } from "bignumber.js";
 import { blockchainFloat } from "@/lib/common.js";
 
+// @lat: [[lib#Market math]]
 function limitByPrecision(value, p = 8) {
   let valueString = value.toString();
   let splitString = valueString.split(".");
@@ -14,12 +15,14 @@ function limitByPrecision(value, p = 8) {
   }
 }
 
+// @lat: [[lib#Market math]]
 function toSats(amount, precision) {
   // Return the full integer amount in 'satoshis'
   // Round to prevent floating point math errors
   return Math.round(blockchainFloat(amount, precision));
 }
 
+// @lat: [[lib#Market math]]
 /**
  * In order to make large numbers work properly, we assume numbers
  * larger than 100k do not need more than 5 decimals. Without this we

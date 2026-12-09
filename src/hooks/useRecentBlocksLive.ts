@@ -25,6 +25,7 @@ import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
 const DISCONNECT_STALE_MS = 10000;
 export const RECENT_BLOCKS_CAP = 100;
 
+// @lat: [[data-layer#React hooks]]
 export function useRecentBlocksLive(options: {
   chain: string;
   enabled?: boolean;

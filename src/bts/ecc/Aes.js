@@ -15,6 +15,7 @@ import { sha256, sha512 } from "./hash.js";
 
 const AES_BLOCK_SIZE = 16; // bytes; CBC, 128-bit block
 
+// @lat: [[bts-ecc#AES encryption]]
 /** Provides symmetric encrypt and decrypt via AES. */
 class Aes {
   /** @private */

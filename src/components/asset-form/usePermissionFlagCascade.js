@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 
+// @lat: [[ui-components#Asset creation forms]]
 /**
  * Custom hook that enforces permission -> flag cascade logic.
  * When a permission is disabled, its corresponding flag is forced off.

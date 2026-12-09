@@ -1,5 +1,6 @@
 import { getCollection } from "astro:content";
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Returns all cached assets for one/many blockchain(s)
  */
@@ -9,6 +10,7 @@ async function getAllAssets() {
   return { bitshares: btsAllAssets, bitshares_testnet: testAllAssets };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Returns all minimised cached assets for one/many blockchain(s)
  */
@@ -18,6 +20,7 @@ async function getMinAssets() {
   return { bitshares: btsMinAssets, bitshares_testnet: testMinAssets };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the requested market search data for one/many blockchain(s)
  */
@@ -27,6 +30,7 @@ async function getMarketSearch() {
   return { bitshares: btsMarketData, bitshares_testnet: testMarketData };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the pool summary data for one/many blockchain(s)
  */
@@ -36,12 +40,14 @@ async function getPools() {
   return { bitshares: btsPools, bitshares_testnet: testPools };
 }
 
+// @lat: [[lib#Astro data cache]]
 async function getMinPools() {
   const btsMinPools = await getCollection("btsMinPools");
   const testMinPools = await getCollection("testMinPools");
   return { bitshares: btsMinPools, bitshares_testnet: testMinPools };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the minimum bitassets for one/many blockchain(s)
  */
@@ -51,6 +57,7 @@ async function getMinBitassets() {
   return { bitshares: btsMinBitassets, bitshares_testnet: testMinBitassets };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the active offers for one/many blockchain(s)
  */
@@ -60,6 +67,7 @@ async function getActiveOffers() {
   return { bitshares: btsOffers, bitshares_testnet: testOffers };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the requested fee schedule for one/many blockchain(s)
  */
@@ -69,6 +77,7 @@ async function getFeeSchedule() {
   return { bitshares: btsFeeSchedule, bitshares_testnet: testFeeSchedule };
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the requested asset from cached assets
  */
@@ -91,6 +100,7 @@ async function getAsset(chain: string, id: string) {
   }
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Get the dynamic data of an asset
  */
@@ -115,6 +125,7 @@ async function getDynamicData(chain: string, id: string) {
   return foundDynamicData;
 }
 
+// @lat: [[lib#Astro data cache]]
 /**
  * Retrieves the requested pool from cached assets
  */

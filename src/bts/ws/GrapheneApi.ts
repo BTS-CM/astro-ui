@@ -1,3 +1,4 @@
+// @lat: [[bts-ws#GrapheneApi]]
 class GrapheneApi {
   ws_rpc: any;
   api_name: string;

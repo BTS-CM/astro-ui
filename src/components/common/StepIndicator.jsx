@@ -2,6 +2,7 @@ import React from "react";
 import { cn } from "@/lib/utils.js";
 import { readableForeground } from "@/lib/tailwindPalette.js";
 
+// @lat: [[ui-components#Shared widgets]]
 /**
  * Shared step indicator previously duplicated in
  * AccountSearch.jsx and AccountSelect.jsx.

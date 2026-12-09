@@ -21,6 +21,7 @@ const buttonGroupVariants = cva(
   }
 )
 
+// @lat: [[ui-components#UI primitives]]
 function ButtonGroup({
   className,
   orientation,
@@ -36,6 +37,7 @@ function ButtonGroup({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ButtonGroupText({
   className,
   asChild = false,
@@ -53,6 +55,7 @@ function ButtonGroupText({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function ButtonGroupSeparator({
   className,
   orientation = "vertical",

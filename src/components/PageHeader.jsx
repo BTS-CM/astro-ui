@@ -162,6 +162,7 @@ const ICONS = {
   forum: MessageSquare,
 };
 
+// @lat: [[ui-components#Shared widgets]]
 // Matches a nav item href against the current path. The root ("/") must match
 // exactly, otherwise the home link (href ".html" -> "/") would match every
 // path via startsWith and mark itself + its section active everywhere.
@@ -171,6 +172,7 @@ function hrefMatchesPath(href, path) {
   return path.startsWith(clean);
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function NavPanel({ section, accent, t, isDark }) {
   const SectionIcon = section.icon;
 
@@ -249,6 +251,7 @@ function NavPanel({ section, accent, t, isDark }) {
   );
 }
 
+// @lat: [[ui-components#Shared widgets]]
 function HoverPopover({ section, accent, t, isDark, children }) {
   return (
       <HoverCard openDelay={60} closeDelay={180}>
@@ -269,6 +272,7 @@ function HoverPopover({ section, accent, t, isDark, children }) {
   );
 }
 
+// @lat: [[ui-components#Shared widgets]]
 export default function PageHeader(properties) {
   const { page, backURL } = properties;
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });

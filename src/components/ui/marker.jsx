@@ -11,6 +11,7 @@ const markerVariants = cva("group/marker relative flex min-h-4 w-full items-cent
     }
   }
 });
+// @lat: [[ui-components#UI primitives]]
 function Marker({
   className,
   variant = "default",
@@ -23,12 +24,14 @@ function Marker({
     className
   }))} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MarkerIcon({
   className,
   ...props
 }) {
   return <span data-slot="marker-icon" aria-hidden="true" className={cn("size-4 shrink-0 [&_svg:not([class*='size-'])]:size-4", className)} {...props} />;
 }
+// @lat: [[ui-components#UI primitives]]
 function MarkerContent({
   className,
   ...props

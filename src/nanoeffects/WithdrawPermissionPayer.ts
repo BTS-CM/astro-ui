@@ -9,6 +9,7 @@ const TEST_LIMIT = 10;
 const MAX_BTS_ITERATIONS = MAXIMUM_DEALS / BTS_LIMIT;
 const MAX_TEST_ITERATIONS = MAXIMUM_DEALS / TEST_LIMIT;
 
+// @lat: [[data-layer#Account and user data]]
 function fetchPayerWithdrawPermissions(
   chain: string,
   account_name_or_id: string,

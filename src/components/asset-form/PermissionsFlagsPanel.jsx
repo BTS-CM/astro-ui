@@ -7,6 +7,7 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import AssetPermission from "@/components/common/AssetPermission.tsx";
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 
+// @lat: [[ui-components#Asset creation forms]]
 /**
  * Renders the Permissions and Flags panels side-by-side.
  *

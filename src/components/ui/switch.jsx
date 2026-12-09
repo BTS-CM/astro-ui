@@ -3,6 +3,7 @@
 import * as React from "react";
 import { cn } from "cn";
 import { Switch as SwitchPrimitive } from "radix-ui";
+// @lat: [[ui-components#UI primitives]]
 function Switch({
   className,
   size = "default",

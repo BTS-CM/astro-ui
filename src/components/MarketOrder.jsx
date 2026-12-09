@@ -110,11 +110,13 @@ import { Avatar } from "./Avatar.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.jsx";
 import ExternalLink from "./common/ExternalLink.jsx";
 
+// @lat: [[ui-components#Trading and market components]]
 function displayPrice(value) {
   if (value == null || isNaN(Number(value))) return value;
   return parseFloat(Number(value).toFixed(8));
 }
 
+// @lat: [[ui-components#Trading and market components]]
 export default function MarketOrder(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

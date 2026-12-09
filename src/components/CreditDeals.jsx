@@ -84,6 +84,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+// @lat: [[ui-components#DeFi components]]
 function autoRepayBadgeLabel(t, value) {
   if (value === 0) return t("CreditOffer:cardContent.noAutoRepayment");
   if (value === 1) return t("CreditOffer:cardContent.onlyFullRepayment");
@@ -91,14 +92,17 @@ function autoRepayBadgeLabel(t, value) {
   return null;
 }
 
+// @lat: [[ui-components#DeFi components]]
 function dealIdNumber(deal) {
   return parseInt(((deal && deal.id) || "").split(".")[2] || "0", 10);
 }
 
+// @lat: [[ui-components#DeFi components]]
 function dealTimeLeft(deal) {
   return new Date(deal.latest_repay_time).getTime() - Date.now();
 }
 
+// @lat: [[ui-components#DeFi components]]
 function dealFeeHuman(deal, assets) {
   const found = (assets ?? []).find((x) => x.id === deal.debt_asset);
   if (!found) return 0;
@@ -109,6 +113,7 @@ function dealFeeHuman(deal, assets) {
   );
 }
 
+// @lat: [[ui-components#DeFi components]]
 function applyDealSort(deals, sort, assets) {
   const arr = [...deals];
   const tie = (a, b) => dealIdNumber(a) - dealIdNumber(b);
@@ -634,6 +639,7 @@ const CreditDealsSummarySection = memo(function CreditDealsSummarySection({ titl
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function CreditDeals(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

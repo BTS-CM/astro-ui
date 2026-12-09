@@ -100,6 +100,7 @@ const AssetRow = memo(function AssetRow({ index, style, eligibleAssets, selected
   );
 });
 
+// @lat: [[ui-components#DeFi components]]
 export default function IssuedAssets(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(

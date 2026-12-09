@@ -15,6 +15,7 @@ const $currentNode = map<Node>({ url: "", chain: "" });
 const $currentNodeUrl = computed($currentNode, (n) => n?.url ?? "");
 const $currentNodeChain = computed($currentNode, (n) => n?.chain ?? "");
 
+// @lat: [[stores#Node and connection stores]]
 function setCurrentNode(chain: string, url?: string) {
   if (!(chains as any)[chain]) {
     return;
@@ -56,6 +57,7 @@ const $nodes = persistentMap<StoredNodes>(
   }
 );
 
+// @lat: [[stores#Node and connection stores]]
 function updateNodes(chain: string, nodes: InitNodes[]) {
   if (!(chains as any)[chain]) {
     return; // block invalid chains

@@ -7,6 +7,7 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 
+// @lat: [[ui-components#Asset creation forms]]
 export const AllowedMarketsRow = React.memo(({ index, style, items, assets, marketSearch, onRemove }) => {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const res = items[index];

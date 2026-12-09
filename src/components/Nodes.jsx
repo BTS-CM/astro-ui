@@ -175,6 +175,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
   );
 });
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function Nodes(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const nodes = useStore($nodes);

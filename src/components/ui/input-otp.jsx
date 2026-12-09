@@ -5,6 +5,7 @@ import { cn } from "cn"
 import { OTPInput, OTPInputContext } from "input-otp"
 import { MinusIcon } from "lucide-react"
 
+// @lat: [[ui-components#UI primitives]]
 function InputOTP({
   className,
   containerClassName,
@@ -19,6 +20,7 @@ function InputOTP({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function InputOTPGroup({
   className,
   ...props
@@ -31,6 +33,7 @@ function InputOTPGroup({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function InputOTPSlot({
   index,
   className,
@@ -59,6 +62,7 @@ function InputOTPSlot({
   );
 }
 
+// @lat: [[ui-components#UI primitives]]
 function InputOTPSeparator({
   ...props
 }) {

@@ -2,12 +2,14 @@ import { persistentAtom } from "@nanostores/persistent";
 
 export type Theme = "light" | "dark" | "system";
 
+// @lat: [[stores#Theme stores]]
 function isTheme(v: string): v is Theme {
   return v === "light" || v === "dark" || v === "system";
 }
 
 const THEME_KEY = "bts-ui-theme";
 
+// @lat: [[stores#Theme stores]]
 function migrateLegacyTheme(): Theme {
   if (typeof localStorage === "undefined") return "system";
   const legacy = localStorage.getItem("theme");
@@ -31,6 +33,7 @@ if (typeof localStorage !== "undefined" && !localStorage.getItem(THEME_KEY)) {
   if (migrated !== "system") $theme.set(migrated);
 }
 
+// @lat: [[stores#Theme stores]]
 export function setTheme(theme: Theme) {
   $theme.set(theme);
 }

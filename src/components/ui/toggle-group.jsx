@@ -9,6 +9,7 @@ const ToggleGroupContext = React.createContext({
   variant: "default",
   spacing: 0
 });
+// @lat: [[ui-components#UI primitives]]
 function ToggleGroup({
   className,
   variant,
@@ -29,6 +30,7 @@ function ToggleGroup({
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive.Root>;
 }
+// @lat: [[ui-components#UI primitives]]
 function ToggleGroupItem({
   className,
   children,

@@ -4,6 +4,7 @@ import { getObjects } from "../nanoeffects/src/common.ts";
 
 const chains = ["bitshares", "bitshares_testnet"];
 
+// @lat: [[data-pipeline#Pool snapshots]]
 const run = async () => {
   for (const chain of chains) {
     let data;

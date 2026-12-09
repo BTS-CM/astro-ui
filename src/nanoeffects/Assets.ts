@@ -8,6 +8,7 @@ import { getObjects } from "./src/common";
 /**
  * Retrieving a single asset
  */
+// @lat: [[data-layer#Asset data]]
 const [createAssetFromSymbolStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;

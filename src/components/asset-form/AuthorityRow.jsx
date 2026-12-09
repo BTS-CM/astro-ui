@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/card";
 import { Avatar } from "@/components/Avatar.tsx";
 
+// @lat: [[ui-components#Asset creation forms]]
 const AVATAR_COLORS = [
   "#92A1C6",
   "#146A7C",

@@ -18,6 +18,7 @@ const themes = [
   { value: "system", label: "System", icon: Monitor },
 ];
 
+// @lat: [[ui-components#Settings and theming components]]
 export default function ThemeToggle() {
   const theme = useStore($theme);
 

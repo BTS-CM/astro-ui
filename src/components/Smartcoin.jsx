@@ -68,6 +68,7 @@ import {
   PriceFeedsCard,
 } from "@/components/Smartcoin/DataCards.jsx";
 
+// @lat: [[ui-components#DeFi components]]
 export default function Smartcoin(properties) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({

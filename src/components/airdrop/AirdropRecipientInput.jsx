@@ -38,6 +38,7 @@ const RecipientRow = React.memo(function RecipientRow({ index, style, recipients
   );
 });
 
+// @lat: [[ui-components#Airdrop components]]
 export default function AirdropRecipientInput({
   rawText,
   setRawText,

@@ -2,6 +2,7 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+// @lat: [[data-layer#Explorer and ledger]]
 // Get the latest ID for an object in the blockchain
 async function getCurrentBlock(chain: string, specificNode?: string | null) {
   return new Promise(async (resolve, reject) => {

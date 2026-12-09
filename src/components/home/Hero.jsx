@@ -6,6 +6,7 @@ import { useStore } from "@nanostores/react";
 import { brandHeroStyles } from "@/lib/accentStyles.js";
 import { $customTheme, getThemeForPage, resolveBrand } from "@/stores/customTheme.ts";
 
+// @lat: [[ui-components#Home components]]
 export default function Hero() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   useStore($customTheme);

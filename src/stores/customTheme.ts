@@ -12,6 +12,7 @@ export const ACTIVE_CSS_KEY = "btsThemeActiveCss";
 // The authoritative current page slug, published by PageHeader (not guessed
 // from the URL). Used to resolve per-page theme overrides.
 export const $currentPage = atom<string>("index");
+// @lat: [[stores#Theme stores]]
 export function setCurrentPage(slug: string) {
   if (slug) $currentPage.set(slug);
 }
@@ -50,6 +51,7 @@ export type StatusRole = (typeof STATUS_ROLES)[number];
 export const THEME_NAME_MAX_LENGTH = 24;
 const THEME_NAME_RE = /^[a-zA-Z0-9 ]*$/;
 
+// @lat: [[stores#Theme stores]]
 export function isValidThemeName(name: string): boolean {
   return name.trim().length > 0 && name.length <= THEME_NAME_MAX_LENGTH && THEME_NAME_RE.test(name);
 }
@@ -289,6 +291,7 @@ export const PAGE_SECTIONS: Record<string, NavSection> = {
   featured: "exchanging",
 };
 
+// @lat: [[stores#Theme stores]]
 // Section-derived triple: the theme's pair for the page's nav section plus a
 // tertiary from the neighbor table. Gives every mapped page distinct,
 // section-appropriate hues on every theme without per-preset data entry.
@@ -301,6 +304,7 @@ function resolveSectionTriple(theme: CustomTheme, section: NavSection): AccentTr
   };
 }
 
+// @lat: [[stores#Theme stores]]
 // Fallback triple derived from the brand pair for pages not yet catalogued.
 function brandTriple(theme: CustomTheme): AccentTriple {
   if (theme?.brand) {
@@ -392,6 +396,7 @@ type MakeThemeOpts = {
   darkStatusAccents?: Partial<Record<StatusRole, string>>;
 };
 
+// @lat: [[stores#Theme stores]]
 function makeTheme(
   id: string,
   name: string,
@@ -1601,6 +1606,7 @@ export const PRESET_THEMES: Record<string, CustomTheme> = {
   }),
 };
 
+// @lat: [[stores#Theme stores]]
 // --- Accent resolvers (fall back to defaults so partial themes are safe) ----
 export function resolveBrand(theme: CustomTheme): AccentPair {
   if (theme?.brand) return theme.brand;
@@ -1628,6 +1634,7 @@ const NEUTRAL_GRAYS = new Set([
   "#a8a29e",
 ]);
 
+// @lat: [[stores#Theme stores]]
 // A single endpoint reads as "unthemed" when it is a dull mid-gray: low
 // saturation but not near-white (near-white anchors are a deliberate,
 // high-contrast choice, never stale data).
@@ -1643,6 +1650,7 @@ function looksUnthemed(hex: string): boolean {
   return hsl.s < 14;
 }
 
+// @lat: [[stores#Theme stores]]
 function isNeutralGray(pair: AccentPair | undefined): boolean {
   if (!pair) return false;
   const p = (pair.primary || "").toLowerCase();
@@ -1653,6 +1661,7 @@ function isNeutralGray(pair: AccentPair | undefined): boolean {
   return looksUnthemed(p) || looksUnthemed(s);
 }
 
+// @lat: [[stores#Theme stores]]
 // A section uses its explicit override if set. Otherwise the pristine "default"
 // theme keeps the original multi-color design, while every other theme falls
 // back to its brand pair so selecting a theme visibly recolors the whole app.
@@ -1666,6 +1675,7 @@ export function resolveSectionAccent(theme: CustomTheme, section: string): Accen
   return DEFAULT_SECTION_ACCENTS[section as NavSection] || DEFAULT_BRAND;
 }
 
+// @lat: [[stores#Theme stores]]
 // Item cards keep their bespoke default only on the pristine "default" theme (or
 // when their section is untouched); any other theme applies its section/brand
 // color so the card grid follows the selected theme. As above, a grey override
@@ -1689,10 +1699,12 @@ export function resolveItemAccent(
   );
 }
 
+// @lat: [[stores#Theme stores]]
 export function resolveStatus(theme: CustomTheme, role: StatusRole): string {
   return theme?.statusAccents?.[role] || DEFAULT_STATUS[role];
 }
 
+// @lat: [[stores#Theme stores]]
 export function resolveStatusAll(theme: CustomTheme): Record<StatusRole, string> {
   return {
     success: resolveStatus(theme, "success"),
@@ -1702,6 +1714,7 @@ export function resolveStatusAll(theme: CustomTheme): Record<StatusRole, string>
   };
 }
 
+// @lat: [[stores#Theme stores]]
 // Dark-mode variants (SYS-03). Returns the theme's dark triple/status map, or
 // null when the theme doesn't define one — null means "same in both modes"
 // (buildAccentVars falls back to the light values per role), never defaults.
@@ -1709,11 +1722,13 @@ export function resolveDarkPageAccent(theme: CustomTheme, page: string): AccentT
   return theme?.darkPageAccents?.[page] || null;
 }
 
+// @lat: [[stores#Theme stores]]
 export function resolveDarkStatusAll(theme: CustomTheme): Partial<Record<StatusRole, string>> | null {
   if (!theme?.darkStatusAccents || !Object.keys(theme.darkStatusAccents).length) return null;
   return theme.darkStatusAccents;
 }
 
+// @lat: [[stores#Theme stores]]
 // Page component accent triple. Precedence: explicit per-page override →
 // theme-wide global accent (when set) → section-derived triple (non-default
 // themes) → catalogued page default (default theme) → brand fallback.
@@ -1760,6 +1775,7 @@ export const $customTheme = persistentMap<ThemeStore>(
   }
 );
 
+// @lat: [[stores#Theme stores]]
 function genId(): string {
   return "theme_" + Math.random().toString(36).slice(2, 9);
 }
@@ -1770,6 +1786,7 @@ export const $draftTheme = atom<CustomTheme | null>(null);
 // so saveDraftTheme can decide whether to overwrite or create new.
 export const $draftOriginalName = atom<string | null>(null);
 
+// @lat: [[stores#Theme stores]]
 export function createDraftTheme(name?: string): string {
   const id = "draft_" + genId();
   const theme = makeTheme(id, name || "New Theme", "light", {
@@ -1781,6 +1798,7 @@ export function createDraftTheme(name?: string): string {
   return id;
 }
 
+// @lat: [[stores#Theme stores]]
 export function duplicateDraftTheme(id: string): string | null {
   const src = $customTheme.get().themes[id];
   if (!src) return null;
@@ -1796,6 +1814,7 @@ export function duplicateDraftTheme(id: string): string | null {
   return newId;
 }
 
+// @lat: [[stores#Theme stores]]
 export function isValidHexColor(hex: unknown): hex is string {
   return (
     typeof hex === "string" &&
@@ -1803,6 +1822,7 @@ export function isValidHexColor(hex: unknown): hex is string {
   );
 }
 
+// @lat: [[stores#Theme stores]]
 function sanitizePaletteRef(ref: unknown): PaletteRef | undefined {
   if (ref && typeof ref === "object" && isValidHexColor((ref as PaletteRef).hex)) {
     return { hex: (ref as PaletteRef).hex.trim() };
@@ -1810,6 +1830,7 @@ function sanitizePaletteRef(ref: unknown): PaletteRef | undefined {
   return undefined;
 }
 
+// @lat: [[stores#Theme stores]]
 // Drop malformed hex values from a theme object so a bad import or draft can
 // never emit "null" CSS variables (hexToHsl returns null for garbage, which
 // would serialize into the injected <style>). Returns a shallow-cleaned copy;
@@ -1888,6 +1909,7 @@ export function sanitizeThemeColors<T extends CustomTheme>(theme: T): T {
   };
 }
 
+// @lat: [[stores#Theme stores]]
 export function saveDraftTheme(
   draft: CustomTheme,
   editedName: string
@@ -1917,24 +1939,29 @@ export function saveDraftTheme(
   return { id: newId, isNew: true };
 }
 
+// @lat: [[stores#Theme stores]]
 export function discardDraftTheme() {
   $draftTheme.set(null);
   $draftOriginalName.set(null);
 }
 
+// @lat: [[stores#Theme stores]]
 export function isDraftTheme(id: string): boolean {
   return $draftTheme.get()?.id === id;
 }
 
+// @lat: [[stores#Theme stores]]
 export function getThemes(): Record<string, CustomTheme> {
   return $customTheme.get().themes || {};
 }
 
+// @lat: [[stores#Theme stores]]
 export function getActiveTheme(): CustomTheme {
   const state = $customTheme.get();
   return state.themes[state.activeThemeId] || PRESET_THEMES.default;
 }
 
+// @lat: [[stores#Theme stores]]
 export function getThemeForPage(pageSlug: string): CustomTheme {
   const state = $customTheme.get();
   const mapped = state.pageThemeMap[pageSlug];
@@ -1942,11 +1969,13 @@ export function getThemeForPage(pageSlug: string): CustomTheme {
   return state.themes[state.activeThemeId] || PRESET_THEMES.default;
 }
 
+// @lat: [[stores#Theme stores]]
 export function setActiveTheme(id: string) {
   if (!$customTheme.get().themes[id]) return;
   $customTheme.setKey("activeThemeId", id);
 }
 
+// @lat: [[stores#Theme stores]]
 export function setPageTheme(pageSlug: string, themeId: string | null) {
   const map = { ...$customTheme.get().pageThemeMap };
   if (!themeId) delete map[pageSlug];
@@ -1954,6 +1983,7 @@ export function setPageTheme(pageSlug: string, themeId: string | null) {
   $customTheme.setKey("pageThemeMap", map);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateTheme(id: string, patch: Partial<CustomTheme>) {
   // If editing a draft, update the draft atom instead of the persistent store
   if ($draftTheme.get()?.id === id) {
@@ -1966,10 +1996,12 @@ export function updateTheme(id: string, patch: Partial<CustomTheme>) {
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateThemeSeed(id: string, seed: PaletteRef) {
   updateTheme(id, { seed });
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateThemeToken(id: string, token: string, ref: PaletteRef | null) {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -1989,10 +2021,12 @@ export function updateThemeToken(id: string, token: string, ref: PaletteRef | nu
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateBrand(id: string, brand: AccentPair) {
   updateTheme(id, { brand });
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateSectionAccent(
   id: string,
   section: string,
@@ -2016,6 +2050,7 @@ export function updateSectionAccent(
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateStatusAccent(id: string, role: StatusRole, color: string) {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -2035,6 +2070,7 @@ export function updateStatusAccent(id: string, role: StatusRole, color: string) 
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updatePageAccent(id: string, page: string, triple: AccentTriple | null) {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -2054,6 +2090,7 @@ export function updatePageAccent(id: string, page: string, triple: AccentTriple 
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateDarkPageAccent(id: string, page: string, triple: AccentTriple | null) {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -2073,6 +2110,7 @@ export function updateDarkPageAccent(id: string, page: string, triple: AccentTri
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateDarkStatusAccent(id: string, role: StatusRole, color: string | null) {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -2092,6 +2130,7 @@ export function updateDarkStatusAccent(id: string, role: StatusRole, color: stri
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function updateGlobalAccent(id: string, triple: AccentTriple | null) {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -2105,6 +2144,7 @@ export function updateGlobalAccent(id: string, triple: AccentTriple | null) {
   $customTheme.setKey("themes", themes);
 }
 
+// @lat: [[stores#Theme stores]]
 export function createTheme(name?: string): string {
   const id = genId();
   const themes = { ...$customTheme.get().themes };
@@ -2116,6 +2156,7 @@ export function createTheme(name?: string): string {
   return id;
 }
 
+// @lat: [[stores#Theme stores]]
 export function duplicateTheme(id: string): string | null {
   const src = $customTheme.get().themes[id];
   if (!src) return null;
@@ -2127,6 +2168,7 @@ export function duplicateTheme(id: string): string | null {
   return newId;
 }
 
+// @lat: [[stores#Theme stores]]
 export function deleteTheme(id: string) {
   if (PRESET_THEMES[id]) return; // never delete built-in presets
   const state = $customTheme.get();
@@ -2139,10 +2181,12 @@ export function deleteTheme(id: string) {
   if (state.activeThemeId === id) $customTheme.setKey("activeThemeId", "default");
 }
 
+// @lat: [[stores#Theme stores]]
 export function renameTheme(id: string, name: string) {
   updateTheme(id, { name });
 }
 
+// @lat: [[stores#Theme stores]]
 export function exportTheme(id: string): string {
   const draft = $draftTheme.get();
   if (draft?.id === id) {
@@ -2153,6 +2197,7 @@ export function exportTheme(id: string): string {
   return theme ? JSON.stringify(theme, null, 2) : "";
 }
 
+// @lat: [[stores#Theme stores]]
 export function importTheme(json: string): string | null {
   try {
     const parsed = JSON.parse(json) as CustomTheme;
@@ -2182,12 +2227,14 @@ export function importTheme(json: string): string | null {
   }
 }
 
+// @lat: [[stores#Theme stores]]
 export function resetThemes() {
   $customTheme.setKey("themes", PRESET_THEMES);
   $customTheme.setKey("activeThemeId", "default");
   $customTheme.setKey("pageThemeMap", {});
 }
 
+// @lat: [[stores#Theme stores]]
 // Compiled CSS for a theme; empty string means "use globals.css as-is".
 export function compileThemeCss(theme: CustomTheme): string {
   // The pristine "default" preset applies NO token overrides, so the app keeps
@@ -2203,6 +2250,7 @@ export function compileThemeCss(theme: CustomTheme): string {
   }
 }
 
+// @lat: [[stores#Theme stores]]
 // Persist the active (global) theme CSS so the blocking <head> script can
 // apply it before first paint on the next load, just like the dark-mode class.
 // NOTE (accepted tradeoff, SYS-09): only the global token CSS is persisted,
@@ -2237,6 +2285,7 @@ function persistActiveCss() {
 // empty and merging against it would clobber the user's saved themes.
 const PRESET_STORE_PREFIX = "customTheme:";
 
+// @lat: [[stores#Theme stores]]
 function readPersistedKey<T>(key: string): T | undefined {
   try {
     if (typeof localStorage === "undefined") return undefined;
@@ -2248,6 +2297,7 @@ function readPersistedKey<T>(key: string): T | undefined {
   }
 }
 
+// @lat: [[stores#Theme stores]]
 export function ensurePresetThemes(): void {
   if (typeof window === "undefined") return;
   try {

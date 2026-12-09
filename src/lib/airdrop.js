@@ -11,6 +11,7 @@ const ACCOUNT_ID_REGEX = /^1\.2\.\d+$/;
 // back to a spatially-local cube coordinate.  x,y,z ∈ [0,1023] ⇒ max = 2³⁰−1.
 const CUBE_TICKETS = 1073741823;
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Largest-remainder apportionment of `total` integer units across `weights`.
  * Each part is `floor(weight / wsum · total)`; any leftover units (always
@@ -44,6 +45,7 @@ function apportion(total, weights) {
   return floorQ;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Like {@link apportion} but guarantees every entry receives at least `min`
  * units, so even the tiniest holder owns a winnable cube position.  When the
@@ -65,6 +67,7 @@ function apportionWithMin(total, weights, min) {
   return parts;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Rewrite each leaderboard entry's `range` so the union of all ranges tiles
  * the entire cube ticket space `[0, CUBE_TICKETS]` with no gaps or overlaps,
@@ -89,6 +92,7 @@ function normalizeRangesToCube(leaderboard) {
   }
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Fetch on-chain details for a list of account ids (the "candidate pool")
  * used by the algorithm-based airdrop calculator. Mirrors the reference app's
@@ -153,6 +157,7 @@ async function enrichPool(accountIDs, chain, specificNode) {
   return enriched;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Turn enriched accounts into a weighted "leaderboard" where each account owns
  * a contiguous half-open [from, to) range proportional to its weight. The
@@ -187,6 +192,7 @@ function buildLeaderboard(accounts, weightAssetId = null) {
   return leaderboard;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Build a leaderboard from pre-computed entries (used by the non-manual pool
  * sources: tickets, call orders, asset holders). Each entry supplies its own
@@ -213,6 +219,7 @@ function buildLeaderboardFromEntries(entries) {
   return leaderboard;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Effective (weighted) ticket amount, mirroring the reference app. Locks are
  * multiplied so longer locks count for more of the leaderboard range.
@@ -228,6 +235,7 @@ function effectiveTicketAmount(ticket) {
   return amt;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Build a leaderboard weighted by Bitshares ticket locks.
  * @param {Array} tickets objects from list_tickets (1.18.x)
@@ -247,6 +255,7 @@ function buildTicketLeaderboard(tickets) {
   return buildLeaderboardFromEntries(entries);
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Build a leaderboard weighted by call-order (debt) collateral. Each call order
  * is a 1.8.x object with a `borrower` account and `collateral` amount.
@@ -267,6 +276,7 @@ function buildCallOrderLeaderboard(callOrders) {
   return buildLeaderboardFromEntries(entries);
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Parse a recipient list from pasted text or an uploaded file.
  *
@@ -351,6 +361,7 @@ function parseRecipients(input) {
   return { recipients, errors, warnings };
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Split an array into chunks of the given size.
  * @param {Array} arr
@@ -373,6 +384,7 @@ function sliceIntoChunks(arr, size) {
  * @returns {Promise<{perOp: number, header: number}>}
  */
 let _byteModelCache = null;
+// @lat: [[lib#Airdrop engine]]
 async function estimateTransferByteModel() {
   if (_byteModelCache) return _byteModelCache;
   const { default: TransactionBuilder } = await import("../bts/chain/TransactionBuilder");
@@ -402,6 +414,7 @@ async function estimateTransferByteModel() {
   return _byteModelCache;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Compute the serialized byte size for a batch of `count` recipients.
  * @param {number} count
@@ -412,6 +425,7 @@ async function estimateBatchBytes(count) {
   return model.header + model.perOp * count;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Given the chain's maximum transaction size, compute how many recipients fit.
  * @param {number} maxBytes
@@ -426,6 +440,7 @@ function maxRecipientsPerTx(maxBytes, model, safety = 0.95) {
   return Math.max(1, Math.floor(usable / model.perOp));
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Read the transfer base fee + price per kbyte from the offline fee schedule.
  * @param {Array<{id:number, data:{fee?:number, price_per_kbyte?:number}}>} globalParams
@@ -440,6 +455,7 @@ function getTransferFeeSat(globalParams) {
   };
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Estimate the network fee (in core asset satoshis) for a batch.
  * @param {number} batchSize
@@ -454,6 +470,7 @@ function estimateBatchFeeSat(batchSize, transferFeeSat, pricePerKbyteSat, bytes)
   return perOpFee + kbyteFee;
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Allocate amounts to recipients based on the chosen distribution mode.
  *  - "fixed": every recipient gets `fixedAmount`
@@ -505,6 +522,7 @@ function computeAmounts(recipients, mode, opts) {
   });
 }
 
+// @lat: [[lib#Airdrop engine]]
 /**
  * Build an array of transfer operation objects for a batch.
  * @param {string} senderId

@@ -9,6 +9,7 @@ const SOCKET_DEBUG = false;
 const MAX_SEND_LIFE = 5;
 const MAX_RECV_LIFE = MAX_SEND_LIFE * 2;
 
+// @lat: [[bts-ws#ChainWebSocket]]
 class ChainWebSocket {
   public url: string;
   public statusCb: any = null;
