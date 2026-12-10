@@ -2,9 +2,9 @@
 import { getCollection } from 'astro:content';
 
 import Layout from '../layouts/Layout.astro';
-import PageHeader from '../components/PageHeader.jsx';
-import PageFooter from '../components/PageFooter.jsx';
-import Barter from '../components/Barter.jsx';
+import PageHeader from '../components/PageHeader.tsx';
+import PageFooter from '../components/PageFooter.tsx';
+import Barter from '../components/Barter.tsx';
 
 const btsAllAssets = await getCollection('btsAllAssets');
 const testAllAssets = await getCollection('testAllAssets');

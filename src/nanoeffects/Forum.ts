@@ -6,7 +6,7 @@ import {
   forumTopicCatalog,
   isThreadKey,
   verifyThreadCatalog,
-} from "@/lib/forumPost.js";
+} from "@/lib/forumPost.ts";
 import {
   cleanMessageText,
   isPluginMissingError,
@@ -101,11 +101,11 @@ async function scanForumCatalog(
     let startId: string | null = fromId;
     let pages = 0;
     for (;;) {
-      const params =
+      const params: any[] =
         startId !== null
           ? [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT, startId]
           : [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT];
-      const res = await api.custom_operations_api().exec("get_storage_info", params);
+      const res: any = await api.custom_operations_api().exec("get_storage_info", params);
       if (!Array.isArray(res) || res.length === 0) {
         break;
       }
@@ -273,11 +273,11 @@ export async function findForumTopic(
     let startId: string | null = null;
     let pages = 0;
     for (;;) {
-      const params =
+      const params: any[] =
         startId !== null
           ? [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT, startId]
           : [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT];
-      const res = await api.custom_operations_api().exec("get_storage_info", params);
+      const res: any = await api.custom_operations_api().exec("get_storage_info", params);
       if (!Array.isArray(res) || res.length === 0) {
         break;
       }

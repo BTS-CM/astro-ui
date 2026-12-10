@@ -74,4 +74,4 @@ They fan out through the ref-counted helper in [[lib#Live data fan-out]] and ret
 - [[src/hooks/useRecentBlocksLive.ts]] - capped, de-duplicated recent blocks.
 - [[src/hooks/useMarketCandles.ts]] - OHLCV candles for a market.
 - [[src/hooks/useSubscriptionGuard.ts]] - shared connection/visibility/staleness guard used by all subscription hooks.
-- [[src/hooks/use-mobile.jsx]] - viewport breakpoint hook, and [[src/hooks/use-toast.js]] - the toast store.
+- [[src/hooks/use-mobile.tsx]] - viewport breakpoint hook, and [[src/hooks/use-toast.ts]] - the toast store.

@@ -8,7 +8,7 @@ import {
   decodeTrollboxValue,
   maxMessageBytes,
 } from "@/bts/serializer/customOperations";
-import { attachmentObjectIds } from "@/lib/trollboxAttach.js";
+import { attachmentObjectIds } from "@/lib/trollboxAttach.ts";
 
 export const TROLLBOX_CHANNELS = [
   { id: "general" },
@@ -518,11 +518,11 @@ export async function fetchChannelMessages(
     let startId: string | null = null;
     let pages = 0;
     for (;;) {
-      const params =
+      const params: any[] =
         startId !== null
           ? [null, catalog, null, TROLLBOX_STORAGE_PAGE_LIMIT, startId]
           : [null, catalog, null, TROLLBOX_STORAGE_PAGE_LIMIT];
-      const res = await api.custom_operations_api().exec("get_storage_info", params);
+      const res: any = await api.custom_operations_api().exec("get_storage_info", params);
       if (!Array.isArray(res) || res.length === 0) {
         break;
       }

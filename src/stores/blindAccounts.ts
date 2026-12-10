@@ -11,6 +11,7 @@ export type StoredBlindAccount = {
 type StoredBlindAccounts = {
   bitshares: StoredBlindAccount[];
   bitshares_testnet: StoredBlindAccount[];
+  [chain: string]: StoredBlindAccount[];
 };
 
 const $blindAccounts = persistentMap<StoredBlindAccounts>(

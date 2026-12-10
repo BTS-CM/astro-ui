@@ -27,16 +27,19 @@ export type WatchedForumTopic = {
 type StoredHiddenForumTopics = {
   bitshares: HiddenForumTopic[];
   bitshares_testnet: HiddenForumTopic[];
+  [chain: string]: HiddenForumTopic[];
 };
 
 type StoredViewedForumTopics = {
   bitshares: ViewedForumTopic[];
   bitshares_testnet: ViewedForumTopic[];
+  [chain: string]: ViewedForumTopic[];
 };
 
 type StoredWatchedForumTopics = {
   bitshares: WatchedForumTopic[];
   bitshares_testnet: WatchedForumTopic[];
+  [chain: string]: WatchedForumTopic[];
 };
 
 // @lat: [[stores#Forum state]]
@@ -74,19 +77,19 @@ const EMPTY_WATCHED: StoredWatchedForumTopics = {
 const $hiddenForumTopics = persistentMap<StoredHiddenForumTopics>(
   "hiddenForumTopics",
   EMPTY_HIDDEN,
-  codec(EMPTY_HIDDEN)
+  codec(EMPTY_HIDDEN) as any
 );
 
 const $viewedForumTopics = persistentMap<StoredViewedForumTopics>(
   "viewedForumTopics",
   EMPTY_VIEWED,
-  codec(EMPTY_VIEWED)
+  codec(EMPTY_VIEWED) as any
 );
 
 const $watchedForumTopics = persistentMap<StoredWatchedForumTopics>(
   "watchedForumTopics",
   EMPTY_WATCHED,
-  codec(EMPTY_WATCHED)
+  codec(EMPTY_WATCHED) as any
 );
 
 // @lat: [[stores#Forum state]]

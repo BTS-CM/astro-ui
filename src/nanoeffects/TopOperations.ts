@@ -1,6 +1,6 @@
 import { nanoquery } from "@nanostores/query";
 import { esSearch } from "@/nanoeffects/src/esquery.ts";
-import { opTypes, operationTypes } from "@/lib/opTypes.js";
+import { opTypes, operationTypes } from "@/lib/opTypes.ts";
 
 /**
  * Aggregate blockchain operations by type over a rolling lookback window.
@@ -78,7 +78,7 @@ async function getTopOperations(
       return {
         type,
         method: OPERATION_METHOD_BY_ID[type] ?? null,
-        fallbackName: opTypes[type] ?? `Operation #${type}`,
+        fallbackName: (opTypes as any)[type] ?? `Operation #${type}`,
         count: b.doc_count as number,
         percentage: total > 0 ? ((b.doc_count / total) * 100) : 0,
       };

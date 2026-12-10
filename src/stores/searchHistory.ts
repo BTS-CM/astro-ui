@@ -9,6 +9,7 @@ type SearchHistoryEntry = {
 type StoredSearchHistory = {
   bitshares: SearchHistoryEntry[];
   bitshares_testnet: SearchHistoryEntry[];
+  [chain: string]: SearchHistoryEntry[];
 };
 
 const MAX_HISTORY = 100;

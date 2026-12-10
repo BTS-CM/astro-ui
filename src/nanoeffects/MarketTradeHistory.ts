@@ -74,7 +74,7 @@ function getMultipleTickers(
       return;
     }
 
-    let marketTickers = {};
+    let marketTickers: Record<string, any> = {};
     for (let i = 0; i < tradingPairs.length; i++) {
       const pair = tradingPairs[i];
       let _result;

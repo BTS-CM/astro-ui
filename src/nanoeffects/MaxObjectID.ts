@@ -10,7 +10,7 @@ async function getMaxObjectIDs(
   type_id: number,
   specificNode?: string | null
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<number>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
       : (chains as any)[chain].nodeList[0].url;

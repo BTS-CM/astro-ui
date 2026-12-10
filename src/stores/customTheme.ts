@@ -1,6 +1,6 @@
 import { persistentMap } from "@nanostores/persistent";
 import { atom } from "nanostores";
-import { buildThemeCss, hexToHsl } from "@/lib/tailwindPalette.js";
+import { buildThemeCss, hexToHsl } from "@/lib/tailwindPalette.ts";
 
 // localStorage key holding the compiled CSS of the active theme. Read by the
 // blocking inline <head> script so themes apply before first paint (no FOUC),

@@ -6,7 +6,7 @@ This is the code path between the raw WebSocket ([[bts-ws]]) and both the serial
 
 ## ChainStore
 
-[[src/bts/chain/ChainStore.js]] is a singleton cache of blockchain objects kept fresh by a chain subscription, with promise-based fetch helpers on top.
+[[src/bts/chain/ChainStore.ts]] is a singleton cache of blockchain objects kept fresh by a chain subscription, with promise-based fetch helpers on top.
 
 - `init` reads dynamic global properties (2.1.0), checks head time freshness, and registers `set_subscribe_callback` (retrying up to 5 times).
 - `onUpdate` receives subscribed object deltas, prunes cancelled limit orders, closed call orders and expired proposals, emits events, and notifies subscribers debounced by `dispatchFrequency`.
@@ -14,17 +14,17 @@ This is the code path between the raw WebSocket ([[bts-ws]]) and both the serial
 - `_updateObject` deep-merges account objects, replaces others, maintains every secondary index (by name, by vote id, assets, witnesses, committee members, ...) and computes 2.1.0 participation from the recent-slot bit field.
 - `FetchChainObjects`/`FetchChain` wrap the cache in promises that re-resolve as updates arrive, with optional timeouts.
 
-The `chain_store` singleton is exported through [[src/bts/chain/index.js]].
+The `chain_store` singleton is exported through [[src/bts/chain/index.ts]].
 
 ## AccountLogin
 
-[[src/bts/chain/AccountLogin.js]] implements brain-key login: it derives owner/active/memo keys from `name + role + password`, checks them against on-chain authorities, remembers which roles matched, and adds those keys as signers on a transaction.
+[[src/bts/chain/AccountLogin.ts]] implements brain-key login: it derives owner/active/memo keys from `name + role + password`, checks them against on-chain authorities, remembers which roles matched, and adds those keys as signers on a transaction.
 
 Derived key pairs are cached per role for the process lifetime, so changing accounts in a long session reuses earlier derivations. It depends on [[bts-chain#Object model helpers]]' `state` accessors.
 
 ## TransactionBuilder
 
-[[src/bts/chain/TransactionBuilder.js]] is the transaction workhorse used by every page that broadcasts.
+[[src/bts/chain/TransactionBuilder.ts]] is the transaction workhorse used by every page that broadcasts.
 
 - `add_type_operation` converts a plain operation object through the serializer and appends it.
 - `update_head_block`, `set_expire_seconds` and `set_required_fees` fill expiration, reference block and fees (including fee-pool handling and proposal variants).
@@ -34,18 +34,18 @@ Derived key pairs are cached per role for the process lifetime, so changing acco
 
 ## TransactionHelper
 
-[[src/bts/chain/TransactionHelper.js]] collects small transaction utilities: unique nonces, JSON conversion of signed transactions, expiration helpers, and zero-default operation templates generated from serializer types.
+[[src/bts/chain/TransactionHelper.ts]] collects small transaction utilities: unique nonces, JSON conversion of signed transactions, expiration helpers, and zero-default operation templates generated from serializer types.
 
 ## Object model helpers
 
 Small building blocks shared by the chain, serializer and UI layers.
 
-- [[src/bts/chain/ObjectId.js]] - the `space.type.instance` id type with 64-bit wire conversion (BigInt based).
-- [[src/bts/chain/NumberUtils.js]] - decimal to implied-decimal string conversion for serialization.
-- [[src/bts/chain/ChainTypes.js]] - static protocol enums: object spaces/types, implementation types, and the 78 operation ids that must stay index-aligned with [[bts-serializer#Operations]].
-- [[src/bts/chain/ChainValidation.js]] - account-name, symbol and object-id validation shared by chain and serializer code.
-- [[src/bts/chain/EmitterInstance.js]] - one shared EventEmitter for cache events.
-- [[src/bts/chain/state.js]] - tiny closure-based `get`/`set` accessors used by AccountLogin.
+- [[src/bts/chain/ObjectId.ts]] - the `space.type.instance` id type with 64-bit wire conversion (BigInt based).
+- [[src/bts/chain/NumberUtils.ts]] - decimal to implied-decimal string conversion for serialization.
+- [[src/bts/chain/ChainTypes.ts]] - static protocol enums: object spaces/types, implementation types, and the 78 operation ids that must stay index-aligned with [[bts-serializer#Operations]].
+- [[src/bts/chain/ChainValidation.ts]] - account-name, symbol and object-id validation shared by chain and serializer code.
+- [[src/bts/chain/EmitterInstance.ts]] - one shared EventEmitter for cache events.
+- [[src/bts/chain/state.ts]] - tiny closure-based `get`/`set` accessors used by AccountLogin.
 
 ## Chain store readiness
 

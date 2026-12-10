@@ -1,5 +1,6 @@
+import type * as React from "react";
 import { useTranslation } from "react-i18next";
-import { i18n as i18nInstance, locale } from "@/lib/i18n.js";
+import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 import {
   HoverCard,
@@ -9,9 +10,9 @@ import {
 import { Label } from "@/components/ui/label";
 
 interface HoverInfoProps {
-  header: string;
-  content: string;
-  type: string | null;
+  header: React.ReactNode;
+  content: React.ReactNode;
+  type?: string | null;
 }
 
 // @lat: [[ui-components#Shared widgets]]

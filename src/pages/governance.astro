@@ -2,9 +2,9 @@
 import { getCollection } from 'astro:content';
 
 import Layout from '../layouts/Layout.astro';
-import PageHeader from '../components/PageHeader.jsx';
-import PageFooter from '../components/PageFooter.jsx';
-import WitnessCommittee from '../components/WitnessCommittee.jsx';
+import PageHeader from '../components/PageHeader.tsx';
+import PageFooter from '../components/PageFooter.tsx';
+import WitnessCommittee from '../components/WitnessCommittee.tsx';
 
 const btsFeeSchedule = await getCollection('btsFeeSchedule');
 const testFeeSchedule = await getCollection('testFeeSchedule');

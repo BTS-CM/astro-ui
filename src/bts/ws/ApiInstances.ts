@@ -377,7 +377,8 @@ const newApis = (
 
   // Lazy getter that waits for init_promise before invoking `.exec`, so
   // callers that don't await init_promise themselves stay race-free.
-  const lazyApi = (key: string) =>
+  type ApiKey = "_db" | "_net" | "_hist" | "_crypt" | "_orders";
+  const lazyApi = (key: ApiKey) =>
     new Proxy(
       {},
       {

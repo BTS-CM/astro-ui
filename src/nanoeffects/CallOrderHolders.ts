@@ -112,7 +112,7 @@ const [createCallOrderHoldersStore] = nanoquery({
     const specificNode = args[1] ? (args[1] as string) : null;
     const debtAssetId = args[2] ? (args[2] as string) : null;
     try {
-      return await getCallOrderHolders(chain, specificNode, debtAssetId);
+      return await getCallOrderHolders(chain, specificNode as any, debtAssetId as any);
     } catch (error) {
       console.log({ error });
       return [];

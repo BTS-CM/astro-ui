@@ -7,7 +7,7 @@ module.exports = function(env) {
     return {
         target: 'electron-main',
         entry: {
-            background: "./src/background.js",
+            background: "./src/background.ts",
         },
         output: {
             filename: "[name].js",

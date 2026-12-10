@@ -93,8 +93,8 @@ const btsOffers = defineCollection({
     parser: (text) => {
       const offers = JSON.parse(text);
       return offers
-        .filter((x) => x.enabled === true)
-        .filter((x) => x.fee_rate < 500000); // max fee rate of 50%
+        .filter((x: any) => x.enabled === true)
+        .filter((x: any) => x.fee_rate < 500000); // max fee rate of 50%
     },
   }),
   schema: offerSchema,
@@ -104,7 +104,7 @@ const testOffers = defineCollection({
   loader: file("./src/data/bitshares_testnet/allOffers.json", {
     parser: (text) => {
       const offers = JSON.parse(text);
-      return offers.filter((x) => x.enabled === true);
+      return offers.filter((x: any) => x.enabled === true);
     },
   }),
   schema: offerSchema,

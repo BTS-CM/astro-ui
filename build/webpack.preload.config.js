@@ -5,7 +5,7 @@ const FriendlyErrorsWebpackPlugin = require('@soda/friendly-errors-webpack-plugi
 module.exports = function(env) {
     return {
         entry: {
-            preload: "./src/preload.js"
+            preload: "./src/preload.ts"
         },
         output: {
             filename: "[name].js",

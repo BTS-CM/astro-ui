@@ -16,16 +16,19 @@ type MarketPair = string; // e.g. "BTS_CNY"
 type StoredAssets = {
   bitshares: Asset[] | [];
   bitshares_testnet: Asset[] | [];
+  [chain: string]: Asset[];
 };
 
 type StoredUsers = {
   bitshares: User[] | [];
   bitshares_testnet: User[] | [];
+  [chain: string]: User[];
 };
 
 type StoredPairs = {
   bitshares: MarketPair[] | [];
   bitshares_testnet: MarketPair[] | [];
+  [chain: string]: MarketPair[];
 };
 
 const $favouriteAssets = persistentMap<StoredAssets>(

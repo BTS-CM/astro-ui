@@ -59,7 +59,7 @@ async function getObjects(
   specificNode?: string | null,
   existingAPI?: any
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<any[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
       : (chains as any)[chain].nodeList[0].url;

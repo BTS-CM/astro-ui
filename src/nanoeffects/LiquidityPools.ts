@@ -14,7 +14,7 @@ function fetchLiquidityPools(
   specificNode?: string | null,
   existingAPI?: any,
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<any[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
       : (chains as any)[chain].nodeList[0].url;
@@ -115,7 +115,7 @@ function fetchLPTradingVolume(
   specificNode?: string | null,
   existingAPI?: any,
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<Record<string, any>>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
       : (chains as any)[chain].nodeList[0].url;
@@ -145,7 +145,7 @@ function fetchLPTradingVolume(
           const _base = pool.split("_")[1];
           const _quote = pool.split("_")[2];
 
-          let _output = {};
+          let _output: Record<string, any> = {};
 
           let _res;
           try {

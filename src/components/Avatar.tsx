@@ -433,7 +433,7 @@ const AvatarBase = ({
               eyeColor: data.faceColor,
               x: 20,
               y: 14,
-            })}
+            }) as React.ReactNode}
             {eyeTypes[activeEyes].rightEye({
               eyeSize: data.eyeSize,
               eyeSpread:
@@ -441,7 +441,7 @@ const AvatarBase = ({
               eyeColor: data.faceColor,
               x: 14,
               y: 14,
-            })}
+            }) as React.ReactNode}
           </g>
           {mouthTypes[activeMouth]({
             mouthSpread: Math.min(distance / 50, 5),

@@ -86,8 +86,8 @@ function isInvertedMarket(_baseID: string, _quoteID: string) {
   return baseID > quoteID;
 }
 
-async // @lat: [[bts-chain#Shared helpers]]
-function closeWSS(API: any) {
+// @lat: [[bts-chain#Shared helpers]]
+async function closeWSS(API: any) {
   if (API) {
     try {
       await API.close();

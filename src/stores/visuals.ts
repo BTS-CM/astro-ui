@@ -42,17 +42,17 @@ function migrate() {
 
 migrate();
 
-const $visualSettings = persistentMap(STORAGE_PREFIX, DEFAULTS);
+const $visualSettings = persistentMap(STORAGE_PREFIX, DEFAULTS as any);
 
 // @lat: [[stores#Visual preferences]]
-function setVisualSetting(key, value) {
+function setVisualSetting(key: string, value: any) {
   $visualSettings.setKey(key, value);
 }
 
 // @lat: [[stores#Visual preferences]]
 function resetVisualSettings() {
   for (const key of Object.keys(DEFAULTS)) {
-    $visualSettings.setKey(key, DEFAULTS[key]);
+    $visualSettings.setKey(key, (DEFAULTS as any)[key]);
   }
 }
 
@@ -75,7 +75,7 @@ export type WaveSettings = Pick<typeof DEFAULTS, (typeof WAVE_KEYS)[number]>;
 
 const $waveSettings = computed($visualSettings, (s): WaveSettings => {
   const out = {} as WaveSettings;
-  for (const k of WAVE_KEYS) out[k] = (s as any)?.[k];
+  for (const k of WAVE_KEYS) (out as any)[k] = (s as any)?.[k];
   return out;
 });
 

@@ -13,6 +13,7 @@ type UserBlock = {
 type StoredUserBlocklist = {
   bitshares: UserBlock[];
   bitshares_testnet: UserBlock[];
+  [chain: string]: UserBlock[];
 };
 
 const $blockList = persistentMap<StoredBlocklist>(

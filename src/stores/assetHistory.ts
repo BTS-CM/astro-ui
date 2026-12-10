@@ -10,6 +10,7 @@ type AssetHistoryEntry = {
 type StoredAssetHistory = {
   bitshares: AssetHistoryEntry[];
   bitshares_testnet: AssetHistoryEntry[];
+  [chain: string]: AssetHistoryEntry[];
 };
 
 const MAX_HISTORY = 100;

@@ -32,7 +32,7 @@ function isBackgrounded(): boolean {
   try {
     return (
       typeof document !== "undefined" &&
-      document.visibilityState !== "undefined" &&
+      (document.visibilityState as string) !== "undefined" &&
       document.visibilityState === "hidden"
     );
   } catch {

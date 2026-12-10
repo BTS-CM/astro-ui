@@ -106,10 +106,10 @@ const [createPoolAssetStore] = nanoquery({
       return;
     }
 
-    let foundPool = pools.find((x) => x.id === poolId);
-    let poolAsset = assets.find((x) => x.id === foundPool.share_asset_id);
-    let assetA = assets.find((x) => x.id === foundPool.asset_a_id);
-    let assetB = assets.find((x) => x.id === foundPool.asset_b_id);
+    let foundPool = pools.find((x: any) => x.id === poolId);
+    let poolAsset = assets.find((x: any) => x.id === foundPool.share_asset_id);
+    let assetA = assets.find((x: any) => x.id === foundPool.asset_a_id);
+    let assetB = assets.find((x: any) => x.id === foundPool.asset_b_id);
 
     let _objects = [
       assetA ? assetA.id : foundPool.asset_a_id,
@@ -165,10 +165,10 @@ const [createPoolAssetStore] = nanoquery({
     )} ${assetB.symbol}`;
 
     foundPool["share_asset_details"] = assets.find(
-      (x) => x.id === foundPool.share_asset_id
+      (x: any) => x.id === foundPool.share_asset_id
     );
 
-    const poolResult = {
+    const poolResult: any = {
       foundPool,
       poolAsset,
       assetA: retrievedData[0],

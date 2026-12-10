@@ -230,7 +230,7 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
           // callbacks never fire against a torn-down socket and cleanup
           // always has a matching unsubscribe + release pair.
           try {
-            chain_store.subscribe(blockCallback);
+            chain_store.subscribe(blockCallback!);
             blockUnsubRef.current = () => {
               try { if (blockCallback) chain_store.unsubscribe(blockCallback); } catch {}
             };

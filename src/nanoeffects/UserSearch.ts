@@ -17,7 +17,7 @@ async function accountSearch(
       node = specificNode;
     } else {
       const nodes = $nodes.get();
-      const relevantNodes = nodes[chain];
+      const relevantNodes = (nodes as any)[chain];
 
       node = relevantNodes[0].url;
     }

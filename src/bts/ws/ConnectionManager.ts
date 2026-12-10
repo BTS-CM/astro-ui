@@ -165,7 +165,7 @@ class Manager {
     rpc_password = "",
     resolve?: (value: any) => void,
     reject?: (reason: any) => void
-  ) => {
+  ): Promise<any> => {
     let connectionStartTimes: { [url: string]: number } = {};
 
     let fullList = this.urls.concat(this.url as string);

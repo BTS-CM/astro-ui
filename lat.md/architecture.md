@@ -12,8 +12,8 @@ The app talks directly to public BitShares nodes, signing transactions through t
 
 Two processes in the desktop app: an Electron main process with Node privileges, and a sandboxed renderer running the Astro/React UI.
 
-- The main process ([[src/background.js]]) creates the window, serves `astroDist` through a privileged `file:` protocol handler, owns the tray, and answers IPC requests.
-- The renderer is a normal web page; it only reaches Node through the `window.electron` bridge exposed by [[src/preload.js]].
+- The main process ([[src/background.ts]]) creates the window, serves `astroDist` through a privileged `file:` protocol handler, owns the tray, and answers IPC requests.
+- The renderer is a normal web page; it only reaches Node through the `window.electron` bridge exposed by [[src/preload.ts]].
 - The exact IPC surface and main-process responsibilities are documented in [[app-shell#Electron main process#IPC surface]].
 - In web mode (`astro dev` / plain browser) the Electron bridge is absent, and features guarded by `window.electron` degrade gracefully.
 

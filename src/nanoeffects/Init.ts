@@ -6,7 +6,7 @@ import {
 } from "@/stores/users.ts";
 
 // @lat: [[data-layer#System and network]]
-async function useInitCache(chain: string) {
+async function useInitCache(chain: string, _deps?: any) {
   if (!$currentUser || !$currentUser.get().username) {
     //console.log("No current user");
     const storedUsers = $userStorage.get().users;

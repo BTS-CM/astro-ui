@@ -6,13 +6,13 @@ The shell has two responsibilities: serve the statically built site to a sandbox
 
 ## Electron main process
 
-[[src/background.js]] is the Electron entry point: it creates the BrowserWindow, registers the `file:` protocol, owns the tray icon, and registers every IPC handler.
+[[src/background.ts]] is the Electron entry point: it creates the BrowserWindow, registers the `file:` protocol, owns the tray icon, and registers every IPC handler.
 
 ### Window and tray lifecycle
 
 Window creation follows the same script on every platform, with small OS-specific differences at startup.
 
-- `createWindow` builds a sandboxed `BrowserWindow` (context isolation on, node integration off, `src/preload.js` as preload), loads `file://index.html`, maximizes it and denies `window.open`.
+- `createWindow` builds a sandboxed `BrowserWindow` (context isolation on, node integration off, `src/preload.ts` as preload), loads `file://index.html`, maximizes it and denies `window.open`.
 - A tray icon with a Show App / Quit context menu is created, and clicking it restores and focuses the window.
 - `Alt+Left` is registered as a global back shortcut and unregistered on quit.
 - On Windows/Linux the app takes a single-instance lock; macOS uses the usual `window-all-closed` and `activate` handlers.
@@ -28,7 +28,7 @@ The `file:` scheme is registered as privileged (standard, secure, fetch-capable)
 
 ### IPC surface
 
-The renderer reaches these handlers through the preload bridge ([[src/preload.js]]); they are grouped by capability.
+The renderer reaches these handlers through the preload bridge ([[src/preload.ts]]); they are grouped by capability.
 
 - **Live blocks** - `requestBlocks` / `stopBlocks` run a polling loop (4.2 s per block) that pushes `blockResponse` events; this exists only for the testnet because mainnet uses a renderer-side subscription ([[data-layer#Live subscriptions]]).
 - **Keys and accounts** - `genKey` returns a random WIF; `generatePasswordKeys` derives owner/active/memo public keys from name+role+password with the correct chain prefix; `genAccount` builds either a lifetime-member account object or a faucet registration payload, optionally overriding the referrer with the top monthly donator.
@@ -39,20 +39,20 @@ The renderer reaches these handlers through the preload bridge ([[src/preload.js
 
 ## Preload bridge
 
-[[src/preload.js]] exposes exactly one global, `window.electron`, via `contextBridge`.
+[[src/preload.ts]] exposes exactly one global, `window.electron`, via `contextBridge`.
 
 Each method is a thin `ipcRenderer.send`/`invoke` wrapper around the handlers above, so the renderer never sees Node or Electron objects. The bridge is the contract between the two processes; keep it in sync with the main-process handlers.
 
 ## Application menu
 
-[[src/lib/applicationMenu.js]] builds the View menu (Send to tray, Reload, Dev tools), with labels that default to English but are replaced by localized strings pushed from the renderer through the `setMenuLabels` channel.
+[[src/lib/applicationMenu.ts]] builds the View menu (Send to tray, Reload, Dev tools), with labels that default to English but are replaced by localized strings pushed from the renderer through the `setMenuLabels` channel.
 
 ## Build and dev scripts
 
 The Electron bundles are built with webpack from the project root.
 
-- [[build/webpack.main.config.js]] bundles `src/background.js` to `app/background.js` targeting `electron-main`, externalizing node modules (except `@babel/runtime`).
-- [[build/webpack.preload.config.js]] bundles `src/preload.js` to `app/preload.js` targeting `electron-preload`.
+- [[build/webpack.main.config.js]] bundles `src/background.ts` to `app/background.js` targeting `electron-main`, externalizing node modules (except `@babel/runtime`).
+- [[build/webpack.preload.config.js]] bundles `src/preload.ts` to `app/preload.js` targeting `electron-preload`.
 - [[build/start.js]] runs both compilers in watch mode and spawns Electron once both first builds succeed; closing Electron stops the watchers.
 - npm scripts wire this together: `start` (dev Electron), `compile` (production webpack), `dist:*` (electron-builder installers), `build:astro` and `dev` (Astro).
 
