@@ -1,9 +1,13 @@
 import React, { useMemo, useCallback } from "react";
+import type { ComponentType, Dispatch, ReactElement, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { List } from "react-window";
+import type { ListProps, RowComponentProps } from "react-window";
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+const ListAny = List as ComponentType<
+  ListProps<AuthorityListRowProps> & { height?: number; width?: number | string }
+>;
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +24,49 @@ import {
   BlacklistAuthorityRow,
 } from "./AuthorityRow.tsx";
 
+/** An account entry in an authority list (chosen via AccountSearch). */
+type AuthorityMember = {
+  id: string;
+  name?: string;
+  [key: string]: unknown;
+};
+
+/** Row props shared by the memoized authority row components. */
+interface AuthorityListRowProps {
+  items: AuthorityMember[];
+  onRemove: (id: string) => void;
+}
+
+/**
+ * react-window v2 row contract. The memoized row components are untyped
+ * (`any` props) so they satisfy any prop shape; this cast only narrows the
+ * component signature for the `List` prop without touching the runtime
+ * component (memo is preserved).
+ */
+type AuthorityRowComponent = (
+  props: RowComponentProps<AuthorityListRowProps>
+) => ReactElement | null;
+
+/** Minimal current-user shape this section reads. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain?: string;
+}
+
+interface AuthorityListsSectionProps {
+  flagWhiteList: boolean;
+  whitelistAuthorities: AuthorityMember[];
+  setWhitelistAuthorities: Dispatch<SetStateAction<AuthorityMember[]>>;
+  blacklistAuthorities: AuthorityMember[];
+  setBlacklistAuthorities: Dispatch<SetStateAction<AuthorityMember[]>>;
+  whitelistAuthorityDialogOpen: boolean;
+  setWhitelistAuthorityDialogOpen: Dispatch<SetStateAction<boolean>>;
+  blacklistAuthorityDialogOpen: boolean;
+  setBlacklistAuthorityDialogOpen: Dispatch<SetStateAction<boolean>>;
+  usr?: CurrentUser | null;
+}
+
 // @lat: [[ui-components#Asset creation forms]]
 export default function AuthorityListsSection({
   flagWhiteList,
@@ -32,18 +79,18 @@ export default function AuthorityListsSection({
   blacklistAuthorityDialogOpen,
   setBlacklistAuthorityDialogOpen,
   usr,
-}: any) {
+}: AuthorityListsSectionProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const handleWhitelistRemove = useCallback(
-    (id: any) => {
-      setWhitelistAuthorities(whitelistAuthorities.filter((x: any) => x.id !== id));
+    (id: string) => {
+      setWhitelistAuthorities(whitelistAuthorities.filter((x) => x.id !== id));
     },
     [whitelistAuthorities, setWhitelistAuthorities]
   );
   const handleBlacklistRemove = useCallback(
-    (id: any) => {
-      setBlacklistAuthorities(blacklistAuthorities.filter((x: any) => x.id !== id));
+    (id: string) => {
+      setBlacklistAuthorities(blacklistAuthorities.filter((x) => x.id !== id));
     },
     [blacklistAuthorities, setBlacklistAuthorities]
   );
@@ -72,7 +119,7 @@ export default function AuthorityListsSection({
               <ListAny
                 height={300}
                 width="100%"
-                rowComponent={WhitelistAuthorityRow}
+                rowComponent={WhitelistAuthorityRow as unknown as AuthorityRowComponent}
                 rowCount={whitelistAuthorities.length}
                 rowHeight={75}
                 rowProps={whitelistRowProps}
@@ -112,11 +159,11 @@ export default function AuthorityListsSection({
                       ? [usr]
                       : []
                   }
-                  setChosenAccount={(_account: any) => {
+                  setChosenAccount={(_account: { name: string; id: string }) => {
                     if (
                       _account &&
                       !whitelistAuthorities.find(
-                        (_usr: any) => _usr.id === _account.id
+                        (_usr) => _usr.id === _account.id
                       )
                     ) {
                       setWhitelistAuthorities(
@@ -147,7 +194,7 @@ export default function AuthorityListsSection({
               <ListAny
                 height={300}
                 width="100%"
-                rowComponent={BlacklistAuthorityRow}
+                rowComponent={BlacklistAuthorityRow as unknown as AuthorityRowComponent}
                 rowCount={blacklistAuthorities.length}
                 rowHeight={75}
                 rowProps={blacklistRowProps}
@@ -187,11 +234,11 @@ export default function AuthorityListsSection({
                       ? [usr]
                       : []
                   }
-                  setChosenAccount={(_account: any) => {
+                  setChosenAccount={(_account: { name: string; id: string }) => {
                     if (
                       _account &&
                       !blacklistAuthorities.find(
-                        (_usr: any) => _usr.id === _account.id
+                        (_usr) => _usr.id === _account.id
                       )
                     ) {
                       setBlacklistAuthorities(

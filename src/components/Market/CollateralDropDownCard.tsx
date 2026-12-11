@@ -4,11 +4,12 @@ import React, {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import { List } from "react-window";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 import {
@@ -32,13 +33,69 @@ import {
 import { $blockList } from "@/stores/blocklist.ts";
 import { assetAmountRegex } from "@/lib/common";
 
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
 
-const CollateralRow = React.memo(function CollateralRow({ index, style, thisResult, chosenAssets, storeCallback, setDialogOpen, t }: any) {
-    const res = thisResult[index];
-    let _value = 0.0;
+/** One collateral entry picked from the dropdown. */
+interface ChosenAsset {
+  symbol: string;
+  price: number | string;
+  precision: number;
+  id: string;
+}
+
+/** Persisted blocklist shape (`$blockList`). */
+interface StoredBlocklist {
+  users: string[];
+  timestamp: number;
+}
+
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type RowBaseProps = {
+  ariaAttributes: {
+    "aria-posinset": number;
+    "aria-setsize": number;
+    role: "listitem";
+  };
+  index: number;
+  style: React.CSSProperties;
+};
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  style?: React.CSSProperties;
+  overscanCount?: number;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>
+) => React.ReactElement;
+
+interface CollateralRowProps {
+  index: number;
+  style: React.CSSProperties;
+  thisResult: FuseResult<MarketSearchAsset>[] | undefined;
+  chosenAssets: ChosenAsset[];
+  storeCallback: (assets: ChosenAsset[]) => void;
+  setDialogOpen: (open: boolean) => void;
+  t: TFunction;
+}
+
+const CollateralRow = React.memo(function CollateralRow({ index, style, thisResult, chosenAssets, storeCallback, setDialogOpen, t }: CollateralRowProps) {
+    // The list is only rendered once a search produced results.
+    const res = thisResult![index];
+    let _value: number | string = 0.0;
     return (
       <div style={{ ...style, paddingBottom: "10px", paddingRight: "10px", overflow: "hidden" }}>
         <Popover>
@@ -61,9 +118,9 @@ const CollateralRow = React.memo(function CollateralRow({ index, style, thisResu
             <Input
               name="price"
               className="mt-5"
-              placeholder={_value as any}
+              placeholder={_value as unknown as string}
               onKeyPress={(event) => {
-                if (event.key === "." && (event.target as any).value.includes(".")) {
+                if (event.key === "." && (event.target as HTMLInputElement).value.includes(".")) {
                   event.preventDefault();
                 }
                 const regex = assetAmountRegex({ precision: res.item.p });
@@ -73,8 +130,8 @@ const CollateralRow = React.memo(function CollateralRow({ index, style, thisResu
               }}
               onChange={(event) => {
                 const regex = assetAmountRegex({ precision: res.item.p });
-                if (regex.test((event.target as any).value)) {
-                  _value = (event.target as any).value as any;
+                if (regex.test((event.target as HTMLInputElement).value)) {
+                  _value = (event.target as HTMLInputElement).value;
                 }
               }}
             />
@@ -104,6 +161,14 @@ const CollateralRow = React.memo(function CollateralRow({ index, style, thisResu
     );
   });
 
+interface CollateralDropDownCardProps {
+  chosenAssets: ChosenAsset[];
+  lendingAsset: string | null;
+  marketSearch: MarketSearchAsset[];
+  storeCallback: (assets: ChosenAsset[]) => void;
+  chain: string;
+}
+
 // @lat: [[ui-components#Market detail components]]
 /**
  * Creating an asset dropdown component
@@ -112,32 +177,32 @@ const CollateralRow = React.memo(function CollateralRow({ index, style, thisResu
  * @param {String} otherAsset market pair asset
  * @returns {JSX.Element}
  */
-export default function CollateralDropDownCard(properties: any & { length?: any }) {
+export default function CollateralDropDownCard(properties: CollateralDropDownCardProps) {
   const { chosenAssets, lendingAsset, marketSearch, storeCallback, chain } =
     properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as StoredBlocklist
   );
 
   const fuse = useMemo(() => {
-    let marketSearchContents;
+    let marketSearchContents: MarketSearchAsset[];
 
     if (!marketSearch || !marketSearch.length) {
       marketSearchContents = [];
     } else {
       marketSearchContents = marketSearch.filter(
-        (asset: any) =>
-          !chosenAssets.find((chosen: any) => chosen.symbol === asset.s) &&
+        (asset: MarketSearchAsset) =>
+          !chosenAssets.find((chosen: ChosenAsset) => chosen.symbol === asset.s) &&
           asset.s !== lendingAsset
       );
     }
 
     if (chain === "bitshares" && blocklist && blocklist.users) {
       marketSearchContents = marketSearchContents.filter(
-        (asset: any) =>
+        (asset: MarketSearchAsset) =>
           !blocklist.users.includes(
             toHex(
               sha256(
@@ -160,8 +225,8 @@ export default function CollateralDropDownCard(properties: any & { length?: any 
     });
   }, [chosenAssets, lendingAsset]);
 
-  const [thisInput, setThisInput] = useState<any>();
-  const [thisResult, setThisResult] = useState<any>();
+  const [thisInput, setThisInput] = useState<string>();
+  const [thisResult, setThisResult] = useState<FuseResult<MarketSearchAsset>[]>();
   const [dialogOpen, setDialogOpen] = useState(false);
   useEffect(() => {
     if (thisInput) {
@@ -180,7 +245,7 @@ export default function CollateralDropDownCard(properties: any & { length?: any 
       open={dialogOpen}
       onOpenChange={(open) => {
         if (!open) {
-          setThisResult(undefined as any);
+          setThisResult(undefined);
         }
 
         setDialogOpen(open);

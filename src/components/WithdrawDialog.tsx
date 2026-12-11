@@ -60,10 +60,82 @@ import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 
 import { Shield, ShieldCheck, Clock, CalendarDays, Coins, User, AlertTriangle, Info, Zap } from "lucide-react";
 
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Account balance entry (`get_account_balances`). */
+interface BalanceEntry {
+  asset_id: string;
+  amount: number;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data: { fee: number; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+/** Account chosen via `AccountSearch`. */
+interface ChosenAccount {
+  id: string;
+  name?: string;
+}
+
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+interface WithdrawDialogProps {
+  usr: CurrentUser;
+  assets: AssetSummary[];
+  marketSearch?: MarketSearchAsset[];
+  balances?: BalanceEntry[] | null;
+  globalParams?: FeeScheduleEntry[];
+  showDialog: boolean;
+  setShowDialog: (open: boolean) => void;
+  mode: "create" | "edit";
+  _existingWithdrawPermissionID?: string;
+  _targetUser?: ChosenAccount | null;
+  _selectedAsset?: string | null;
+  _transferAmount?: string | number | null;
+  _withdrawalPeriodSec?: number;
+  _periodsUntilExpiration?: number | string;
+  _expiration?: string;
+}
+
+interface WithdrawFormValues {
+  targetAccount: string;
+  targetAsset: string;
+  amountAvailable: string;
+  withdrawAmount: string | number;
+  withdrawalPeriodSec: number;
+  periodsUntilExpiration: number;
+  periodStartTime: string;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
 // Info icon with a hover tooltip, used in labels so helper text doesn't
 // take up vertical space in the dialog.
-function FieldInfoTip({ text }: any) {
+function FieldInfoTip({ text }: { text?: React.ReactNode }) {
   if (!text) return null;
   return (
     <TooltipProvider delayDuration={300}>
@@ -81,7 +153,7 @@ function FieldInfoTip({ text }: any) {
   );
 }
 
-const hoursToSeconds = {
+const hoursToSeconds: Record<string, number> = {
   "1hr": 3600,
   "6hrs": 21600,
   "12hrs": 43200,
@@ -94,9 +166,9 @@ const hoursToSeconds = {
 };
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function WithdrawPermissions(properties: any) {
+export default function WithdrawPermissions(properties: WithdrawDialogProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<WithdrawFormValues>({
     defaultValues: {
       targetAccount: "",
       targetAsset: "",
@@ -131,21 +203,23 @@ export default function WithdrawPermissions(properties: any) {
 
   const [targetUser, setTargetUser] = useState(_targetUser || null);
   const [selectedAsset, setSelectedAsset] = useState(_selectedAsset || null);
-  const [transferAmount, setTransferAmount] = useState<any>(_transferAmount || null);
+  const [transferAmount, setTransferAmount] = useState<string | number | null>(
+    _transferAmount || null
+  );
   const [withdrawalPeriodSec, setWithdrawalPeriodSec] = useState(
     _withdrawalPeriodSec || 1
   );
   const [periodsUntilExpiration, setPeriodsUntilExpiration] = useState(
-    _periodsUntilExpiration ? Math.round(_periodsUntilExpiration) : 1
+    _periodsUntilExpiration ? Math.round(_periodsUntilExpiration as number) : 1
   );
 
   useEffect(() => {
     if (mode && mode === "edit") {
-      setTargetUser(_targetUser);
-      setSelectedAsset(_selectedAsset);
-      setTransferAmount(_transferAmount);
-      setWithdrawalPeriodSec(_withdrawalPeriodSec);
-      setPeriodsUntilExpiration(Math.round(_periodsUntilExpiration));
+      setTargetUser(_targetUser!);
+      setSelectedAsset(_selectedAsset!);
+      setTransferAmount(_transferAmount!);
+      setWithdrawalPeriodSec(_withdrawalPeriodSec!);
+      setPeriodsUntilExpiration(Math.round(_periodsUntilExpiration as number));
     }
   }, [
     mode,
@@ -161,10 +235,10 @@ export default function WithdrawPermissions(properties: any) {
   const [openEditWithdrawPermission, setOpenEditWithdrawPermission] =
     useState(false); // deeplinkdialog edit permission
 
-  const [foundAsset, setFoundAsset] = useState<any>();
+  const [foundAsset, setFoundAsset] = useState<AssetSummary>();
   const found = useMemo(() => {
     if (selectedAsset) {
-      return assets.filter((asset: any) => asset.symbol === selectedAsset);
+      return assets.filter((asset) => asset.symbol === selectedAsset);
     }
     return [];
   }, [selectedAsset, assets]);
@@ -179,7 +253,7 @@ export default function WithdrawPermissions(properties: any) {
     if (!foundAsset || !balances) {
       return null;
     }
-    const entry = balances.find((x: any) => x.asset_id === foundAsset.id);
+    const entry = balances.find((x) => x.asset_id === foundAsset.id);
     return entry ? humanReadableFloat(entry.amount, foundAsset.precision) : 0;
   }, [foundAsset, balances]);
 
@@ -188,7 +262,7 @@ export default function WithdrawPermissions(properties: any) {
     if (globalParams && globalParams.length) {
       const opId = mode === "edit" ? 26 : 25;
       const foundFee = globalParams.find(
-        (x: any) => x.id === opId || x.id === String(opId)
+        (x) => x.id === opId || x.id === String(opId)
       );
       return foundFee ? humanReadableFloat(foundFee.data.fee, 5) : 0;
     }
@@ -208,7 +282,7 @@ export default function WithdrawPermissions(properties: any) {
           ? parts[0]
           : `${parts[0]}.${parts[1].slice(0, foundAsset.precision)}`;
       setTransferAmount(truncated);
-      form.setValue("withdrawAmount", truncated as any);
+      form.setValue("withdrawAmount", truncated);
     }
   }, [foundAsset, transferAmount, form]);
 
@@ -217,19 +291,19 @@ export default function WithdrawPermissions(properties: any) {
     if (mode === "edit") {
       return undefined;
     }
-    const amount = parseFloat(transferAmount as any);
+    const amount = parseFloat(transferAmount as string);
     if (
       !foundAsset ||
       availableBalance == null ||
       !(amount > 0) ||
-      !(amount > parseFloat(availableBalance as any))
+      !(amount > parseFloat(availableBalance as unknown as string))
     ) {
       return undefined;
     }
     const timer = setTimeout(() => {
-      const max = String(parseFloat(availableBalance as any));
+      const max = String(parseFloat(availableBalance as unknown as string));
       setTransferAmount(max);
-      form.setValue("withdrawAmount", max as any);
+      form.setValue("withdrawAmount", max);
     }, 800);
     return () => clearTimeout(timer);
   }, [mode, foundAsset, availableBalance, transferAmount, form]);
@@ -246,18 +320,18 @@ export default function WithdrawPermissions(properties: any) {
   // Proposal dialog state
   const [expiryType, setExpiryType] = useState("now");
 
-  const [expiry, setExpiry] = useState<any>(() => {
+  const [expiry, setExpiry] = useState<Date | undefined>(() => {
     if (mode === "edit") {
-      return new Date(_expiration);
+      return new Date(_expiration!);
     }
     const now = new Date();
     const oneHour = 60 * 60 * 1000;
     return new Date(now.getTime() + oneHour);
   });
 
-  const [date, setDate] = useState<any>(
+  const [date, setDate] = useState<Date | undefined>(
     mode === "edit"
-      ? new Date(_expiration)
+      ? new Date(_expiration!)
       : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
   ); // Solely for the calendar component to display a date string
 
@@ -496,7 +570,7 @@ export default function WithdrawPermissions(properties: any) {
                     <FieldError>
                       {foundAsset &&
                       balances &&
-                      !balances.map((x: any) => x.asset_id).includes(foundAsset.id)
+                      !balances.map((x) => x.asset_id).includes(foundAsset.id)
                         ? t("Transfer:noAssetInAccount", {
                             username: usr.username,
                           })
@@ -528,11 +602,11 @@ export default function WithdrawPermissions(properties: any) {
                           value={
                             foundAsset &&
                             balances &&
-                            balances.find((x: any) => x.asset_id === foundAsset.id)
+                            balances.find((x) => x.asset_id === foundAsset.id)
                               ? `${humanReadableFloat(
                                   balances.find(
-                                    (x: any) => x.asset_id === foundAsset.id
-                                  ).amount,
+                                    (x) => x.asset_id === foundAsset.id
+                                  )!.amount,
                                   foundAsset.precision
                                 )} ${foundAsset.symbol}`
                               : "0"
@@ -562,8 +636,8 @@ export default function WithdrawPermissions(properties: any) {
                         <Input
                           {...field}
                           type="number"
-                          value={transferAmount}
-                          placeholder={transferAmount}
+                          value={transferAmount!}
+                          placeholder={transferAmount as string}
                           className="mb-1"
                           onChange={(event) => {
                             let input = event.target.value;
@@ -612,19 +686,19 @@ export default function WithdrawPermissions(properties: any) {
                       />
                       <Select
                         onValueChange={(value) => {
-                          setWithdrawalPeriodSec((hoursToSeconds as any)[value]);
-                          field.onChange((hoursToSeconds as any)[value]);
+                          setWithdrawalPeriodSec(hoursToSeconds[value]);
+                          field.onChange(hoursToSeconds[value]);
                         }}
                         value={
                           Object.keys(hoursToSeconds).find(
-                            (key) => (hoursToSeconds as any)[key] === withdrawalPeriodSec
+                            (key) => hoursToSeconds[key] === withdrawalPeriodSec
                           ) ||
                           Object.keys(hoursToSeconds).reduce((prev, curr) => {
                             return Math.abs(
-                              (hoursToSeconds as any)[curr] - withdrawalPeriodSec
+                              hoursToSeconds[curr] - withdrawalPeriodSec
                             ) <
                               Math.abs(
-                                (hoursToSeconds as any)[prev] - withdrawalPeriodSec
+                                hoursToSeconds[prev] - withdrawalPeriodSec
                               )
                               ? curr
                               : prev;
@@ -636,7 +710,7 @@ export default function WithdrawPermissions(properties: any) {
                             placeholder={
                               Object.keys(hoursToSeconds).find((key) => {
                                 return (
-                                  (hoursToSeconds as any)[key] === withdrawalPeriodSec
+                                  hoursToSeconds[key] === withdrawalPeriodSec
                                 );
                               }) || "1hr"
                             }
@@ -813,7 +887,7 @@ export default function WithdrawPermissions(properties: any) {
                               mode="single"
                               selected={date}
                               onSelect={(e) => {
-                                const parsedDate = new Date(e as any);
+                                const parsedDate = new Date(e as Date);
                                 const now = new Date();
                                 if (parsedDate < now) {
                                   setDate(
@@ -911,13 +985,13 @@ export default function WithdrawPermissions(properties: any) {
                   trxJSON={[
                     {
                       withdraw_from_account: usr.id,
-                      authorized_account: targetUser.id,
+                      authorized_account: targetUser!.id,
                       withdrawal_limit: {
                         amount: blockchainFloat(
-                          transferAmount,
-                          foundAsset.precision
+                          transferAmount as number,
+                          foundAsset!.precision
                         ),
-                        asset_id: foundAsset.id,
+                        asset_id: foundAsset!.id,
                       },
                       withdrawal_period_sec: withdrawalPeriodSec,
                       periods_until_expiration: periodsUntilExpiration,
@@ -941,13 +1015,13 @@ export default function WithdrawPermissions(properties: any) {
                   trxJSON={[
                     {
                       withdraw_from_account: usr.id,
-                      authorized_account: targetUser.id,
+                      authorized_account: targetUser!.id,
                       withdrawal_limit: {
                         amount: blockchainFloat(
-                          transferAmount,
-                          foundAsset.precision
+                          transferAmount as number,
+                          foundAsset!.precision
                         ),
-                        asset_id: foundAsset.id,
+                        asset_id: foundAsset!.id,
                       },
                       permission_to_update: _existingWithdrawPermissionID,
                       withdrawal_period_sec: withdrawalPeriodSec,

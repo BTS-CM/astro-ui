@@ -1,6 +1,5 @@
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type RowComponentProps } from "react-window";
+import type { ComponentType, ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { BookOpen, BarChart3, AlertTriangle, Radio, RefreshCw, ArrowLeftRight, Zap, ArrowDownUp, ChevronDown } from "lucide-react";
@@ -26,8 +25,102 @@ import {
   PriceFeedRow,
 } from "@/components/Smartcoin/SmartcoinRows.tsx";
 
+import type {
+  AssetBitassetData,
+  CallOrder,
+  ObjectId,
+  PriceFeed,
+  SettleOrder,
+  Timestamp,
+} from "@/types/chain";
+import type { OrderBookRow } from "@/nanoeffects/src/common";
+
+/** react-window v1-style props still used here; height/width are forwarded to the DOM. */
+interface LegacyListProps {
+  rowComponent: (props: RowComponentProps) => ReactElement | null;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: Record<string, never>;
+  height: number;
+  width: string;
+}
+// react-window v2 types are stricter than the v1-style usage here
+const ListAny: ComponentType<LegacyListProps> =
+  List as unknown as ComponentType<LegacyListProps>;
+
+/** Asset summary row from the market-data collection (id, symbol, issuer, precision). */
+interface MarketAssetSummary {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** A call order as returned by `get_call_orders`; the chain may include the BSIP-77 target ratio. */
+interface MarginPosition extends CallOrder {
+  target_collateral_ratio?: number;
+}
+
+/** A price feed with its BSIP-77 initial collateral ratio. */
+interface PriceFeedWithIcr extends PriceFeed {
+  initial_collateral_ratio: number;
+}
+
+type FeedEntry = [ObjectId, [Timestamp, PriceFeedWithIcr]];
+
+/** Bitasset data whose `feeds` mirror the C++ `flat_map<account_id, pair<time_point_sec, price_feed_with_icr>>`. */
+interface SmartcoinBitassetData extends Omit<AssetBitassetData, "feeds"> {
+  feeds: FeedEntry[];
+}
+
+/** Settle order with the legacy display fields this card's row reads. */
+type SettlementOrder = SettleOrder & {
+  account_id_type?: string;
+  asset?: string;
+  time_point_sec?: string;
+};
+
+interface RefreshButtonProps {
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  label: string;
+}
+
+interface OrderBookCardProps {
+  parsedAsset: MarketAssetSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+  activeOrderTab: string;
+  setActiveOrderTab: (tab: string) => void;
+  buyOrders?: OrderBookRow[] | null;
+  sellOrders?: OrderBookRow[] | null;
+  swapPool?: { id: string } | null;
+}
+
+interface CallOrdersCardProps {
+  parsedAsset: MarketAssetSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+  assetCallOrders?: MarginPosition[] | null;
+  currentFeedSettlementPrice: number;
+  onRefreshLists?: () => void;
+  listsRefreshing?: boolean;
+}
+
+interface SettleOrdersCardProps {
+  parsedAsset: MarketAssetSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+  assetSettleOrders?: SettlementOrder[] | null;
+  onRefreshLists?: () => void;
+  listsRefreshing?: boolean;
+}
+
+interface PriceFeedsCardProps {
+  parsedAsset: MarketAssetSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+  finalBitasset?: SmartcoinBitassetData | null;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
-function RefreshButton({ onRefresh, refreshing, label }: any) {
+function RefreshButton({ onRefresh, refreshing, label }: RefreshButtonProps) {
   return (
     <button
       type="button"
@@ -51,7 +144,7 @@ export function OrderBookCard({
   buyOrders,
   sellOrders,
   swapPool,
-}: any) {
+}: OrderBookCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const marketPair =
@@ -160,12 +253,12 @@ export function OrderBookCard({
                 </div>
                 <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
                   <ListAny
-                    rowComponent={(props: any) => (
+                    rowComponent={(props) => (
                       <OrderRow
                         {...props}
                         activeOrderTab={activeOrderTab}
-                        buyOrders={buyOrders}
-                        sellOrders={sellOrders}
+                        buyOrders={buyOrders!}
+                        sellOrders={sellOrders!}
                         parsedAsset={parsedAsset}
                         parsedCollateralAsset={parsedCollateralAsset}
                       />
@@ -201,12 +294,12 @@ export function OrderBookCard({
                 </div>
                 <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
                   <ListAny
-                    rowComponent={(props: any) => (
+                    rowComponent={(props) => (
                       <OrderRow
                         {...props}
                         activeOrderTab={activeOrderTab}
-                        buyOrders={buyOrders}
-                        sellOrders={sellOrders}
+                        buyOrders={buyOrders!}
+                        sellOrders={sellOrders!}
                         parsedAsset={parsedAsset}
                         parsedCollateralAsset={parsedCollateralAsset}
                       />
@@ -243,7 +336,7 @@ export function CallOrdersCard({
   currentFeedSettlementPrice,
   onRefreshLists,
   listsRefreshing,
-}: any) {
+}: CallOrdersCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (
@@ -295,7 +388,7 @@ export function CallOrdersCard({
             </div>
             <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
               <ListAny
-                rowComponent={(props: any) => (
+                rowComponent={(props) => (
                   <MarginPositionRow
                     {...props}
                     assetCallOrders={assetCallOrders}
@@ -333,7 +426,7 @@ export function SettleOrdersCard({
   assetSettleOrders,
   onRefreshLists,
   listsRefreshing,
-}: any) {
+}: SettleOrdersCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (
@@ -375,7 +468,7 @@ export function SettleOrdersCard({
             </div>
             <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
               <ListAny
-                rowComponent={(props: any) => (
+                rowComponent={(props) => (
                   <SettlementRow
                     {...props}
                     assetSettleOrders={assetSettleOrders}
@@ -408,7 +501,7 @@ export function PriceFeedsCard({
   parsedAsset,
   parsedCollateralAsset,
   finalBitasset,
-}: any) {
+}: PriceFeedsCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (
@@ -447,7 +540,7 @@ export function PriceFeedsCard({
             </div>
             <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
               <ListAny
-                rowComponent={(props: any) => (
+                rowComponent={(props) => (
                   <PriceFeedRow
                     {...props}
                     finalBitasset={finalBitasset}

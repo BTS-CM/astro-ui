@@ -9,12 +9,12 @@ export function getValidationBorder(isValid: boolean): string {
 }
 
 // @lat: [[lib#Utilities]]
-export function passwordsMatch(a: any, b: any): boolean {
+export function passwordsMatch(a: unknown, b: unknown): boolean {
   return typeof a === "string" && a.length > 0 && a === b;
 }
 
 // @lat: [[lib#Utilities]]
-export function isValidAccountName(name: any): boolean {
+export function isValidAccountName(name: unknown): boolean {
   if (!name || typeof name !== "string") return false;
   if (name.length > 63 || name.length < 1) return false;
   return /^[a-z0-9.-]+$/.test(name);

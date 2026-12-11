@@ -1,6 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Htlc } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 const MAXIMUM_DEALS = 1000;
 const BTS_LIMIT = 50;
@@ -15,14 +17,14 @@ function get_htlc(
   account_name_or_id: string,
   type: "sender" | "receiver",
   specificNode?: string | null,
-  existingAPI?: any
-) {
-  return new Promise(async (resolve, reject) => {
+  existingAPI?: ChainApi
+): Promise<Htlc[]> {
+  return new Promise<Htlc[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -43,11 +45,11 @@ function get_htlc(
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
     const limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
 
-    let objects: any[] = [];
+    let objects: Htlc[] = [];
     try {
       objects = await currentAPI
         .db_api()
-        .exec(type === "sender" ? "get_htlc_by_from" : "get_htlc_by_to", [
+        .exec<Htlc[]>(type === "sender" ? "get_htlc_by_from" : "get_htlc_by_to", [
           account_name_or_id,
           "1.16.0",
           limit,
@@ -68,7 +70,7 @@ function get_htlc(
 
     if (objects.length === limit) {
       for (let i = 1; i < iterations; i++) {
-        let nextPage;
+        let nextPage: Htlc[] | undefined;
         try {
           // The DB API treats the start id as inclusive, so start one higher
           // than the last fetched id to avoid duplicating the boundary row.
@@ -86,7 +88,7 @@ function get_htlc(
 
           nextPage = await currentAPI
             .db_api()
-            .exec(type === "sender" ? "get_htlc_by_from" : "get_htlc_by_to", [
+            .exec<Htlc[]>(type === "sender" ? "get_htlc_by_from" : "get_htlc_by_to", [
               account_name_or_id,
               startId,
               limit,
@@ -112,7 +114,7 @@ function get_htlc(
     }
 
     // Defense in depth: drop any duplicate ids from inclusive-cursor overlap.
-    objects = [...new Map(objects.map((o: any) => [o.id, o])).values()];
+    objects = [...new Map(objects.map((o): [string, Htlc] => [o.id, o])).values()];
 
     if (!existingAPI) {
       currentAPI.close();
@@ -185,9 +187,9 @@ const [createHTLCStore] = nanoquery({
 
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,

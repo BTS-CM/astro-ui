@@ -6,12 +6,20 @@ import {
   useCallback,
   memo,
 } from "react";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 
 import { useTranslation } from "react-i18next";
+import type { TFunction, i18n } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 import { cn } from "@/lib/utils";
@@ -40,6 +48,7 @@ import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 import { Droplets, Layers, Coins, ArrowLeftRight, Percent, ArrowDownUp } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createIssuedAssetsStore } from "@/nanoeffects/IssuedAssets.ts";
@@ -50,9 +59,49 @@ import { $currentUser, $userStorage } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { debounce, humanReadableFloat } from "@/lib/common.ts";
+import type { Asset, AssetDynamicData, LiquidityPool } from "@/types/chain";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
+
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Props injected by the hosting Astro page. */
+interface CreatePoolProps {
+  _assetsBTS?: Asset[];
+  _assetsTEST?: Asset[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  taker_fee_percent?: unknown;
+  withdrawal_fee_percent?: unknown;
+}
+
+/** One `liquidity_pool_update` operation. */
+interface LiquidityPoolUpdateOperation {
+  account: string;
+  pool: string;
+  extensions: Record<string, never>;
+  taker_fee_percent?: number;
+  withdrawal_fee_percent?: number;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type AssetPickerBalances = React.ComponentProps<typeof AssetDropDown>["balances"];
+
+/** Row props for the eligible share-asset list. */
+interface AssetRowProps {
+  eligibleAssets: Asset[];
+  selectedAsset: string | null;
+  setSelectedAsset: React.Dispatch<React.SetStateAction<string | null>>;
+  t: TFunction;
+}
 
 
-const AssetRow = memo(function AssetRow({ index, style, eligibleAssets, selectedAsset, setSelectedAsset, t }: any) {
+const AssetRow = memo(function AssetRow({ index, style, eligibleAssets, selectedAsset, setSelectedAsset, t }: RowComponentProps<AssetRowProps>) {
   const issuedAsset = eligibleAssets[index];
   if (!issuedAsset) {
     return null;
@@ -61,7 +110,7 @@ const AssetRow = memo(function AssetRow({ index, style, eligibleAssets, selected
   const maxSupply =
     issuedAsset.options && issuedAsset.options.max_supply
       ? humanReadableFloat(
-          issuedAsset.options.max_supply,
+          issuedAsset.options.max_supply as number,
           issuedAsset.precision
         ).toLocaleString(undefined, { maximumFractionDigits: 0 })
       : "0";
@@ -100,15 +149,18 @@ const AssetRow = memo(function AssetRow({ index, style, eligibleAssets, selected
       </Card>
     </div>
   );
-});
+}) as unknown as (
+  props: RowComponentProps<AssetRowProps>
+) => React.ReactElement | null;
 
 // @lat: [[ui-components#DeFi components]]
-export default function IssuedAssets(properties: any & { taker_fee_percent?: any; withdrawal_fee_percent?: any }) {
+export default function IssuedAssets(properties: CreatePoolProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -138,17 +190,17 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, usr]);
 
-  const [issuedAssets, setIssuedAssets] = useState<any[]>([]);
+  const [issuedAssets, setIssuedAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     async function fetching() {
-      const requiredStore = createIssuedAssetsStore([
+      const requiredStore = createIssuedAssetsStore<Asset[]>([
         usr.chain,
         usr.id,
         currentNodeUrl || "",
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setLoading(false);
           setIssuedAssets(data);
@@ -172,10 +224,10 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     );
   }, [issuedAssets]);
 
-  const [dynamicData, setDynamicData] = useState<any[]>([]);
+  const [dynamicData, setDynamicData] = useState<AssetDynamicData[]>([]);
   useEffect(() => {
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<AssetDynamicData[]>([
         usr.chain,
         JSON.stringify(
           relevantAssets.map((asset) => asset.dynamic_asset_data_id)
@@ -183,7 +235,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
         currentNodeUrl || "",
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           const filteredData = Array.isArray(data)
             ? data.filter((d) => {
@@ -213,20 +265,20 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     return relevantAssets.filter((asset) => dynamicDataIds.includes(asset.id));
   }, [dynamicData, relevantAssets]);
 
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -237,21 +289,21 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     fetchBalances();
   }, [usr, assets, currentNodeUrl]);
 
-  const [selectedAsset, setSelectedAsset] = useState<any>(null);
+  const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
   const assetRowProps = useMemo(() => ({ eligibleAssets, selectedAsset, setSelectedAsset, t }), [eligibleAssets, selectedAsset, setSelectedAsset, t]);
 
-  const [takerFeePercent, setTakerFeePercent] = useState<any>(0);
-  const [withdrawalFeePercent, setWithdrawalFeePercent] = useState<any>(0);
-  const [assetA, setAssetA] = useState<any>(null);
-  const [assetB, setAssetB] = useState<any>(null);
+  const [takerFeePercent, setTakerFeePercent] = useState<string | number>(0);
+  const [withdrawalFeePercent, setWithdrawalFeePercent] = useState<string | number>(0);
+  const [assetA, setAssetA] = useState<string | null>(null);
+  const [assetB, setAssetB] = useState<string | null>(null);
   const [showDialog, setShowDialog] = useState(false);
 
   // Edit mode: ?pool=1.19.x switches the page to edit the pool's fees
   // via liquidity_pool_update (only taker/withdrawal fees are mutable on chain).
-  const [editPoolId, setEditPoolId] = useState<any>(null);
-  const [editPool, setEditPool] = useState<any>(null);
+  const [editPoolId, setEditPoolId] = useState<string | null>(null);
+  const [editPool, setEditPool] = useState<LiquidityPool | null>(null);
   const [editLoading, setEditLoading] = useState(false);
-  const [editError, setEditError] = useState<any>(null);
+  const [editError, setEditError] = useState<string | null>(null);
   const isEditMode = useMemo(() => !!editPoolId, [editPoolId]);
 
   useEffect(() => {
@@ -261,7 +313,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
       if (/^1\.19\.\d+$/.test(poolParam)) {
         setEditPoolId(poolParam);
       }
-    } catch (e: any) {
+    } catch (e) {
       console.log(e);
     }
   }, []);
@@ -278,12 +330,12 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
       setEditLoading(true);
       setEditError(null);
       try {
-        const store = createObjectStore([
+        const store = createObjectStore<LiquidityPool[]>([
           _chain ?? "bitshares",
           JSON.stringify([editPoolId]),
           currentNodeUrl,
         ]);
-        store.subscribe(({data, error, loading}: any) => {
+        store.subscribe(({data, error, loading}) => {
           if (cancelled || loading) {
             return;
           }
@@ -297,7 +349,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
           setTakerFeePercent((pool.taker_fee_percent ?? 0) / 100);
           setWithdrawalFeePercent((pool.withdrawal_fee_percent ?? 0) / 100);
         });
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
         if (!cancelled) {
           setEditLoading(false);
@@ -315,8 +367,8 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     if (!editPool || !assets || !assets.length) {
       return null;
     }
-    const findSymbol = (id: any) =>
-      assets.find((a: any) => a.id === id)?.symbol ?? id;
+    const findSymbol = (id: string) =>
+      assets.find((a) => a.id === id)?.symbol ?? id;
     return {
       assetA: findSymbol(editPool.asset_a),
       assetB: findSymbol(editPool.asset_b),
@@ -329,7 +381,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     if (!editPool || !assets || !assets.length) {
       return null;
     }
-    return assets.find((a: any) => a.id === editPool.share_asset)?.issuer ?? null;
+    return assets.find((a) => a.id === editPool.share_asset)?.issuer ?? null;
   }, [editPool, assets]);
 
   const originalTakerUnits = useMemo(
@@ -363,7 +415,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     if (!editPool || !usr || !usr.id) {
       return [];
     }
-    const op: any = {
+    const op: LiquidityPoolUpdateOperation = {
       account: usr.id,
       pool: editPool.id,
       extensions: {},
@@ -385,14 +437,14 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
 
   const assetAData = useMemo(() => {
     if (assets && assetA) {
-      return assets.find((asset: any) => asset.symbol === assetA);
+      return assets.find((asset) => asset.symbol === assetA);
     }
     return null;
   }, [assets, assetA]);
 
   const assetBData = useMemo(() => {
     if (assets && assetB) {
-      return assets.find((asset: any) => asset.symbol === assetB);
+      return assets.find((asset) => asset.symbol === assetB);
     }
     return null;
   }, [assets, assetB]);
@@ -413,13 +465,13 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
       return null;
     }
     return humanReadableFloat(
-      shareAsset.options.max_supply,
+      shareAsset.options.max_supply as number,
       shareAsset.precision
     ).toLocaleString(undefined, { maximumFractionDigits: 0 });
   }, [shareAsset]);
 
   const debouncedPercent = useCallback(
-    debounce((input: any, setCommissionFunction: any) => {
+    debounce((input: string, setCommissionFunction: (value: number) => void) => {
       let parsedInput = parseFloat(input);
       if (isNaN(parsedInput) || parsedInput <= 0) {
         setCommissionFunction(0);
@@ -445,7 +497,13 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
     []
   );
 
-  const StepHeader = ({ icon: Icon, step, title, description, done }: any) => (
+  const StepHeader = ({ icon: Icon, step, title, description, done }: {
+    icon: LucideIcon;
+    step: number;
+    title: string;
+    description?: string;
+    done?: boolean;
+  }) => (
     <div className="flex items-start gap-4 border-b border-border px-6 sm:px-8 py-5">
       <span
         className={cn(
@@ -684,7 +742,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
                       <AssetDropDown
                         assetSymbol={assetA ?? ""}
                         assetData={assetAData}
-                        storeCallback={(sym: any) => {
+                        storeCallback={(sym: string) => {
                           if (sym && sym === assetB) {
                             return;
                           }
@@ -695,7 +753,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
                         type={"quote"}
                         size="small"
                         chain={usr && usr.chain ? usr.chain : "bitshares"}
-                        balances={balances}
+                        balances={balances as unknown as AssetPickerBalances}
                       />
                     </div>
                   </div>
@@ -721,7 +779,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
                       <AssetDropDown
                         assetSymbol={assetB ?? ""}
                         assetData={assetBData}
-                        storeCallback={(sym: any) => {
+                        storeCallback={(sym: string) => {
                           if (sym && sym === assetA) {
                             return;
                           }
@@ -732,7 +790,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
                         type={"base"}
                         size="small"
                         chain={usr && usr.chain ? usr.chain : "bitshares"}
-                        balances={balances}
+                        balances={balances as unknown as AssetPickerBalances}
                       />
                     </div>
                   </div>
@@ -762,7 +820,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
                     content={t("CreatePool:taker_fee_content")}
                   />
                   <Input
-                    placeholder={"0" as any}
+                    placeholder={"0"}
                     value={takerFeePercent}
                     type="number"
                     min="0"
@@ -794,7 +852,7 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
                     content={t("CreatePool:withdrawal_fee_content")}
                   />
                   <Input
-                    placeholder={"0" as any}
+                    placeholder={"0"}
                     value={withdrawalFeePercent}
                     type="number"
                     min="0"
@@ -981,8 +1039,8 @@ export default function IssuedAssets(properties: any & { taker_fee_percent?: any
               : [
                   {
                     account: usr.id,
-                    asset_a: assetAData.id,
-                    asset_b: assetBData.id,
+                    asset_a: assetAData!.id,
+                    asset_b: assetBData!.id,
                     share_asset: selectedAsset,
                     taker_fee_percent: Math.round(
                       Number(takerFeePercent || 0) * 100

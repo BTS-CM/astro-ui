@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
+import type { ComponentProps } from "react";
 
 import Layout from '../layouts/Layout.astro';
 import InstantTrading from '../components/InstantTrade';
@@ -33,8 +34,8 @@ const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
 		<PageHeader client:only="react" page="instant_trade" />
         <InstantTrading
             client:only="react"
-            _assetsBTS={assetsBTS}
-            _assetsTEST={assetsTEST}
+            _assetsBTS={assetsBTS as unknown as ComponentProps<typeof InstantTrading>["_assetsBTS"]}
+            _assetsTEST={assetsTEST as unknown as ComponentProps<typeof InstantTrading>["_assetsTEST"]}
             _poolsBTS={poolsBTS}
             _poolsTEST={poolsTEST}
             _marketSearchBTS={marketSearchBTS}

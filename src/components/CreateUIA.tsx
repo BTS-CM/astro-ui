@@ -50,6 +50,119 @@ import {
 } from "@/components/asset-form/index.ts";
 
 import SectionHeader from "@/components/asset-form/SectionHeader.tsx";
+import type { ChainObject } from "@/types/chain";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  issuer: string;
+  precision: number;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Account balance row. */
+interface BalanceEntry {
+  asset_id: string;
+  amount: number;
+  [key: string]: unknown;
+}
+
+/** Authority entry chosen through the account picker. */
+type ChosenAuthority = {
+  id: string;
+  name?: string;
+  [key: string]: unknown;
+};
+
+/** Fee-sharing whitelist entry (matches `ExtensionsSection`'s prop type). */
+interface FeeSharingEntry {
+  id: string;
+  name?: string;
+}
+
+/** One IPFS media entry attached to an NFT description. */
+interface NftMediaItem {
+  url: string;
+  type: string;
+}
+
+/** NFT metadata stored inside an asset description (`nft_object`). */
+interface NftObjectLike {
+  acknowledgements: string;
+  artist: string;
+  attestation: string;
+  holder_license: string;
+  license: string;
+  narrative: string;
+  title: string;
+  tags: string;
+  type: string;
+  [key: string]: unknown;
+}
+
+/** Parsed asset description JSON. */
+interface ParsedAssetDescription {
+  main?: string;
+  short_name?: string;
+  market?: string;
+  nft_object?: NftObjectLike;
+  [key: string]: unknown;
+}
+
+/** Core asset fields read while loading an existing asset for editing. */
+interface AssetDetails extends ChainObject {
+  symbol: string;
+  precision: number;
+  bitasset_data_id?: string;
+  options: {
+    max_supply: number;
+    market_fee_percent: number;
+    max_market_fee: number;
+    issuer_permissions: number;
+    flags: number;
+    description: string;
+    core_exchange_rate: {
+      base: { amount: number; asset_id: string };
+      quote: { amount: number; asset_id: string };
+    };
+    whitelist_markets: string[];
+    blacklist_markets: string[];
+    whitelist_authorities: string[];
+    blacklist_authorities: string[];
+    extensions: {
+      reward_percent?: number;
+      whitelist_market_fee_sharing?: string[];
+      taker_fee_percent?: number;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+}
+
+interface CreateUIAProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  filter?: unknown;
+  reward_percent?: unknown;
+  whitelist_market_fee_sharing?: unknown;
+  id?: unknown;
+  taker_fee_percent?: unknown;
+  length?: unknown;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 import {
   Hash,
@@ -61,7 +174,7 @@ import {
 } from "lucide-react";
 
 // @lat: [[ui-components#Trading and market components]]
-function getImages(nft_object: any) {
+function getImages(nft_object: NftObjectLike): { url: string; type: string }[] {
   if (!nft_object) return [];
   const object_keys = Object.keys(nft_object);
   if (
@@ -71,9 +184,9 @@ function getImages(nft_object: any) {
       object_keys
         .filter((key) => key.includes("media_") && key.includes("_multihashes"))
         .map((key) => {
-          const current = nft_object[key];
+          const current = nft_object[key] as { url: string }[];
           const type = key.split("_")[1].toUpperCase();
-          return current.map((image: any) => ({ url: image.url, type }));
+          return current.map((image) => ({ url: image.url, type }));
         })
         .flat() || []
     );
@@ -83,7 +196,7 @@ function getImages(nft_object: any) {
     object_keys
       .filter((key) => key.includes("media_") && !key.includes("_multihash"))
       .map((key) => {
-        const current = nft_object[key];
+        const current = nft_object[key] as string;
         const type = key.split("_")[1].toUpperCase();
         return { url: current, type };
       })
@@ -92,12 +205,13 @@ function getImages(nft_object: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-export default function UIA(properties: any & { filter?: any; reward_percent?: any; whitelist_market_fee_sharing?: any; id?: any; taker_fee_percent?: any; length?: any }) {
+export default function UIA(properties: CreateUIAProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -128,22 +242,24 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
   }, [_assetsBTS, _assetsTEST, _chain]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<BalanceEntry[]>();
   useEffect(() => {
     async function fetchBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<
+          AccountBalanceAmount[] | undefined
+        >([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({ data, error, loading }: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
-            setBalances(filteredData);
+            setBalances(filteredData as unknown as BalanceEntry[]);
           }
         });
       }
@@ -160,9 +276,9 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
   const [maxSupply, setMaxSupply] = useState(1000000000);
 
   const [allowedMarketsEnabled, setAllowedMarketsEnabled] = useState(false); // asset allowlist
-  const [allowedMarkets, setAllowedMarkets] = useState<any[]>([]);
+  const [allowedMarkets, setAllowedMarkets] = useState<string[]>([]);
   const [bannedMarketsEnabled, setBannedMarketsEnabled] = useState(false); // asset blocklist
-  const [bannedMarkets, setBannedMarkets] = useState<any[]>([]);
+  const [bannedMarkets, setBannedMarkets] = useState<string[]>([]);
 
   // Initializing permissions
   const [permWhiteList, setPermWhiteList] = useState(true);
@@ -178,8 +294,12 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
   const [flagChargeMarketFee, setFlagChargeMarketFee] = useState(false);
   const [flagOverrideAuthority, setFlagOverrideAuthority] = useState(false);
 
-  const [whitelistAuthorities, setWhitelistAuthorities] = useState<any[]>([]); // whitelist_authorities
-  const [blacklistAuthorities, setBlacklistAuthorities] = useState<any[]>([]); // blacklist_authorities
+  const [whitelistAuthorities, setWhitelistAuthorities] = useState<
+    ChosenAuthority[]
+  >([]); // whitelist_authorities
+  const [blacklistAuthorities, setBlacklistAuthorities] = useState<
+    ChosenAuthority[]
+  >([]); // blacklist_authorities
 
   // Extensions
   const [enabledReferrerReward, setEnabledReferrerReward] = useState(false); // reward_percent
@@ -188,7 +308,9 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
   const [enabledTakerFee, setEnabledTakerFee] = useState(false); // taker_fee_percent
 
   const [referrerReward, setReferrerReward] = useState(0); // reward_percent
-  const [feeSharingWhitelist, setFeeSharingWhitelist] = useState<any[]>([]); // whitelist_market_fee_sharing
+  const [feeSharingWhitelist, setFeeSharingWhitelist] = useState<
+    FeeSharingEntry[]
+  >([]); // whitelist_market_fee_sharing
   const [takerFee, setTakerFee] = useState(0); // taker_fee_percent
 
   usePermissionFlagCascade([
@@ -259,7 +381,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
   const [tags, setTags] = useState("");
   const [type, setType] = useState("NFT/ART/VISUAL");
 
-  const [nftMedia, setNFTMedia] = useState<any[]>([]);
+  const [nftMedia, setNFTMedia] = useState<NftMediaItem[]>([]);
   const [newMediaType, setNewMediaType] = useState("");
   const [newMediaUrl, setNewMediaUrl] = useState("");
 
@@ -283,10 +405,10 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
   });
 
   const [editing, setEditing] = useState(false); // editing mode
-  const [existingAssetID, setExistingAssetID] = useState<any>(); // existing asset ID
+  const [existingAssetID, setExistingAssetID] = useState<string>(); // existing asset ID
 
   const trx = useMemo(() => {
-    let _extensions: Record<string, any> = {};
+    let _extensions: Record<string, unknown> = {};
     if (enabledReferrerReward) {
       _extensions.reward_percent = referrerReward ? referrerReward * 100 : 0;
     }
@@ -299,7 +421,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
       _extensions.taker_fee_percent = takerFee ? takerFee * 100 : 0;
     }
 
-    let _trxContents: Record<string, any> = { issuer: usr.id, extensions: {} };
+    let _trxContents: Record<string, unknown> = { issuer: usr.id, extensions: {} };
 
     _trxContents[editing ? "new_options" : "common_options"] = {
       // user configured
@@ -330,13 +452,13 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
           : [],
       whitelist_markets: allowedMarkets
         .map((x) => {
-          const asset = assets.find((y: any) => y.id === x);
+          const asset = assets.find((y) => y.id === x);
           return asset ? asset.id : null;
         })
         .filter((x) => x),
       blacklist_markets: bannedMarkets
         .map((x) => {
-          const asset = assets.find((y: any) => y.id === x);
+          const asset = assets.find((y) => y.id === x);
           return asset ? asset.id : null;
         })
         .filter((x) => x),
@@ -403,15 +525,15 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
     const params = Object.fromEntries(urlSearchParams.entries());
 
     async function fetching(_id?: string) {
-      const _store = createObjectStore([
+      const _store = createObjectStore<ChainObject[]>([
         _chain,
         JSON.stringify([params.id]),
-        currentNodeUrl || null,
+        currentNodeUrl || (null as unknown as string),
       ]);
 
-      _store.subscribe(({ data, error, loading }: any) => {
+      _store.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
-          const propsAsset = data && data.length ? data[0] : null;
+          const propsAsset = data && data.length ? (data[0] as AssetDetails) : null;
           if (!propsAsset || (propsAsset && propsAsset.bitasset_data_id)) {
             return;
           }
@@ -428,7 +550,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
           );
 
           const desc = propsAsset.options.description;
-          let parsedJSON;
+          let parsedJSON: ParsedAssetDescription | undefined;
           if (desc && desc.length) {
             let _desc;
             try {
@@ -485,7 +607,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
           setAllowedMarkets(propsAsset.options.whitelist_markets);
           setBannedMarkets(propsAsset.options.blacklist_markets);
           setWhitelistAuthorities(
-            propsAsset.options.whitelist_authorities.map((x: any) => {
+            propsAsset.options.whitelist_authorities.map((x) => {
               return {
                 id: x,
                 name: "",
@@ -493,7 +615,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
             })
           );
           setBlacklistAuthorities(
-            propsAsset.options.blacklist_authorities.map((x: any) => {
+            propsAsset.options.blacklist_authorities.map((x) => {
               return {
                 id: x,
                 name: "",
@@ -572,9 +694,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
 
           if (propsAsset.options.extensions.whitelist_market_fee_sharing) {
             setEnabledFeeSharingWhitelist(true);
-            setFeeSharingWhitelist(
-              propsAsset.options.extensions.whitelist_market_fee_sharing
-            );
+            setFeeSharingWhitelist(propsAsset.options.extensions.whitelist_market_fee_sharing as unknown as FeeSharingEntry[]);
           }
 
           if (propsAsset.options.extensions.taker_fee_percent) {
@@ -649,7 +769,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
         <div className="container mx-auto max-w-4xl space-y-6 px-4 py-6">
           <Card className="overflow-hidden border-border bg-card/60 backdrop-blur-xl shadow-lg shadow-black/20">
             <SectionHeader
-              {...(({} as any))}
+              {...({} as React.ComponentProps<typeof SectionHeader>)}
               icon={Hash}
               title={t("AssetCommon:asset_details.title")}
               description={t("AssetCommon:asset_details.title_content")}
@@ -746,7 +866,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
                         />
                       ) : (
                         <Input
-                          placeholder={precision as any}
+                          placeholder={precision as unknown as string}
                           type="number"
                           disabled
                           className="mt-1"
@@ -824,12 +944,12 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
                       header={t("AssetCommon:cer.quote_asset_amount.header")}
                     />
                     <Input
-                      placeholder={0 as any}
+                      placeholder={0 as unknown as string}
                       value={cerQuoteAmount}
                       type="number"
                       min="0"
                       onInput={(e) => {
-                        setCerQuoteAmount(e.currentTarget.value as any);
+                        setCerQuoteAmount(e.currentTarget.value as unknown as number);
                       }}
                       className="mt-1"
                     />
@@ -845,12 +965,12 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
                       header={t("AssetCommon:cer.base_asset_amount.header")}
                     />
                     <Input
-                      placeholder={0 as any}
+                      placeholder={0 as unknown as string}
                       value={cerBaseAmount}
                       type="number"
                       min="0"
                       onInput={(e) => {
-                        setCerBaseAmount(e.currentTarget.value as any);
+                        setCerBaseAmount(e.currentTarget.value as unknown as number);
                       }}
                       className="mt-1"
                     />
@@ -885,7 +1005,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
 
           <Card className="overflow-hidden border-border bg-card/60 backdrop-blur-xl shadow-lg shadow-black/20">
             <SectionHeader
-              {...(({} as any))}
+              {...({} as React.ComponentProps<typeof SectionHeader>)}
               icon={ShieldCheck}
               title={t("AssetCommon:permissions.header")}
               description={t("AssetCommon:permissions.header_content")}
@@ -893,7 +1013,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
             />
             <CardContent className="space-y-6 p-6 sm:p-8">
                  <PermissionsFlagsPanel
-                   {...({} as any)}
+                   {...({} as Record<string, never>)}
                    permissions={[
                      { id: "charge_market_fee", alreadyDisabled: permanentlyDisabledCMF, perm: permChargeMarketFee, setPerm: setPermChargeMarketFee, flag: flagChargeMarketFee, setFlag: setFlagChargeMarketFee },
                      { id: "white_list", alreadyDisabled: permanentlyDisabledWL, perm: permWhiteList, setPerm: setPermWhiteList, flag: flagWhiteList, setFlag: setFlagWhiteList },
@@ -933,7 +1053,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
             }
           >
             <SectionHeader
-              {...(({} as any))}
+              {...({} as React.ComponentProps<typeof SectionHeader>)}
               icon={Settings}
               title={t("AssetCommon:extensions.header")}
               description={t("AssetCommon:extensions.header_content")}
@@ -999,7 +1119,7 @@ export default function UIA(properties: any & { filter?: any; reward_percent?: a
             }
           >
             <SectionHeader
-              {...(({} as any))}
+              {...({} as React.ComponentProps<typeof SectionHeader>)}
               icon={Image}
               title={t("AssetCommon:nft.main_header")}
               description={t("AssetCommon:nft.main_header_content")}

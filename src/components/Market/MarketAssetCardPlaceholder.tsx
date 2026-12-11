@@ -15,8 +15,13 @@ import { Button } from "@/components/ui/button";
 
 import CardRowPlaceholder from "../common/CardRowPlaceholder.tsx";
 
+/** Which side of the market the placeholder card stands in for. */
+interface MarketAssetCardPlaceholderProps {
+  type?: "buy" | "sell" | "pool";
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MarketAssetCard(properties: any) {
+export default function MarketAssetCard(properties: MarketAssetCardPlaceholderProps) {
   const { type } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
 

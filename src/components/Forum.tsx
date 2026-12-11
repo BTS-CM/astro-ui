@@ -5,14 +5,13 @@ import React, {
   useRef,
   useState,
 } from "react";
+import type { CSSProperties } from "react";
 import { useStore } from "@nanostores/react";
 import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { humanReadableFloat } from "@/lib/common.ts";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 
 import {
   Card,
@@ -149,6 +148,13 @@ import {
   stableMergeTail,
   stableRecord,
 } from "@/lib/stableData.ts";
+import type { ForumTopic } from "@/nanoeffects/Forum.ts";
+import type { TrollboxRoles } from "@/nanoeffects/Trollbox.ts";
+import type {
+  AttachKind,
+  AttachmentShape,
+  ResolvedAttachment,
+} from "@/lib/trollboxAttach.ts";
 
 const POLL_MS = 30000;
 const FORUM_ROW_HEIGHT = 96;
@@ -159,8 +165,129 @@ const FORUM_CHANNEL_PARAM = "channel";
 // channel. One attachment per topic/reply, enforced by the shape.
 const FORUM_ATTACH_TYPES = ["asset", "pair", "pool", "offer", "barter"];
 
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Liquidity pool entry from the `pools` content collection. */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+  [key: string]: unknown;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown };
+}
+
+/** Attachment value exchanged with the forum composer. */
+type AttachmentValue = NonNullable<
+  React.ComponentProps<typeof TrollboxAttachDialog>["initialValue"]
+>;
+
+/** Custom operation payload handed to the deeplink dialog. */
+interface ForumCustomOperation {
+  fee: { amount: number; asset_id: string };
+  payer: string;
+  required_auths: string[];
+  id: number;
+  data: string;
+}
+
+interface ProbeState {
+  state: "probing" | "live" | "unsupported" | "none" | "error";
+  node: string;
+}
+
+interface ForumProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+  _feeScheduleBTS?: FeeScheduleEntry[];
+  _feeScheduleTEST?: FeeScheduleEntry[];
+}
+
+interface ForumTopicRowProps {
+  index: number;
+  style: CSSProperties;
+  visibleTopics: ForumTopic[];
+  canBlock: boolean;
+  currentUserId: string | null;
+  blockLabel: string;
+  blockSelfLabel: string;
+  ltmLabel: string;
+  roleWitnessIds: string[];
+  roleCommitteeIds: string[];
+  roleWitnessLabel: string;
+  roleCommitteeLabel: string;
+  donorRank: Record<string, number>;
+  donorLabel: string;
+  topDonorLabel: string;
+  donorTitle: string;
+  topDonorTitle: string;
+  hideLabel: string;
+  viewedKeys: Set<string>;
+  viewedLabel: string;
+  unreadCounts: Record<string, number>;
+  unreadLabel: string;
+  attachMetas: Record<string, ResolvedAttachment>;
+  attachBadgeLabel: (meta: ResolvedAttachment) => string;
+  attachTitleFor: (topic: ForumTopic) => string | undefined;
+  onOpenTopic: (topic: ForumTopic) => void;
+  onBlockUser: (topic: ForumTopic) => void;
+  onHideTopic: (topic: ForumTopic) => void;
+}
+
+type SortDirection = "asc" | "desc";
+
 // @lat: [[ui-components#Social components]]
-function AttachTypeIcon({ type, className }: any) {
+function AttachTypeIcon({ type, className }: { type: AttachKind | string; className?: string }) {
   const Icon =
     type === "pair"
       ? ArrowLeftRight
@@ -175,19 +302,19 @@ function AttachTypeIcon({ type, className }: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function channelFromUrl() {
+function channelFromUrl(): string {
   try {
     const v = new URLSearchParams(window.location.search).get(
       FORUM_CHANNEL_PARAM
     );
-    return FORUM_CHANNELS.some((c) => c.id === v) ? v : "general";
+    return FORUM_CHANNELS.some((c) => c.id === v) ? (v as string) : "general";
   } catch {
     return "general";
   }
 }
 
 // @lat: [[ui-components#Social components]]
-function threadUrl(channel: any, threadKey: any) {
+function threadUrl(channel: string, threadKey: string) {
   return `/forum_thread.html?channel=${encodeURIComponent(channel)}&thread=${encodeURIComponent(threadKey)}`;
 }
 
@@ -220,7 +347,7 @@ const ForumTopicRow = React.memo(function ForumTopicRow({
   onOpenTopic,
   onBlockUser,
   onHideTopic,
-}: any) {
+}: ForumTopicRowProps) {
   const topic = visibleTopics[index];
   if (!topic) {
     return null;
@@ -379,7 +506,7 @@ const ForumTopicRow = React.memo(function ForumTopicRow({
 });
 
 // @lat: [[ui-components#Social components]]
-export default function Forum(properties: any) {
+export default function Forum(properties: ForumProps) {
   const {
     _assetsBTS = [],
     _assetsTEST = [],
@@ -430,28 +557,28 @@ export default function Forum(properties: any) {
 
   const [title, setTitle] = useState("");
   const [draft, setDraft] = useState("");
-  const [probe, setProbe] = useState<any>({ state: "probing", node: nodeUrl });
-  const [topics, setTopics] = useState<any[]>([]);
+  const [probe, setProbe] = useState<ProbeState>({ state: "probing", node: nodeUrl });
+  const [topics, setTopics] = useState<ForumTopic[]>([]);
   const [loadingTopics, setLoadingTopics] = useState(false);
-  const [topicsError, setTopicsError] = useState<any>(null);
+  const [topicsError, setTopicsError] = useState<unknown>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [composeError, setComposeError] = useState<any>(null);
-  const [pendingOp, setPendingOp] = useState<any>(null);
+  const [composeError, setComposeError] = useState<string | null>(null);
+  const [pendingOp, setPendingOp] = useState<ForumCustomOperation[] | null>(null);
   const [showDialog, setShowDialog] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [pendingAttach, setPendingAttach] = useState<any>(null); // {attach, label}
+  const [pendingAttach, setPendingAttach] = useState<AttachmentValue | null>(null); // {attach, label}
   const [verifyingAttach, setVerifyingAttach] = useState(false);
-  const [blockTarget, setBlockTarget] = useState<any>(null);
+  const [blockTarget, setBlockTarget] = useState<ForumTopic | null>(null);
   const [showFriends, setShowFriends] = useState(false);
   const [showWatching, setShowWatching] = useState(false);
   const [query, setQuery] = useState("");
-  const [sortDir, setSortDir] = useState("desc");
-  const [unreadCounts, setUnreadCounts] = useState<any>({});
+  const [sortDir, setSortDir] = useState<SortDirection>("desc");
+  const [unreadCounts, setUnreadCounts] = useState<Record<string, number>>({});
   const [checkingUnread, setCheckingUnread] = useState(false);
   const [checkNonce, setCheckNonce] = useState(0);
   const [maxBytes, setMaxBytes] = useState(() => maxMessageBytes());
-  const [roleIds, setRoleIds] = useState<any>({ witnesses: [], committee: [] });
-  const [donorRank, setDonorRank] = useState<any>({});
+  const [roleIds, setRoleIds] = useState<TrollboxRoles>({ witnesses: [], committee: [] });
+  const [donorRank, setDonorRank] = useState<Record<string, number>>({});
 
   // Monthly Referrer donor ranks (decorative only; mainnet only; failures
   // silently yield no badges). Same source as /monthly_referrer.html.
@@ -494,7 +621,7 @@ export default function Forum(properties: any) {
       if (url.searchParams.get(FORUM_CHANNEL_PARAM) === activeChannel) {
         return;
       }
-      url.searchParams.set(FORUM_CHANNEL_PARAM, activeChannel as any);
+      url.searchParams.set(FORUM_CHANNEL_PARAM, activeChannel);
       window.history.replaceState(
         { ...(window.history.state ?? {}), forumChannel: activeChannel },
         "",
@@ -585,7 +712,7 @@ export default function Forum(properties: any) {
   // merge it below. Short pages already terminate scans, so empty pages
   // are never fetched. Newest-first order is preserved because the tail
   // holds every object newer than the cache.
-  const maxIdRef = useRef<any>(null);
+  const maxIdRef = useRef<string | null>(null);
 
   // Load the active channel catalog while reads are supported.
   useEffect(() => {
@@ -599,8 +726,8 @@ export default function Forum(properties: any) {
     }
     setTopicsError(null);
     const loader = since
-      ? fetchForumTopicsTail(chain, probe.node, catalog, activeChannel as any, since)
-      : fetchForumTopics(chain, probe.node, catalog, activeChannel as any);
+      ? fetchForumTopicsTail(chain, probe.node, catalog, activeChannel, since)
+      : fetchForumTopics(chain, probe.node, catalog, activeChannel);
     loader
       .then((list) => {
         if (cancelled) {
@@ -610,8 +737,8 @@ export default function Forum(properties: any) {
           setTopics((prev) => {
             // Tail with nothing new previously still built a fresh
             // sorted+sliced array, invalidating every memo'd row.
-            const topicId = (t: any) => t?.id;
-            const desc = (a: any, b: any) => storageIdNum(b.id) - storageIdNum(a.id);
+            const topicId = (t: ForumTopic) => t?.id;
+            const desc = (a: ForumTopic, b: ForumTopic) => storageIdNum(b.id) - storageIdNum(a.id);
             const merged = stableMergeTail(prev, list, topicId, desc, 2000);
             if (merged !== prev) {
               maxIdRef.current = merged.length ? merged[0].id : since;
@@ -658,9 +785,9 @@ export default function Forum(properties: any) {
       return;
     }
     const fetchedKeys = new Set(topics.map((topic) => topic.key));
-    pruneHiddenForumTopics(chain, activeChannel as any, fetchedKeys);
-    pruneViewedForumTopics(chain, activeChannel as any, fetchedKeys);
-    pruneWatchedForumTopics(chain, activeChannel as any, fetchedKeys);
+    pruneHiddenForumTopics(chain, activeChannel, fetchedKeys);
+    pruneViewedForumTopics(chain, activeChannel, fetchedKeys);
+    pruneWatchedForumTopics(chain, activeChannel, fetchedKeys);
   }, [topics, topicsError, activeChannel, chain]);
 
   // Custom-operation fee schedule for this chain: base fee plus a
@@ -668,7 +795,7 @@ export default function Forum(properties: any) {
   // trollbox estimator: fee + price_per_kbyte * ceil(bytes / 1000)).
   const customFeeSchedule = useMemo(() => {
     const list = chain === "bitshares" ? _feeScheduleBTS : _feeScheduleTEST;
-    const found = (list || []).find((x: any) => x && x.id === CUSTOM_OPERATION_ID);
+    const found = (list || []).find((x) => x && x.id === CUSTOM_OPERATION_ID);
     return {
       fee: found?.data?.fee ?? 0,
       pricePerKbyte: found?.data?.price_per_kbyte ?? 0,
@@ -754,7 +881,7 @@ export default function Forum(properties: any) {
     if (!catalog) {
       return;
     }
-    let attach = null;
+    let attach: AttachmentShape | null = null;
     if (pendingAttach) {
       const shape = validateAttachmentShape(pendingAttach.attach);
       if (!shape) {
@@ -803,8 +930,8 @@ export default function Forum(properties: any) {
         },
       ]);
       setShowDialog(true);
-    } catch (error: any) {
-      setComposeError(error?.message ?? String(error));
+    } catch (error) {
+      setComposeError((error as Error | null)?.message ?? String(error));
     }
   };
 
@@ -875,7 +1002,7 @@ export default function Forum(properties: any) {
       blocklist.users.length
         ? new Set(blocklist.users)
         : null;
-    const isCommitteeBlocked = (account: any) => {
+    const isCommitteeBlocked = (account: string) => {
       if (!committeeBlocked || !account) {
         return false;
       }
@@ -971,14 +1098,14 @@ export default function Forum(properties: any) {
     setCheckingUnread(true);
     (async () => {
       const viewed = (viewedForumTopics && viewedForumTopics[chain]) || [];
-      const cursors: any = {};
+      const cursors: Record<string, string | null> = {};
       for (const v of viewed) {
         if (v.channel === activeChannel) {
           cursors[v.key] = v.lastReplyId ?? null;
         }
       }
       const slice = watchingTopics.slice(0, 20);
-      const counts: any = {};
+      const counts: Record<string, number> = {};
       for (const topic of slice) {
         if (cancelled) {
           return;
@@ -999,7 +1126,7 @@ export default function Forum(properties: any) {
         }
       }
       if (!cancelled) {
-        setUnreadCounts((prev: any) => stableRecord(prev, counts));
+        setUnreadCounts((prev) => stableRecord(prev, counts));
         setCheckingUnread(false);
       }
     })();
@@ -1014,7 +1141,7 @@ export default function Forum(properties: any) {
   // Resolve attachments to display metadata using trusted lists only.
   // Unresolvable attachments yield no badge (never render raw payload).
   const attachMetas = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, ResolvedAttachment> = {};
     for (const topic of visibleTopics) {
       if (topic.attach) {
         const meta = resolveAttachmentMeta(topic.attach, {
@@ -1030,7 +1157,7 @@ export default function Forum(properties: any) {
   }, [visibleTopics, chainAssets, chainPools]);
 
   const attachBadgeLabel = useCallback(
-    (meta: any) =>
+    (meta: ResolvedAttachment) =>
       meta.type === "barter"
         ? t("Trollbox:attachTypeBarter", "Barter")
         : meta.label,
@@ -1038,7 +1165,7 @@ export default function Forum(properties: any) {
   );
 
   const attachTitleFor = useCallback(
-    (topic: any) => {
+    (topic: ForumTopic) => {
       const meta = attachMetas[topic.key];
       if (!meta) {
         return undefined;
@@ -1072,24 +1199,24 @@ export default function Forum(properties: any) {
   const topDonorTitle = t("Forum:topDonorBadgeTitle", "Top donor #{{rank}}");
 
   const handleOpenTopic = useCallback(
-    (topic: any) => {
+    (topic: ForumTopic) => {
       window.location.assign(threadUrl(activeChannel, topic.key));
     },
     [activeChannel]
   );
-  const handleBlockUser = useCallback((topic: any) => {
+  const handleBlockUser = useCallback((topic: ForumTopic) => {
     if (!topic || !topic.account) {
       return;
     }
     setBlockTarget(topic);
   }, []);
   const handleHideTopic = useCallback(
-    (topic: any) => {
+    (topic: ForumTopic) => {
       if (!topic || !topic.key || topic.account === currentUserId) {
         return;
       }
       hideForumTopic(chain, {
-        channel: activeChannel as any,
+        channel: activeChannel,
         key: topic.key,
         account: topic.account,
         title: topic.title,
@@ -1099,7 +1226,7 @@ export default function Forum(properties: any) {
     [chain, activeChannel, currentUserId]
   );
   const handleConfirmBlock = useCallback(() => {
-    setBlockTarget((target: any) => {
+    setBlockTarget((target) => {
       if (target && target.account) {
         addBlockedUser(chain, {
           name: target.displayAuthor,
@@ -1260,7 +1387,7 @@ export default function Forum(properties: any) {
       ) : null}
 
       <Tabs
-        value={activeChannel as any}
+        value={activeChannel}
         onValueChange={(v) => {
           setActiveChannel(v);
           setTopics([]);
@@ -1746,10 +1873,10 @@ export default function Forum(properties: any) {
               usr={currentUser}
               assets={chainAssets}
               marketSearch={chainMarketSearch}
-              pools={chainPools}
+              pools={chainPools as unknown as React.ComponentProps<typeof TrollboxAttachDialog>["pools"]}
               allowedTypes={FORUM_ATTACH_TYPES}
               initialValue={pendingAttach}
-              onAttach={(picked: any) => setPendingAttach(picked)}
+              onAttach={(picked) => setPendingAttach(picked)}
             />
           </CardContent>
         </Card>

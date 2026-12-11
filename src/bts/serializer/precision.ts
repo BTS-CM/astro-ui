@@ -1,14 +1,17 @@
 import v from "./SerializerValidation";
 
+/** Values the precision helpers accept: decimal strings, numbers or bigints. */
+type NumberLike = bigint | number | string;
+
 // _internal is for low-level transaction code
 // @lat: [[bts-serializer#Support modules]]
 const _internal = {
   // Warning: Long operations may over-flow without detection
   to_long64(
-    number_or_string: any,
-    precision: any,
+    number_or_string: NumberLike,
+    precision: NumberLike,
     error_info = ""
-  ) {
+  ): bigint {
     v.required(number_or_string, "number_or_string " + error_info);
     v.required(precision, "precision " + error_info);
     return v.to_long(
@@ -21,16 +24,16 @@ const _internal = {
   },
 
   decimal_precision_string(
-    number: any,
-    precision: any,
+    number: NumberLike,
+    precision: NumberLike,
     error_info = ""
-  ) {
+  ): string {
     v.required(number, "number " + error_info);
     v.required(precision, "precision " + error_info);
 
     const number_string = v.to_string(number);
     const trimmed = number_string.trim();
-    precision = v.to_number(precision);
+    precision = v.to_number(precision) as number;
 
     // remove leading zeros (not suffixing)
     const number_parts = trimmed.match(/^-?0*([0-9]*)\.?([0-9]*)$/);
@@ -78,19 +81,19 @@ const _my = {
   // See http://cryptocoinjs.com/modules/misc/bigi/#example
 
   to_bigint64(
-    number_or_string: any,
-    precision: any,
+    number_or_string: NumberLike,
+    precision: NumberLike,
     error_info = ""
-  ) {
+  ): bigint {
     return _internal.to_long64(number_or_string, precision, error_info);
   },
 
   // 101 string or long with a precision of 2 returns "1.01"
   to_string64(
-    number_or_string: any,
-    precision: any,
+    number_or_string: NumberLike,
+    precision: NumberLike,
     error_info = ""
-  ) {
+  ): string {
     v.required(number_or_string, error_info);
     v.number(precision, error_info);
     const number_long = v.to_long(number_or_string, error_info);

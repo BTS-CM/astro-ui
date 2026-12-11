@@ -1,8 +1,15 @@
 import React from "react";
+import type { ComponentType, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance } from "@/lib/i18n";
 
-const STEP_COLORS = {
+interface StepColors {
+  icon: string;
+  badge: string;
+  border: string;
+}
+
+const STEP_COLORS: Record<number | string, StepColors> = {
   1: { icon: "bg-[hsl(var(--accent-1)/0.15)] text-[hsl(var(--accent-1-fg))] ring-[hsl(var(--accent-1)/0.3)]", badge: "bg-[hsl(var(--accent-1)/0.15)] text-[hsl(var(--accent-1-fg))]", border: "border-[hsl(var(--accent-1)/0.2)]" },
   2: { icon: "bg-[hsl(var(--accent-3)/0.15)] text-[hsl(var(--accent-3-fg))] ring-[hsl(var(--accent-3)/0.3)]", badge: "bg-[hsl(var(--accent-3)/0.15)] text-[hsl(var(--accent-3-fg))]", border: "border-[hsl(var(--accent-3)/0.2)]" },
   3: { icon: "bg-[hsl(var(--accent-warning)/0.15)] text-[hsl(var(--accent-warning-fg))] ring-[hsl(var(--accent-warning)/0.3)]", badge: "bg-[hsl(var(--accent-warning)/0.15)] text-[hsl(var(--accent-warning-fg))]", border: "border-[hsl(var(--accent-warning)/0.2)]" },
@@ -11,10 +18,20 @@ const STEP_COLORS = {
   6: { icon: "bg-[hsl(var(--accent-2)/0.15)] text-[hsl(var(--accent-2-fg))] ring-[hsl(var(--accent-2)/0.3)]", badge: "bg-[hsl(var(--accent-2)/0.15)] text-[hsl(var(--accent-2-fg))]", border: "border-[hsl(var(--accent-2)/0.2)]" },
 };
 
+interface SectionHeaderProps {
+  icon: ComponentType<{ className?: string }>;
+  title: ReactNode;
+  description?: ReactNode;
+  step?: number | string;
+  optional?: boolean;
+  recommended?: boolean;
+  right?: ReactNode;
+}
+
 // @lat: [[ui-components#Asset creation forms]]
-export default function SectionHeader({ icon: Icon, title, description, step, optional, recommended, right }: any) {
+export default function SectionHeader({ icon: Icon, title, description, step, optional, recommended, right }: SectionHeaderProps) {
   const { t } = useTranslation("AssetCommon", { i18n: i18nInstance });
-  const colors = (STEP_COLORS as any)[step] || STEP_COLORS[1];
+  const colors = STEP_COLORS[step as number] || STEP_COLORS[1];
   return (
     <div className="flex items-start gap-4 border-b border-border px-6 sm:px-8 py-5">
       <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 " + colors.icon}>

@@ -29,8 +29,37 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { asset } from "@/bts/serializer/operations";
 
+/** Legacy props spread onto plain elements (rendered as DOM attributes). */
+interface LegacyLinkVariant {
+  variant?: "link";
+}
+
+interface LegacyInputLabel {
+  label?: string;
+}
+
+/** Minimal asset fields the placeholder reads while details load. */
+interface PlaceholderAsset {
+  id?: string;
+  symbol: string;
+}
+
+/** `marketSearch` rows: symbol `s` plus the asset id. */
+interface PlaceholderMarketRow {
+  id?: string;
+  s: string;
+}
+
+interface MarketPlaceholderProps {
+  usr: { chain: string };
+  assetA?: string | null;
+  assetB?: string | null;
+  assets: PlaceholderAsset[];
+  marketSearch: PlaceholderMarketRow[];
+}
+
 // @lat: [[ui-components#Trading and market components]]
-export default function MarketPlaceholder(properties: any) {
+export default function MarketPlaceholder(properties: MarketPlaceholderProps) {
   const { usr, assetA, assetB, assets, marketSearch } = properties;
 
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
@@ -40,20 +69,20 @@ export default function MarketPlaceholder(properties: any) {
   };
 
   const assetAData = useMemo(
-    () => assets.find((a: any) => a.symbol === assetA),
+    () => assets.find((a) => a.symbol === assetA),
     [assets, assetA]
   );
   const assetBData = useMemo(
-    () => assets.find((a: any) => a.symbol === assetB),
+    () => assets.find((a) => a.symbol === assetB),
     [assets, assetB]
   );
 
   const assetAMarketSearch = useMemo(
-    () => marketSearch.find((a: any) => a.s === assetA),
+    () => marketSearch.find((a) => a.s === assetA),
     [marketSearch, assetA]
   );
   const assetBMarketSearch = useMemo(
-    () => marketSearch.find((a: any) => a.s === assetB),
+    () => marketSearch.find((a) => a.s === assetB),
     [marketSearch, assetB]
   );
 
@@ -113,7 +142,7 @@ export default function MarketPlaceholder(properties: any) {
                         {t("MarketPlaceholder:priceLabel")}
                       </div>
                       <div className="text-muted-foreground text-right">
-                        <span {...({ variant: "link" } as any)}>?</span>
+                        <span {...({ variant: "link" } as LegacyLinkVariant)}>?</span>
                       </div>
                     </div>
                     <div className="col-span-1">
@@ -172,7 +201,7 @@ export default function MarketPlaceholder(properties: any) {
                     <div className="col-span-1">
                       <Input
                         disabled
-                        {...({ label: t("MarketPlaceholder:feeInputLabel") } as any)}
+                        {...({ label: t("MarketPlaceholder:feeInputLabel") } as LegacyInputLabel)}
                       />
                     </div>
                     <div className="col-span-1 text-sm">

@@ -1,9 +1,12 @@
 import Apis from "@/bts/ws/ApiInstances";
 import chain_store from "@/bts/chain/ChainStore";
+import type { ChainObject } from "@/bts/chain/ChainStore";
 import { acquireChainStore, nodeUrlFor } from "@/bts/chain/chainStoreReady";
 import { getObjects } from "@/nanoeffects/src/common";
+import type { ChainApi, ChainConfigMap } from "@/nanoeffects/src/common";
 import { chains } from "@/config/chains";
 import { subscribeSharedTopic } from "@/lib/liveShare";
+import type { DynamicGlobalProperties } from "@/types/chain";
 
 /**
  * Live blocks subscription - replaces the Electron main-process polling
@@ -28,7 +31,28 @@ const LOOKBACK_CHUNK = 10;
 
 export interface RecentBlock {
   block: number;
-  [key: string]: any;
+  [key: string]: unknown;
+}
+
+/** Loose view of the cached 2.1.0 object: head fields are numbers when present. */
+interface CachedHeadObject extends ChainObject {
+  head_block_number?: number;
+  block_number?: number;
+  head_block_num?: number;
+}
+
+/**
+ * Signed graphene block as returned by `get_block` or pushed by
+ * `set_block_applied_callback`. Payload completeness varies per node.
+ */
+export interface SignedBlock {
+  id?: string;
+  block?: number;
+  witness?: string;
+  transactions?: unknown[];
+  timestamp?: string;
+  previous?: string;
+  [key: string]: unknown;
 }
 
 // @lat: [[data-layer#Live subscriptions]]
@@ -59,25 +83,25 @@ export interface RecentBlocksSubscription {
 
 // @lat: [[data-layer#Live subscriptions]]
 function chunkedGetBlocks(
-  api: any,
+  api: ChainApi,
   from: number,
   to: number,
   chunkSize: number
-): Promise<any[]> {
+): Promise<(RecentBlock | null)[]> {
   const nums: number[] = [];
   for (let n = Math.max(1, from); n <= to; n++) nums.push(n);
 
-  const results: any[] = [];
+  const results: (RecentBlock | null)[] = [];
   const runChunk = async (chunk: number[]) => {
     return Promise.all(
-      chunk.map((n) => api.db_api().exec("get_block", [n]).catch(() => null))
+      chunk.map((n) => api.db_api().exec<SignedBlock>("get_block", [n]).catch(() => null))
     );
   };
 
   return (async () => {
     for (let i = 0; i < nums.length; i += chunkSize) {
       const chunkResults = await runChunk(nums.slice(i, i + chunkSize));
-      chunkResults.forEach((blk: any, idx: number) => {
+      chunkResults.forEach((blk, idx) => {
         results.push(blk ? { ...blk, block: nums[i + idx] } : null);
       });
     }
@@ -86,7 +110,7 @@ function chunkedGetBlocks(
 }
 
 // @lat: [[data-layer#Live subscriptions]]
-export function toEmitBatch(results: any[]): RecentBlock[] {
+export function toEmitBatch(results: (RecentBlock | null)[]): RecentBlock[] {
   return results.filter(Boolean) as RecentBlock[];
 }
 
@@ -94,7 +118,7 @@ export function toEmitBatch(results: any[]): RecentBlock[] {
 export async function subscribeRecentBlocks(
   chain: string,
   onUpdate: (blocks: RecentBlock[]) => void,
-  onError: (e: any) => void,
+  onError: (e: unknown) => void,
   lookback: number = 30,
   specificNode?: string | null
 ): Promise<RecentBlocksSubscription> {
@@ -147,11 +171,11 @@ export async function subscribeRecentBlocks(
 async function subscribeRecentBlocksDirect(
   chain: string,
   onUpdate: (blocks: RecentBlock[]) => void,
-  onError: (e: any) => void,
+  onError: (e: unknown) => void,
   lookback: number = 30,
   specificNode?: string | null
 ): Promise<RecentBlocksSubscription> {
-  const testnet = (chains as any)[chain]?.testnet;
+  const testnet = (chains as ChainConfigMap)[chain]?.testnet;
 
   // Testnet fallback: use nanoeffects getObjects polling instead of
   // ChainStore set_block_applied_callback (which fails on testnet with
@@ -159,9 +183,9 @@ async function subscribeRecentBlocksDirect(
   // and removal is disallowed").
   if (testnet) {
     // Fetch recent blocks via getObjects polling (chunked 10 per call for testnet)
-    let objs: any[] = [];
+    let objs: ChainObject[] = [];
     try {
-      objs = await getObjects(chain, [], specificNode);
+      objs = await getObjects<ChainObject>(chain, [], specificNode);
     } catch (e) {
       console.log("BlocksLive testnet fallback getObjects error", e);
       onError(e);
@@ -170,8 +194,8 @@ async function subscribeRecentBlocksDirect(
     if (objs && objs.length) {
       // Convert block objects to RecentBlock format
       const blocks: RecentBlock[] = objs
-        .filter((o: any) => o && o.id && o.id.startsWith("2."))
-        .map((o: any) => ({
+        .filter((o) => o && o.id && o.id.startsWith("2."))
+        .map((o) => ({
           block: blockNumberFromId(o.id) || 0,
           ...o,
         }));
@@ -205,12 +229,15 @@ async function subscribeRecentBlocksDirect(
   let unsubscribed = false;
   let lastSeenBlock = 0;
   let trustedHead = 0;
-  let gapHealTimer: any = null;
+  let gapHealTimer: ReturnType<typeof setTimeout> | null = null;
 
   const readCachedHead = (): number => {
     try {
-      const dyn: any = chain_store.getObject("2.1.0");
-      if (dyn && dyn !== true) {
+      const dyn = chain_store.getObject("2.1.0") as
+        | CachedHeadObject
+        | null
+        | undefined;
+      if (dyn && (dyn as unknown) !== true) {
         const num =
           dyn.head_block_number ??
           dyn.block_number ??
@@ -226,9 +253,9 @@ async function subscribeRecentBlocksDirect(
   readCachedHead();
   if (!trustedHead) {
     try {
-      const gp: any = await api
+      const gp = await api
         .db_api()
-        .exec("get_dynamic_global_properties", []);
+        .exec<DynamicGlobalProperties>("get_dynamic_global_properties", []);
       trustedHead = gp?.head_block_number ?? 0;
     } catch (e) {
       console.log("BlocksLive head sync error", e);
@@ -281,9 +308,9 @@ async function subscribeRecentBlocksDirect(
     try {
       // refresh trusted head via RPC (cache may be cold/lagging)
       try {
-        const gp: any = await api
+        const gp = await api
           .db_api()
-          .exec("get_dynamic_global_properties", []);
+          .exec<DynamicGlobalProperties>("get_dynamic_global_properties", []);
         if (gp?.head_block_number > trustedHead) trustedHead = gp.head_block_number;
       } catch {}
 
@@ -311,9 +338,9 @@ async function subscribeRecentBlocksDirect(
   const fetchCanonicalBlock = async (
     num: number,
     attemptsLeft: number = 2
-  ): Promise<any | null> => {
+  ): Promise<SignedBlock | null> => {
     try {
-      const fetched = await api.db_api().exec("get_block", [num]);
+      const fetched = await api.db_api().exec<SignedBlock>("get_block", [num]);
       if (fetched && (fetched.witness || Array.isArray(fetched.transactions))) {
         return fetched;
       }
@@ -333,7 +360,7 @@ async function subscribeRecentBlocksDirect(
     }
   };
 
-  const appliedCallback = async (signedBlock: any) => {
+  const appliedCallback = async (signedBlock: SignedBlock) => {
     if (unsubscribed || !signedBlock) return;
 
     if (!loggedNoticeShape) {
@@ -353,7 +380,7 @@ async function subscribeRecentBlocksDirect(
     const derived =
       typeof signedBlock.block === "number"
         ? signedBlock.block
-        : blockNumberFromId(signedBlock.id);
+        : blockNumberFromId(signedBlock.id as string);
 
     // Monotonic counter, reconciled with any trustworthy signal:
     // prefer derived ids, else increment past what we've already emitted.

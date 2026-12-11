@@ -39,9 +39,83 @@ import { Button } from "@/components/ui/button";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+import type { TFunction } from "i18next";
+import type { Asset } from "@/types/chain";
+
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type RowBaseProps = {
+  ariaAttributes: {
+    "aria-posinset": number;
+    "aria-setsize": number;
+    role: "listitem";
+  };
+  index: number;
+  style: React.CSSProperties;
+};
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  style?: React.CSSProperties;
+  overscanCount?: number;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>
+) => React.ReactElement;
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Content-collection asset summary (src/content.config.ts `assetSchema`). */
+interface ContentAsset {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  market_fee_percent: number;
+  max_market_fee: number | string;
+  max_supply: number | string;
+  bitasset_data_id?: string;
+}
+
+/** Content-collection liquidity-pool summary (src/content.config.ts `poolSchema`). */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+/** Persisted blocklist shape (`$blockList`). */
+interface StoredBlocklist {
+  users: string[];
+  timestamp: number;
+}
+
+interface RowHyperlinkProps {
+  id: string;
+  share_asset_symbol: string;
+  asset_a_symbol: string;
+  asset_b_symbol: string;
+}
 
 // @lat: [[ui-components#Market detail components]]
 function RowHyperlink({
@@ -49,7 +123,7 @@ function RowHyperlink({
     share_asset_symbol,
     asset_a_symbol,
     asset_b_symbol,
-  }: any) {
+  }: RowHyperlinkProps) {
     return (
       <>
         <div className="hidden md:grid md:grid-cols-10 hover:bg-accent">
@@ -84,7 +158,14 @@ function RowHyperlink({
     );
   }
 
-const PoolRowA = React.memo(function PoolRowA({ index, style, pools, t }: any) {
+interface PoolRowProps {
+  index: number;
+  style: React.CSSProperties;
+  pools: PoolSummary[];
+  t: TFunction;
+}
+
+const PoolRowA = React.memo(function PoolRowA({ index, style, pools, t }: PoolRowProps) {
     const pool = pools[index];
     const link = `/swap.html?pool=${pool.id}`;
     return (
@@ -120,7 +201,7 @@ const PoolRowA = React.memo(function PoolRowA({ index, style, pools, t }: any) {
     );
   });
 
-const PoolRowB = React.memo(function PoolRowB({ index, style, pools, t }: any) {
+const PoolRowB = React.memo(function PoolRowB({ index, style, pools, t }: PoolRowProps) {
     const pool = pools[index];
     const link = `/swap.html?pool=${pool.id}`;
     return (
@@ -156,7 +237,7 @@ const PoolRowB = React.memo(function PoolRowB({ index, style, pools, t }: any) {
     );
   });
 
-const PoolRowMarket = React.memo(function PoolRowMarket({ index, style, pools, t }: any) {
+const PoolRowMarket = React.memo(function PoolRowMarket({ index, style, pools, t }: PoolRowProps) {
     const pool = pools[index];
     const link = `/swap.html?pool=${pool.id}`;
     return (
@@ -192,39 +273,59 @@ const PoolRowMarket = React.memo(function PoolRowMarket({ index, style, pools, t
     );
   });
 
+interface PoolDialogsProps {
+  assetA: string;
+  assetB: string;
+  assetAData: Asset;
+  assetBData: Asset;
+  chain: string;
+  _assetsBTS?: ContentAsset[];
+  _assetsTEST?: ContentAsset[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+}
+
+interface PoolDialogProps {
+  title: string;
+  poolArray: PoolSummary[] | undefined;
+  dialogTitle: string;
+  dialogDescription: string;
+  type: "A" | "B" | "Market";
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function PoolDialogs(properties: any) {
+export default function PoolDialogs(properties: PoolDialogsProps) {
   const { assetA, assetB, assetAData, assetBData, chain } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as StoredBlocklist
   );
 
   const { _assetsBTS, _assetsTEST, _poolsBTS, _poolsTEST } = properties;
 
   useInitCache(chain ?? "bitshares", []);
 
-  const assets = useMemo(() => {
+  const assets = useMemo<ContentAsset[]>(() => {
     if (chain && (_assetsBTS || _assetsTEST)) {
-      return chain === "bitshares" ? _assetsBTS : _assetsTEST;
+      return chain === "bitshares" ? _assetsBTS! : _assetsTEST!;
     }
     return [];
   }, [_assetsBTS, _assetsTEST, chain]);
 
-  const pools = useMemo(() => {
+  const pools = useMemo<PoolSummary[]>(() => {
     if (!chain || (!_poolsBTS && !_poolsTEST)) {
       return [];
     }
 
     if (chain !== "bitshares") {
-      return _poolsTEST;
+      return _poolsTEST!;
     }
 
-    const relevantPools = _poolsBTS.filter((pool: any) => {
+    const relevantPools = _poolsBTS!.filter((pool: PoolSummary) => {
       const poolShareAsset = assets.find(
-        (asset: any) => asset.id === pool.share_asset_id
+        (asset: ContentAsset) => asset.id === pool.share_asset_id
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
@@ -235,15 +336,15 @@ export default function PoolDialogs(properties: any) {
     return relevantPools;
   }, [assets, _poolsBTS, _poolsTEST, chain]);
 
-  const [assetAPools, setAssetAPools] = useState<any>();
-  const [assetBPools, setAssetBPools] = useState<any>();
-  const [assetMarketPools, setAssetMarketPools] = useState<any>();
+  const [assetAPools, setAssetAPools] = useState<PoolSummary[]>();
+  const [assetBPools, setAssetBPools] = useState<PoolSummary[]>();
+  const [assetMarketPools, setAssetMarketPools] = useState<PoolSummary[]>();
 
   useEffect(() => {
     function fetchAssetAPools() {
       //console.log("Processing asset A pools");
       const foundPools = pools.filter(
-        (pool: any) =>
+        (pool: PoolSummary) =>
           pool.asset_a_symbol === assetA || pool.asset_b_symbol === assetA
       );
       setAssetAPools(foundPools);
@@ -257,7 +358,7 @@ export default function PoolDialogs(properties: any) {
     function fetchAssetBPools() {
       //console.log("Processing asset B pools");
       const foundPools = pools.filter(
-        (pool: any) =>
+        (pool: PoolSummary) =>
           pool.asset_a_symbol === assetB || pool.asset_b_symbol === assetB
       );
       setAssetBPools(foundPools);
@@ -273,7 +374,7 @@ export default function PoolDialogs(properties: any) {
       // Searching for market matching pools
       //console.log("Processing asset market pools");
       const foundPools = pools.filter(
-        (pool: any) =>
+        (pool: PoolSummary) =>
           (pool.asset_a_symbol === assetA && pool.asset_b_symbol === assetB) ||
           (pool.asset_a_symbol === assetB && pool.asset_b_symbol === assetA)
       );
@@ -291,7 +392,7 @@ export default function PoolDialogs(properties: any) {
     dialogTitle,
     dialogDescription,
     type,
-  }: any) {
+  }: PoolDialogProps) {
     if (!poolArray) {
       return (
         <Card>
@@ -315,8 +416,8 @@ export default function PoolDialogs(properties: any) {
       );
     }
 
-    let PoolRow;
-    let poolsForRow;
+    let PoolRow: React.ComponentType<PoolRowProps>;
+    let poolsForRow: PoolSummary[] | undefined;
     if (type === "A") {
       PoolRow = PoolRowA;
       poolsForRow = assetAPools;
@@ -328,7 +429,9 @@ export default function PoolDialogs(properties: any) {
       poolsForRow = assetMarketPools;
     }
 
-    const rowProps = useMemo(() => ({ pools: poolsForRow, t }), [poolsForRow, t]);
+    // poolArray is the same array as poolsForRow for every type, so a
+    // non-empty poolArray guarantees poolsForRow is defined.
+    const rowProps = useMemo(() => ({ pools: poolsForRow!, t }), [poolsForRow, t]);
 
     return (
       <Dialog>

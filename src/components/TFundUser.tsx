@@ -5,9 +5,16 @@ import React, {
   useEffect,
   useCallback,
 } from "react";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -59,9 +66,10 @@ import {
 } from "lucide-react";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createEverySameTFundStore } from "@/nanoeffects/SameTFunds.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import { createEverySameTFundStore, type SameTFund } from "@/nanoeffects/SameTFunds.ts";
+import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
+import type { Asset } from "@/types/chain";
 
 import { $currentUser } from "@/stores/users.ts";
 
@@ -77,7 +85,71 @@ import { cn } from "@/lib/utils";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import LimitOrderWizard from "./Market/LimitOrderWizard.tsx";
 
-const STEP_ACCENTS = {
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Global parameter row (`_globalParamsBTS` / `_globalParamsTEST`). */
+interface GlobalParam {
+  id: number;
+  data?: { fee?: number; [key: string]: unknown };
+}
+
+/** Props injected by the hosting Astro page. */
+interface TFundUserProps {
+  _assetsBTS?: Asset[];
+  _assetsTEST?: Asset[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _globalParamsBTS?: GlobalParam[];
+  _globalParamsTEST?: GlobalParam[];
+}
+
+/** A SameT borrow position being drafted. */
+interface BorrowPosition {
+  id: string;
+  asset_id: string;
+  borrow_amount: number;
+  fee_rate: number;
+}
+
+/** One drafted limit-order operation (read-only view of the wizard row). */
+interface OperationEntry {
+  id: string;
+  final_asset_purchased?: string;
+  final_asset_sold?: string;
+  final_buy_amount?: string | number;
+  final_price?: number | string;
+  sell_price: {
+    base: { asset_id: string };
+    quote: { asset_id: string };
+  };
+  [key: string]: unknown;
+}
+
+/** Wallet balance with display bookkeeping. */
+interface UpdatedBalance {
+  asset_id: string;
+  amount: number;
+  symbol: string;
+  display?: boolean;
+}
+
+/** Estimated market fee per asset. */
+interface MarketFee {
+  symbol: string;
+  fee: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type BlockListState = ReturnType<typeof $blockList.get>;
+type WizardProps = React.ComponentProps<typeof LimitOrderWizard>;
+
+const STEP_ACCENTS: Record<number, { bar: string; glow: string; border: string; text: string; bg: string }> = {
   1: {
     bar: "from-[hsl(var(--accent-1)/0.8)] via-[hsl(var(--accent-1)/0.8)] to-[hsl(var(--accent-1)/0.8)]",
     glow: "bg-[hsl(var(--accent-1)/0.1)]",
@@ -102,17 +174,19 @@ const STEP_ACCENTS = {
 };
 
 // @lat: [[ui-components#DeFi components]]
-export default function TFundUser(properties: any) {
+export default function TFundUser(properties: TFundUserProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a store value.
+    () => true as unknown as BlockListState
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -125,16 +199,16 @@ export default function TFundUser(properties: any) {
     _globalParamsTEST,
   } = properties;
 
-  const [sameTFunds, setSameTFunds] = useState<any>();
+  const [sameTFunds, setSameTFunds] = useState<SameTFund[]>();
   const [loadingFunds, setLoadingFunds] = useState(true);
-  const [lenderAccounts, setLenderAccounts] = useState<any[]>([]);
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [lenderAccounts, setLenderAccounts] = useState<{ id: string; name: string }[]>([]);
+  const [usrBalances, setUsrBalances] = useState<AccountBalanceAmount[]>();
 
-  const [borrowPositions, setBorrowPositions] = useState<any[]>([]);
-  const [operations, setOperations] = useState<any[]>([]);
+  const [borrowPositions, setBorrowPositions] = useState<BorrowPosition[]>([]);
+  const [operations, setOperations] = useState<OperationEntry[]>([]);
 
-  const [sellingAsset, setSellingAsset] = useState<any>(null);
-  const [buyingAsset, setBuyingAsset] = useState<any>(null);
+  const [sellingAsset, setSellingAsset] = useState<string | null>(null);
+  const [buyingAsset, setBuyingAsset] = useState<string | null>(null);
 
   const [addOperationDialog, setAddOperationDialog] = useState(false);
   const [deeplinkDialog, setDeeplinkDialog] = useState(false);
@@ -148,9 +222,9 @@ export default function TFundUser(properties: any) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const globalParams = useMemo(() => {
+  const globalParams = useMemo((): GlobalParam[] => {
     if (_chain && (_globalParamsBTS || _globalParamsTEST)) {
-      return _chain === "bitshares" ? _globalParamsBTS : _globalParamsTEST;
+      return _chain === "bitshares" ? _globalParamsBTS! : _globalParamsTEST!;
     }
     return [];
   }, [_globalParamsBTS, _globalParamsTEST, _chain]);
@@ -160,34 +234,34 @@ export default function TFundUser(properties: any) {
   const [sameTFundRepayFee, setSameTFundRepayFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const fee1 = globalParams.find((x: any) => x.id === 1);
-      const finalFee = humanReadableFloat(fee1.data.fee, 5);
+      const fee1 = globalParams.find((x) => x.id === 1);
+      const finalFee = humanReadableFloat(fee1!.data!.fee as number, 5);
       setLimitOrderFee(finalFee);
 
-      const fee67 = globalParams.find((x: any) => x.id === 67);
-      const finalFee67 = humanReadableFloat(fee67.data.fee, 5);
+      const fee67 = globalParams.find((x) => x.id === 67);
+      const finalFee67 = humanReadableFloat(fee67!.data!.fee as number, 5);
       setSameTFundBorrowFee(finalFee67);
 
-      const fee68 = globalParams.find((x: any) => x.id === 68);
-      const finalFee68 = humanReadableFloat(fee68.data.fee, 5);
+      const fee68 = globalParams.find((x) => x.id === 68);
+      const finalFee68 = humanReadableFloat(fee68!.data!.fee as number, 5);
       setSameTFundRepayFee(finalFee68);
     }
   }, [globalParams]);
 
-  const assets = useMemo(() => {
+  const assets = useMemo((): Asset[] => {
     if (_chain && (_assetsBTS || _assetsTEST)) {
-      return _chain === "bitshares" ? _assetsBTS : _assetsTEST;
+      return _chain === "bitshares" ? _assetsBTS! : _assetsTEST!;
     }
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const marketSearch = useMemo(() => {
+  const marketSearch = useMemo((): MarketSearchAsset[] => {
     if (usr && usr.chain && (_marketSearchBTS || _marketSearchTEST)) {
       let _ref =
-        usr.chain === "bitshares" ? _marketSearchBTS : _marketSearchTEST;
+        usr.chain === "bitshares" ? _marketSearchBTS! : _marketSearchTEST!;
       return usr.chain === "bitshares" && blocklist && blocklist.users
         ? _ref.filter(
-            (asset: any) =>
+            (asset) =>
               !blocklist.users.includes(
                 toHex(
                   sha256(
@@ -206,24 +280,24 @@ export default function TFundUser(properties: any) {
   useEffect(() => {
     async function fetching() {
       setLoadingFunds(true);
-      const sameTFundsStore = createEverySameTFundStore([
+      const sameTFundsStore = createEverySameTFundStore<SameTFund[]>([
         _chain,
         currentNodeUrl || "",
       ]);
 
-      sameTFundsStore.subscribe(({data, error, loading}: any) => {
+      sameTFundsStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          let filteredData = data.filter((x: any) => x);
+          let filteredData = data.filter((x) => x);
           if (_chain === "bitshares") {
             filteredData = filteredData
               .filter(
-                (x: any) =>
+                (x) =>
                   !blocklist.users.includes(
                     toHex(sha256(utf8ToBytes(x.owner_account)))
                   )
               )
               .filter(
-                (x: any) => x.fee_rate < 500000
+                (x) => x.fee_rate < 500000
               );
           }
           setSameTFunds(filteredData);
@@ -239,7 +313,7 @@ export default function TFundUser(properties: any) {
 
   const allUserIDs = useMemo(() => {
     if (sameTFunds && sameTFunds.length) {
-      const uniqueIDs = new Set(sameTFunds.map((x: any) => x.owner_account));
+      const uniqueIDs = new Set(sameTFunds.map((x) => x.owner_account));
       return Array.from(uniqueIDs);
     }
     return [];
@@ -247,13 +321,13 @@ export default function TFundUser(properties: any) {
 
   useEffect(() => {
     async function fetching() {
-      const objectsStore = createObjectStore([
+      const objectsStore = createObjectStore<{ id: string; name: string }[]>([
         _chain,
         JSON.stringify(allUserIDs),
         currentNodeUrl || "",
       ]);
 
-      objectsStore.subscribe(({data, error, loading}: any) => {
+      objectsStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setLenderAccounts(data);
         }
@@ -268,15 +342,15 @@ export default function TFundUser(properties: any) {
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setUsrBalances(filteredData);
           }
@@ -287,7 +361,7 @@ export default function TFundUser(properties: any) {
   }, [usr]);
 
   const operationsJSON = useMemo(() => {
-    let _operationChain: any[] = [];
+    let _operationChain: Record<string, unknown>[] = [];
     if (
       !usr ||
       !usr.id ||
@@ -302,15 +376,15 @@ export default function TFundUser(properties: any) {
     borrowPositions.forEach((x) => {
       const _id = x.id;
       const _borrowAssetID = x.asset_id;
-      const _borrowAmount = parseFloat(x.borrow_amount);
+      const _borrowAmount = parseFloat(x.borrow_amount as unknown as string);
 
-      const _referenceFundAsset = assets.find((x: any) => x.id === _borrowAssetID);
+      const _referenceFundAsset = assets.find((x) => x.id === _borrowAssetID);
       _operationChain.push({
         borrower: usr.id,
         fund_id: _id,
         borrow_amount: {
-          amount: blockchainFloat(_borrowAmount, _referenceFundAsset.precision),
-          asset_id: _referenceFundAsset.id,
+          amount: blockchainFloat(_borrowAmount, _referenceFundAsset!.precision),
+          asset_id: _referenceFundAsset!.id,
         },
         extensions: {},
       });
@@ -318,33 +392,33 @@ export default function TFundUser(properties: any) {
 
     operations.forEach((operation) => {
       const _purchasedAsset = assets.find(
-        (x: any) => x.id === operation.final_asset_purchased
+        (x) => x.id === operation.final_asset_purchased
       );
       const _soldAsset = assets.find(
-        (x: any) => x.id === operation.final_asset_sold
+        (x) => x.id === operation.final_asset_sold
       );
       const date = new Date(Date.now() + 1 * 24 * 60 * 60 * 1000);
 
       const _amountToSell = blockchainFloat(
-        parseFloat(operation.final_buy_amount) *
-          parseFloat(operation.final_price),
-        _soldAsset.precision
+        parseFloat(operation.final_buy_amount as string) *
+          parseFloat(operation.final_price as string),
+        _soldAsset!.precision
       );
 
       const _amountToReceive = blockchainFloat(
-        parseFloat(operation.final_buy_amount),
-        _purchasedAsset.precision
+        parseFloat(operation.final_buy_amount as string),
+        _purchasedAsset!.precision
       );
 
       _operationChain.push({
         seller: usr.id,
         amount_to_sell: {
           amount: _amountToSell,
-          asset_id: _soldAsset.id,
+          asset_id: _soldAsset!.id,
         },
         min_to_receive: {
           amount: _amountToReceive,
-          asset_id: _purchasedAsset.id,
+          asset_id: _purchasedAsset!.id,
         },
         expiration: date,
         fill_or_kill: true,
@@ -355,10 +429,10 @@ export default function TFundUser(properties: any) {
     borrowPositions.forEach((x) => {
       const _id = x.id;
       const _borrowAssetID = x.asset_id;
-      const _borrowAmount = parseFloat(x.borrow_amount);
+      const _borrowAmount = parseFloat(x.borrow_amount as unknown as string);
       const _feeRate = x.fee_rate;
 
-      const _referenceFundAsset = assets.find((x: any) => x.id === _borrowAssetID);
+      const _referenceFundAsset = assets.find((x) => x.id === _borrowAssetID);
 
       const _feeAmount = (_borrowAmount * _feeRate) / 1000000;
 
@@ -366,12 +440,12 @@ export default function TFundUser(properties: any) {
         account: usr.id,
         fund_id: _id,
         repay_amount: {
-          amount: blockchainFloat(_borrowAmount, _referenceFundAsset.precision),
-          asset_id: _referenceFundAsset.id,
+          amount: blockchainFloat(_borrowAmount, _referenceFundAsset!.precision),
+          asset_id: _referenceFundAsset!.id,
         },
         fund_fee: {
-          amount: blockchainFloat(_feeAmount, _referenceFundAsset.precision),
-          asset_id: _referenceFundAsset.id,
+          amount: blockchainFloat(_feeAmount, _referenceFundAsset!.precision),
+          asset_id: _referenceFundAsset!.id,
         },
         extensions: {},
       });
@@ -380,7 +454,7 @@ export default function TFundUser(properties: any) {
     return _operationChain;
   }, [borrowPositions, operations, sameTFunds, usr]);
 
-  const [updatedBalances, setUpdatedBalances] = useState<any[]>([]);
+  const [updatedBalances, setUpdatedBalances] = useState<UpdatedBalance[]>([]);
   useEffect(() => {
     if (!borrowPositions || !usrBalances) {
       return;
@@ -397,30 +471,30 @@ export default function TFundUser(properties: any) {
       relevantAssetIds.add(operation.sell_price.quote.asset_id);
     });
 
-    const newBalances = usrBalances.map((balance: any) => {
-      const asset = assets.find((x: any) => x.id === balance.asset_id);
+    const newBalances: UpdatedBalance[] = usrBalances.map((balance) => {
+      const asset = assets.find((x) => x.id === balance.asset_id);
       return {
         asset_id: balance.asset_id,
-        amount: humanReadableFloat(balance.amount, asset.precision),
-        symbol: asset.symbol,
+        amount: humanReadableFloat(balance.amount as unknown as number, asset!.precision),
+        symbol: asset!.symbol,
         display: relevantAssetIds.has(balance.asset_id),
       };
     });
 
     borrowPositions.forEach((position) => {
-      const asset = assets.find((x: any) => x.id === position.asset_id);
-      const balance = newBalances.find((b: any) => b.asset_id === position.asset_id);
+      const asset = assets.find((x) => x.id === position.asset_id);
+      const balance = newBalances.find((b) => b.asset_id === position.asset_id);
       if (balance) {
         balance.amount = parseFloat(
           (
-            parseFloat(balance.amount) + parseFloat(position.borrow_amount)
-          ).toFixed(asset.precision)
+            parseFloat(balance.amount as unknown as string) + parseFloat(position.borrow_amount as unknown as string)
+          ).toFixed(asset!.precision)
         );
       } else {
         newBalances.push({
           asset_id: position.asset_id,
-          amount: parseFloat(position.borrow_amount),
-          symbol: asset.symbol,
+          amount: parseFloat(position.borrow_amount as unknown as string),
+          symbol: asset!.symbol,
           display: true,
         });
       }
@@ -432,32 +506,33 @@ export default function TFundUser(properties: any) {
       }
 
       const _purchasedAsset = assets.find(
-        (x: any) => x.id === operation.final_asset_purchased
+        (x) => x.id === operation.final_asset_purchased
       );
       const _soldAsset = assets.find(
-        (x: any) => x.id === operation.final_asset_sold
+        (x) => x.id === operation.final_asset_sold
       );
-      const buyAmount = parseFloat(operation.final_buy_amount);
+      const buyAmount = parseFloat(operation.final_buy_amount as string);
 
-      const sellAmount = buyAmount * parseFloat(operation.final_price);
-      const marketFeePercent = _purchasedAsset.market_fee_percent
-        ? _purchasedAsset.market_fee_percent / 10000
+      const sellAmount = buyAmount * parseFloat(operation.final_price as string);
+      const marketFeePercent = _purchasedAsset!.market_fee_percent
+        ? (_purchasedAsset!.market_fee_percent as number) / 10000
         : 0;
       const marketFee = buyAmount * marketFeePercent;
       const netBuyAmount = buyAmount - marketFee;
 
-      const sellBalance = newBalances.find((b: any) => b.asset_id === _soldAsset.id);
+      const sellBalance = newBalances.find((b) => b.asset_id === _soldAsset!.id);
       const buyBalance = newBalances.find(
-        (b: any) => b.asset_id === _purchasedAsset.id
+        (b) => b.asset_id === _purchasedAsset!.id
       );
 
       if (sellBalance) {
         sellBalance.amount -= sellAmount;
       } else {
         newBalances.push({
-          asset_id: operation.final_buy_amount,
+          // Pre-existing bug: the buy amount is stored as the asset id.
+          asset_id: operation.final_buy_amount as string,
           amount: -sellAmount,
-          symbol: _purchasedAsset.symbol,
+          symbol: _purchasedAsset!.symbol,
         });
       }
 
@@ -465,9 +540,9 @@ export default function TFundUser(properties: any) {
         buyBalance.amount += netBuyAmount;
       } else {
         newBalances.push({
-          asset_id: _purchasedAsset.id,
+          asset_id: _purchasedAsset!.id,
           amount: netBuyAmount,
-          symbol: _purchasedAsset.symbol,
+          symbol: _purchasedAsset!.symbol,
           display: true,
         });
       }
@@ -476,40 +551,40 @@ export default function TFundUser(properties: any) {
     setUpdatedBalances(newBalances);
   }, [operations, usrBalances, borrowPositions]);
 
-  const [marketFees, setMarketFees] = useState<any[]>([]);
+  const [marketFees, setMarketFees] = useState<MarketFee[]>([]);
   useEffect(() => {
     if (!operations.length || !assets.length) {
       setMarketFees([]);
       return;
     }
 
-    const totalFees: any = {};
+    const totalFees: Record<string, number> = {};
     operations.forEach((operation) => {
       const _purchasedAsset = assets.find(
-        (x: any) => x.id === operation.final_asset_purchased
+        (x) => x.id === operation.final_asset_purchased
       );
-      const buyAmount = parseFloat(operation.final_buy_amount);
+      const buyAmount = parseFloat(operation.final_buy_amount as string);
 
-      const marketFeePercent = _purchasedAsset.market_fee_percent
-        ? _purchasedAsset.market_fee_percent / 10000
+      const marketFeePercent = _purchasedAsset!.market_fee_percent
+        ? (_purchasedAsset!.market_fee_percent as number) / 10000
         : 0;
       const marketFee = buyAmount * marketFeePercent;
 
-      if (totalFees[_purchasedAsset.symbol]) {
-        totalFees[_purchasedAsset.symbol] += marketFee;
+      if (totalFees[_purchasedAsset!.symbol]) {
+        totalFees[_purchasedAsset!.symbol] += marketFee;
       } else {
-        totalFees[_purchasedAsset.symbol] = marketFee;
+        totalFees[_purchasedAsset!.symbol] = marketFee;
       }
     });
 
     const feesArray = Object.entries(totalFees)
       .map(([symbol, fee]) => ({
         symbol,
-        fee: parseFloat(fee as any).toFixed(
-          assets.find((x: any) => x.symbol === symbol).precision
+        fee: parseFloat(fee as unknown as string).toFixed(
+          assets.find((x) => x.symbol === symbol)!.precision
         ),
       }))
-      .filter(({ fee }) => (fee as any) > 0);
+      .filter(({ fee }) => (fee as unknown as number) > 0);
 
     setMarketFees(feesArray);
   }, [operations, assets]);
@@ -521,27 +596,27 @@ export default function TFundUser(properties: any) {
 
   // ─── Step 1: Fund Selection ────────────────────────────────────
   const accent1 = STEP_ACCENTS[1];
-  const FundRow = ({ index, style }: any) => {
-    let fund = sameTFunds[index];
+  const FundRow = ({ index, style }: RowComponentProps<{ sameTFunds: SameTFund[] | undefined }>) => {
+    let fund = sameTFunds![index];
 
     if (!fund || !assets || !assets.length) {
       return null;
     }
 
-    const asset = assets.find((x: any) => x.id === fund.asset_type);
+    const asset = assets.find((x) => x.id === fund.asset_type);
     const regex = assetAmountRegex(asset);
 
     const assetName = asset ? asset.symbol : fund.asset_type;
-    const balance = humanReadableFloat(fund.balance, asset.precision);
+    const balance = humanReadableFloat(fund.balance as number, asset!.precision);
     const feeRate = fund.fee_rate / 10000;
     const unpaidAmount = humanReadableFloat(
-      fund.unpaid_amount,
-      asset.precision
+      fund.unpaid_amount as number,
+      asset!.precision
     );
     const lender = lenderAccounts.find((x) => x.id === fund.owner_account);
     const available = balance - unpaidAmount;
 
-    const [borrowAmount, setBorrowAmount] = useState(
+    const [borrowAmount, setBorrowAmount] = useState<string | number>(
       borrowPositions.find((x) => x.id === fund.id)?.borrow_amount || 0
     );
     const [borrowPositionDialog, setBorrowPositionDialog] = useState(false);
@@ -588,7 +663,7 @@ export default function TFundUser(properties: any) {
                   </div>
                   <div className="font-mono text-xs tabular-nums text-foreground/85 col-span-1">
                     <span className="dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))] font-semibold">
-                      {parseFloat(available as any).toLocaleString(undefined, {
+                      {parseFloat(available as unknown as string).toLocaleString(undefined, {
                         maximumFractionDigits: asset ? asset.precision : 4,
                       })}
                     </span>{" "}
@@ -637,7 +712,7 @@ export default function TFundUser(properties: any) {
                 <div>
                   {t("TFundUser:amountAvailable")}:{" "}
                   <span className="font-mono font-semibold text-foreground/85">
-                    {parseFloat(available as any).toLocaleString(undefined, {
+                    {parseFloat(available as unknown as string).toLocaleString(undefined, {
                       maximumFractionDigits: asset ? asset.precision : 4,
                     })}{" "}
                     {assetName}
@@ -663,7 +738,7 @@ export default function TFundUser(properties: any) {
                     const value = e.currentTarget.value;
                     if (regex.test(value)) {
                       setBorrowAmount(
-                        (available as any) < value ? available : value
+                        available < (value as unknown as number) ? available : value
                       );
                     }
                   }}
@@ -687,7 +762,7 @@ export default function TFundUser(properties: any) {
                         }}
                         className={cn(
                           "px-2 py-1 rounded-md text-[10px] font-semibold uppercase tracking-wider border transition-all",
-                          parseFloat(borrowAmount) === available * pct
+                          parseFloat(borrowAmount as string) === available * pct
                             ? "border-[hsl(var(--accent-1)/0.4)] bg-[hsl(var(--accent-1)/0.2)] dark:text-[hsl(var(--accent-1-fg))] text-[hsl(var(--accent-1-fg))]"
                             : "border-border/60 bg-card/40 text-muted-foreground hover:border-[hsl(var(--accent-1)/0.3)] hover:bg-[hsl(var(--accent-1)/0.1)]"
                         )}
@@ -703,12 +778,12 @@ export default function TFundUser(properties: any) {
                 variant="outline"
                 className={cn(
                   "w-full h-11 rounded-xl font-semibold transition-all",
-                  borrowAmount > 0
+                  (borrowAmount as number) > 0
                     ? "border-[hsl(var(--accent-1)/0.4)] bg-[hsl(var(--accent-1)/0.1)] dark:text-[hsl(var(--accent-1-fg))] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.2)] hover:border-[hsl(var(--accent-1)/0.6)] hover:shadow-[0_0_24px_-6px_rgba(139,92,246,0.4)]"
                     : "border-border text-muted-foreground"
                 )}
                 onClick={() => {
-                  if (borrowAmount > 0) {
+                  if ((borrowAmount as number) > 0) {
                     setBorrowPositions((prevBorrowPositions) => {
                       const _borrows = [...prevBorrowPositions];
                       const existingBorrow = _borrows.find(
@@ -716,12 +791,12 @@ export default function TFundUser(properties: any) {
                       );
 
                       if (existingBorrow) {
-                        existingBorrow.borrow_amount = parseFloat(borrowAmount);
+                        existingBorrow.borrow_amount = parseFloat(borrowAmount as string);
                       } else {
                         _borrows.push({
                           id: fund.id,
                           asset_id: fund.asset_type,
-                          borrow_amount: parseFloat(borrowAmount),
+                          borrow_amount: parseFloat(borrowAmount as string),
                           fee_rate: fund.fee_rate,
                         });
                       }
@@ -742,7 +817,7 @@ export default function TFundUser(properties: any) {
                   }
                 }}
               >
-                {borrowAmount > 0
+                {(borrowAmount as number) > 0
                   ? t("TFundUser:submit")
                   : t("TFundUser:removeBorrow", "Remove")}
               </Button>
@@ -854,19 +929,19 @@ export default function TFundUser(properties: any) {
   );
 
   // ─── Borrow Positions ──────────────────────────────────────────
-  const BorrowPositionRow = ({ index, style }: any) => {
+  const BorrowPositionRow = ({ index, style }: RowComponentProps<{ borrowPositions: BorrowPosition[] }>) => {
     let _borrowPosition = borrowPositions[index];
 
     if (!_borrowPosition) {
       return null;
     }
 
-    const borrowAsset = assets.find((x: any) => x.id === _borrowPosition.asset_id);
-    const sameTFund = sameTFunds.find((x: any) => x.id === _borrowPosition.id);
-    const borrowAmount: any = parseFloat(_borrowPosition.borrow_amount);
+    const borrowAsset = assets.find((x) => x.id === _borrowPosition.asset_id);
+    const sameTFund = sameTFunds!.find((x) => x.id === _borrowPosition.id);
+    const borrowAmount = parseFloat(_borrowPosition.borrow_amount as unknown as string);
     const feeRate = sameTFund ? sameTFund.fee_rate : 0;
-    const feeAmount = ((parseFloat(borrowAmount) * feeRate) / 1000000).toFixed(
-      borrowAsset.precision
+    const feeAmount = ((parseFloat(borrowAmount as unknown as string) * feeRate) / 1000000).toFixed(
+      borrowAsset!.precision
     );
 
     return (
@@ -882,14 +957,14 @@ export default function TFundUser(properties: any) {
           </div>
           <div className="flex items-center gap-3">
             <span className="font-mono text-xs tabular-nums text-foreground/85">
-              {parseFloat(borrowAmount).toLocaleString(undefined, {
+              {parseFloat(borrowAmount as unknown as string).toLocaleString(undefined, {
                 maximumFractionDigits: borrowAsset ? borrowAsset.precision : 4,
               })}{" "}
-              <span className="text-muted-foreground/60">{borrowAsset.symbol}</span>
+              <span className="text-muted-foreground/60">{borrowAsset!.symbol}</span>
             </span>
             <span className="text-muted-foreground/40">|</span>
             <span className="font-mono text-xs tabular-nums text-[hsl(var(--accent-danger-fg)/0.8)]">
-              +{feeAmount} <span className="text-muted-foreground/60">{borrowAsset.symbol}</span>
+              +{feeAmount} <span className="text-muted-foreground/60">{borrowAsset!.symbol}</span>
             </span>
           </div>
         </div>
@@ -952,7 +1027,7 @@ export default function TFundUser(properties: any) {
 
   // ─── Step 2: Operations ────────────────────────────────────────
   const accent2 = STEP_ACCENTS[2];
-  const OpRow = ({ index, style }: any) => {
+  const OpRow = ({ index, style }: RowComponentProps<{ operations: OperationEntry[] }>) => {
     let _operation = operations[index];
 
     if (!_operation) {
@@ -960,23 +1035,23 @@ export default function TFundUser(properties: any) {
     }
 
     const _purchasedAsset = assets.find(
-      (x: any) => x.id === _operation.final_asset_purchased
+      (x) => x.id === _operation.final_asset_purchased
     );
 
-    const _soldAsset = assets.find((x: any) => x.id === _operation.final_asset_sold);
+    const _soldAsset = assets.find((x) => x.id === _operation.final_asset_sold);
 
-    const _marketPurchaseFee = _purchasedAsset.market_fee_percent
-      ? _purchasedAsset.market_fee_percent / 10000
+    const _marketPurchaseFee = _purchasedAsset!.market_fee_percent
+      ? (_purchasedAsset!.market_fee_percent as number) / 10000
       : 0;
 
     const _amountPurchased = (
-      parseFloat(_operation.final_buy_amount) -
-      parseFloat(_operation.final_buy_amount) * _marketPurchaseFee
-    ).toFixed(_purchasedAsset.precision);
+      parseFloat(_operation.final_buy_amount as string) -
+      parseFloat(_operation.final_buy_amount as string) * _marketPurchaseFee
+    ).toFixed(_purchasedAsset!.precision);
 
     const _amountSold = (
-      parseFloat(_amountPurchased) * _operation.final_price
-    ).toFixed(_soldAsset.precision);
+      parseFloat(_amountPurchased) * (_operation.final_price as number)
+    ).toFixed(_soldAsset!.precision);
 
     return (
       <div style={style} key={`operation-summary-${_operation.id}-${index}`}>
@@ -989,14 +1064,14 @@ export default function TFundUser(properties: any) {
               +{_amountPurchased}
             </span>
             <span className="text-xs text-foreground/80 font-medium">
-              {_purchasedAsset.symbol}
+              {_purchasedAsset!.symbol}
             </span>
             <ChevronRight className="h-3 w-3 text-muted-foreground/40" />
             <span className="font-mono text-xs tabular-nums text-[hsl(var(--accent-danger-fg)/0.8)]">
               -{_amountSold}
             </span>
             <span className="text-xs text-foreground/80 font-medium">
-              {_soldAsset.symbol}
+              {_soldAsset!.symbol}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -1009,8 +1084,8 @@ export default function TFundUser(properties: any) {
                   <button
                     type="button"
                     onClick={() => {
-                      setBuyingAsset(_purchasedAsset.symbol);
-                      setSellingAsset(_soldAsset.symbol);
+                      setBuyingAsset(_purchasedAsset!.symbol);
+                      setSellingAsset(_soldAsset!.symbol);
                       setAddOperationDialog(true);
                     }}
                     className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[hsl(var(--accent-2)/0.3)] bg-[hsl(var(--accent-2)/0.1)] dark:text-[hsl(var(--accent-2-fg))] text-[hsl(var(--accent-2-fg))] hover:bg-[hsl(var(--accent-2)/0.2)] hover:border-[hsl(var(--accent-2)/0.5)] transition-all opacity-0 group-hover:opacity-100"
@@ -1097,13 +1172,13 @@ export default function TFundUser(properties: any) {
             sellingAsset={sellingAsset}
             setSellingAsset={setSellingAsset}
             marketSearch={marketSearch}
-            assets={assets}
+            assets={assets as unknown as WizardProps["assets"]}
             chain={usr && usr.chain ? usr.chain : "bitshares"}
             borrowPositions={borrowPositions}
-            operations={operations}
-            setOperations={setOperations}
-            usrBalances={usrBalances}
-            updatedBalances={updatedBalances}
+            operations={operations as unknown as WizardProps["operations"]}
+            setOperations={setOperations as unknown as WizardProps["setOperations"]}
+            usrBalances={usrBalances as unknown as WizardProps["usrBalances"]}
+            updatedBalances={updatedBalances as unknown as WizardProps["updatedBalances"]}
           />
         </div>
       </div>
@@ -1112,19 +1187,19 @@ export default function TFundUser(properties: any) {
 
   // ─── Step 3: Analysis ──────────────────────────────────────────
   const accent3 = STEP_ACCENTS[3];
-  const BalanceRow = ({ index, style }: any) => {
+  const BalanceRow = ({ index, style }: RowComponentProps<{ updatedBalances: UpdatedBalance[] }>) => {
     const _balance = updatedBalances.filter((x) => x.display)[index];
-    const _priorBalance = usrBalances.find(
-      (x: any) => x.asset_id === _balance.asset_id
+    const _priorBalance = usrBalances!.find(
+      (x) => x.asset_id === _balance.asset_id
     );
-    const _asset = assets.find((x: any) => x.id === _balance.asset_id);
+    const _asset = assets.find((x) => x.id === _balance.asset_id);
     const _diff = (
-      parseFloat(_balance.amount) -
+      parseFloat(_balance.amount as unknown as string) -
       humanReadableFloat(
-        _priorBalance ? _priorBalance.amount : 0,
-        _asset.precision
+        _priorBalance ? (_priorBalance.amount as unknown as number) : 0,
+        _asset!.precision
       )
-    ).toFixed(_asset.precision);
+    ).toFixed(_asset!.precision);
 
     const _allBorrowPositionsInScope = borrowPositions.filter(
       (x) => x.asset_id === _balance.asset_id
@@ -1134,7 +1209,7 @@ export default function TFundUser(properties: any) {
     let _totalOwedAmount = 0;
 
     _allBorrowPositionsInScope.forEach((position) => {
-      const _borrowedAmount = parseFloat(position.borrow_amount);
+      const _borrowedAmount = parseFloat(position.borrow_amount as unknown as string);
       const _borrowFee = position.fee_rate || 0;
       const _owedAmount = _borrowedAmount * (_borrowFee / 1000000);
       _totalBorrowedAmount += _borrowedAmount;
@@ -1142,14 +1217,14 @@ export default function TFundUser(properties: any) {
     });
 
     const _finalAmount = (
-      parseFloat(_balance.amount) -
+      parseFloat(_balance.amount as unknown as string) -
       (_totalBorrowedAmount + _totalOwedAmount)
-    ).toFixed(_asset.precision);
+    ).toFixed(_asset!.precision);
 
     let _finalAmountColor = "text-foreground/85";
-    if ((_finalAmount as any) < 0) {
+    if ((_finalAmount as unknown as number) < 0) {
       _finalAmountColor = "text-[hsl(var(--accent-danger-fg))] font-semibold";
-    } else if ((_finalAmount as any) > 0) {
+    } else if ((_finalAmount as unknown as number) > 0) {
       _finalAmountColor = parseFloat(_diff) > 0
         ? "text-[hsl(var(--accent-success-fg))] font-semibold"
         : "text-foreground/85";
@@ -1169,7 +1244,7 @@ export default function TFundUser(properties: any) {
             {_balance.symbol}
           </span>
           <span className="font-mono text-xs tabular-nums text-foreground/85 w-24 text-right">
-            {parseFloat(_balance.amount).toFixed(_asset.precision)}
+            {parseFloat(_balance.amount as unknown as string).toFixed(_asset!.precision)}
           </span>
           <span className={cn("font-mono text-xs tabular-nums w-20 text-right", _diffColor)}>
             {parseFloat(_diff) === 0 ? "—" : parseFloat(_diff) > 0 ? `+${_diff}` : _diff}
@@ -1177,7 +1252,7 @@ export default function TFundUser(properties: any) {
           <span className="font-mono text-xs tabular-nums text-foreground/70 w-24 text-right">
             {_totalBorrowedAmount > 0
               ? `${(_totalBorrowedAmount + _totalOwedAmount).toFixed(
-                  _asset.precision
+                  _asset!.precision
                 )}`
               : "—"}
           </span>

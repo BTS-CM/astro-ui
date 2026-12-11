@@ -38,13 +38,15 @@ import { copyToClipboard } from "@/lib/common";
 import { cn } from "@/lib/utils";
 import { KeyRound, AlertTriangle, Info, ShieldAlert, CheckCircle2, XCircle } from "lucide-react";
 import { getObjects } from "@/nanoeffects/src/common";
-import { getFullAccountDetails } from "@/nanoeffects/FullAccountDetails";
+import { getFullAccountDetails, type FullAccount } from "@/nanoeffects/FullAccountDetails";
+import type { Account, AccountOptions } from "@/types/chain";
+import type { DerivedPasswordKeys } from "@/types/electron";
 
 // @lat: [[ui-components#Account and wallet components]]
 // Validation border idiom (shared with CreateAccount): idle → neutral,
 // match/valid → success, mismatch/invalid → danger, too-short → warning.
 // Status icons render inside the input — no new locale strings needed.
-const validationBorder = (value: any, expected: any) => {
+const validationBorder = (value: string, expected: string) => {
   if (!value) return null;
   if (value === expected)
     return "border-[hsl(var(--accent-success)/0.6)] focus-visible:ring-[hsl(var(--accent-success)/0.3)]";
@@ -52,7 +54,7 @@ const validationBorder = (value: any, expected: any) => {
 };
 
 // @lat: [[ui-components#Account and wallet components]]
-const MatchIcon = ({ value, expected }: any) => {
+const MatchIcon = ({ value, expected }: { value: string; expected: string }) => {
   if (!value) return null;
   if (value === expected)
     return <CheckCircle2 className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" />;
@@ -81,10 +83,10 @@ const ChangePassword = () => {  const { t } = useTranslation(locale.get(), { i18
   const [noRecoveryChecked, setNoRecoveryChecked] = useState(false);
   const [writtenDownChecked, setWrittenDownChecked] = useState(false);
 
-  const [derivedKeys, setDerivedKeys] = useState<any>(null);
+  const [derivedKeys, setDerivedKeys] = useState<DerivedPasswordKeys | null>(null);
   const [deeplinkDialog, setDeeplinkDialog] = useState(false);
   const [step, setStep] = useState(1);
-  const [currentOptions, setCurrentOptions] = useState<any>(null);
+  const [currentOptions, setCurrentOptions] = useState<AccountOptions | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
 
   // Generate password (reuse logic from CreateAccount.jsx:86-100)
@@ -129,11 +131,14 @@ const ChangePassword = () => {  const { t } = useTranslation(locale.get(), { i18
         return;
       }
       try {
-        const keys: any = await window.electron!.generatePasswordKeys({
+        // The bridge types the failure case as `{ success: false }`, but this
+        // flow only ever inspects the key fields, so it is narrowed to the
+        // success shape here (the checks below stay exactly as before).
+        const keys = await window.electron!.generatePasswordKeys({
           accountName: usr.username,
           password: effectivePassword,
           chain: usr.chain,
-        });
+        }) as DerivedPasswordKeys;
         const expectedPrefix = usr.chain === "bitshares_testnet" ? "TEST" : "BTS";
         if (keys && keys.owner && keys.active && keys.memo && keys.owner.startsWith(expectedPrefix) && keys.active.startsWith(expectedPrefix) && keys.memo.startsWith(expectedPrefix)) {
           setDerivedKeys(keys);
@@ -143,7 +148,7 @@ const ChangePassword = () => {  const { t } = useTranslation(locale.get(), { i18
           }
           setDerivedKeys(null);
         }
-      } catch (e: any) {
+      } catch (e) {
         console.log({ e });
         setDerivedKeys(null);
       }
@@ -163,22 +168,22 @@ const ChangePassword = () => {  const { t } = useTranslation(locale.get(), { i18
       setOptionsLoading(true);
       try {
         // Primary: get_objects 1.2.x → account.options
-        const objs = await getObjects(usr.chain, [usr.id], currentNodeUrl || null);
+        const objs = await getObjects<Account>(usr.chain, [usr.id], currentNodeUrl || null);
         if (cancelled) return;
         if (objs && objs.length && objs[0] && objs[0].options) {
           setCurrentOptions(objs[0].options);
           return;
         }
         // Fallback: get_full_accounts
-        // get_full_accounts returns a nested tuple; shape is untyped in the chain helper
-        const full: any = await getFullAccountDetails(usr.chain, usr.id, currentNodeUrl || null);
+        // get_full_accounts returns `[name_or_id, full_account]` tuples.
+        const full = await getFullAccountDetails(usr.chain, usr.id, currentNodeUrl || null) as [string, FullAccount][];
         if (cancelled) return;
         if (full && full.length && full[0] && full[0][1] && full[0][1].account && full[0][1].account.options) {
           setCurrentOptions(full[0][1].account.options);
           return;
         }
         setCurrentOptions(null);
-      } catch (e: any) {
+      } catch (e) {
         console.log({ e, location: "fetch currentOptions" });
         if (!cancelled) setCurrentOptions(null);
       } finally {

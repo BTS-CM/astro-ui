@@ -11,6 +11,7 @@ import {
   Check,
   ArrowRight,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 import {
@@ -30,13 +31,27 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
+/** One LTM perk card. `title` is a legacy fallback kept for the key below. */
+interface LtmBenefit {
+  icon: LucideIcon;
+  titleKey: string;
+  descKey: string;
+  title?: string;
+}
+
+interface LtmProps {
+  title?: string;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-export default function LTM(properties: any & { title?: any }) {
+export default function LTM(properties: LtmProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot is the literal `true`, cast to
+    // the store's value type so the hook signature stays satisfied.
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -45,7 +60,7 @@ export default function LTM(properties: any & { title?: any }) {
 
   const isMember = usr && usr.id === usr.referrer;
 
-  const benefits = [
+  const benefits: LtmBenefit[] = [
     {
       icon: BadgePercent,
       titleKey: "LTM:feeRebate",
@@ -134,7 +149,7 @@ export default function LTM(properties: any & { title?: any }) {
               </div>
 
               <div className="grid grid-cols-1 gap-2.5">
-                {benefits.map((benefit: any, index) => {
+                {benefits.map((benefit, index) => {
                   const Icon = benefit.icon;
                   return (
                     <div

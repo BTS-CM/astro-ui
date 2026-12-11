@@ -16,6 +16,34 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
  */
 
 const ES_OPS_INDEX = "bitshares-*";
+
+/** One terms-aggregation bucket: an account id and its operation count. */
+interface AccountBucket {
+  key: string;
+  doc_count: number;
+}
+
+/** Subset of the Elasticsearch response used by the account aggregations. */
+interface EsAccountAggResponse {
+  aggregations?: {
+    by_account?: {
+      buckets?: AccountBucket[];
+    };
+  };
+}
+
+/** One ranked account in the result. */
+export interface TopAccount {
+  id: string;
+  count: number;
+}
+
+/** Elasticsearch range filter for `block_data.block_time`. */
+interface TimeRange {
+  gte: number | string;
+  lte: number | string;
+  format?: string;
+}
 const OP_FILL_ORDER = 4;
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -28,7 +56,7 @@ const OP_FILL_ORDER = 4;
  * @returns {{ gte: number|string, lte: string|number, format?: string }}
  *   Elasticsearch range object.
  */
-function timeRange(lookbackDays: number, fromTimestamp?: number) {
+function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
   if (fromTimestamp) {
     return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
   }
@@ -57,7 +85,7 @@ async function getTopLimitOrderFillers(
   limit: number = 100,
   lookbackDays: number = 30,
   fromTimestamp?: number,
-) {
+): Promise<TopAccount[]> {
   if (!assetId) return [];
   const body = {
     size: 0,
@@ -80,12 +108,12 @@ async function getTopLimitOrderFillers(
       },
     },
   };
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: EsAccountAggResponse = await esSearch(ES_OPS_INDEX, body);
   const buckets = json?.aggregations?.by_account?.buckets;
   if (!Array.isArray(buckets)) return [];
   return buckets
-    .map((b: any) => ({ id: b.key, count: b.doc_count }))
-    .filter((x: any) => x.id);
+    .map((b) => ({ id: b.key, count: b.doc_count }))
+    .filter((x) => x.id);
 }
 
 /**
@@ -130,7 +158,7 @@ async function getTopLimitOrderFillersPair(
   limit: number = 100,
   lookbackDays: number = 30,
   fromTimestamp?: number,
-) {
+): Promise<TopAccount[]> {
   if (!sellAssetId || !buyAssetId) return [];
   const body = {
     size: 0,
@@ -154,12 +182,12 @@ async function getTopLimitOrderFillersPair(
       },
     },
   };
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: EsAccountAggResponse = await esSearch(ES_OPS_INDEX, body);
   const buckets = json?.aggregations?.by_account?.buckets;
   if (!Array.isArray(buckets)) return [];
   return buckets
-    .map((b: any) => ({ id: b.key, count: b.doc_count }))
-    .filter((x: any) => x.id);
+    .map((b) => ({ id: b.key, count: b.doc_count }))
+    .filter((x) => x.id);
 }
 
 /**

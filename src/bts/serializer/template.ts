@@ -5,8 +5,10 @@
  * Modernized: ES module, native methods, no external dependencies.
  */
 
+import type SerializerImpl from "./serializer.ts";
+
 // @lat: [[bts-serializer#Support modules]]
-export default function template(op: any): void {
+export default function template(op: SerializerImpl): void {
   const object = op.toObject(void 0, { use_default: true, annotate: true });
 
   // visual (with descriptions)

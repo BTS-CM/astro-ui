@@ -1,12 +1,16 @@
 import fs from "fs";
 import { getObjects } from "@/nanoeffects/src/common.ts";
 import { getMaxObjectIDs } from "@/nanoeffects/MaxObjectID.ts";
+import type { Account, CreditOffer } from "@/types/chain";
 
 const chains = ["bitshares", "bitshares_testnet"];
 
+/** Offer with the owner account name attached by this script. */
+type OfferWithOwnerName = CreditOffer & { owner_name: string };
+
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
 const getAllOfferData = async (chain: string) => {
-  let maxObjectID;
+  let maxObjectID: number;
   try {
     maxObjectID = await getMaxObjectIDs(chain, 1, 21);
   } catch (error) {
@@ -23,17 +27,17 @@ const getAllOfferData = async (chain: string) => {
 
   console.log(`Fetching ${chain} offer data for ${objectIds.length} offers!`);
 
-  let data;
+  let data: OfferWithOwnerName[];
   try {
-    data = await getObjects(chain, objectIds);
+    data = await getObjects<OfferWithOwnerName>(chain, objectIds);
   } catch (error) {
     console.log(error);
     return;
   }
 
-  let fetchedAccounts;
+  let fetchedAccounts: Account[];
   try {
-    fetchedAccounts = await getObjects(chain, [
+    fetchedAccounts = await getObjects<Account>(chain, [
       ...new Set(data.map((x) => x.owner_account)),
     ]);
   } catch (error) {
@@ -48,7 +52,7 @@ const getAllOfferData = async (chain: string) => {
 
     return {
       ...offer,
-      owner_name: account.name,
+      owner_name: account!.name,
     };
   });
 
@@ -56,7 +60,7 @@ const getAllOfferData = async (chain: string) => {
 };
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
-function writeToFile(data: any, chain: string, fileName: string) {
+function writeToFile(data: unknown, chain: string, fileName: string) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
     `./src/data/${chain}/${fileName}.json`,
@@ -66,7 +70,7 @@ function writeToFile(data: any, chain: string, fileName: string) {
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
 const main = async () => {
-  let allData: any = [];
+  let allData: OfferWithOwnerName[] | undefined = [];
   for (const chain of chains) {
     allData = await getAllOfferData(chain);
     if (allData) {

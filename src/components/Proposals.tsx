@@ -5,9 +5,27 @@ import React, {
   useMemo,
   memo,
 } from "react";
+import type { CSSProperties } from "react";
 import { List } from "react-window";
+import type { TFunction } from "i18next";
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -51,6 +69,36 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 import ExternalLink from "./common/ExternalLink.tsx";
+
+import type { Account, Proposal } from "@/types/chain";
+
+/** One operation tuple in a proposed transaction: `[opCode, opPayload]`. */
+type ProposalOperation = [number, Record<string, unknown>];
+
+/** One `get_global_properties` fee parameter entry (id 7 = account_whitelist). */
+interface GlobalParamEntry {
+  id: number;
+  data?: { fee?: number; [key: string]: unknown };
+}
+
+/** Props shared between the proposals list row and its react-window host. */
+interface ProposalRowProps {
+  index: number;
+  style: CSSProperties;
+  filteredProposals: Proposal[] | undefined;
+  proposerAccounts: Account[];
+  setViewJSON: (value: boolean) => void;
+  setJSON: (value: unknown) => void;
+  setApproveOpen: (value: boolean) => void;
+  setRejectOpen: (value: boolean) => void;
+  setRejectedProposalID: (value: string) => void;
+  t: TFunction;
+}
+
+interface ProposalsProps {
+  _globalParamsBTS?: unknown;
+  _globalParamsTEST?: unknown;
+}
 
 const operationStrings = [
   "transfer",
@@ -134,16 +182,16 @@ const operationStrings = [
 ];
 
 
-const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals, proposerAccounts, setViewJSON, setJSON, setApproveOpen, setRejectOpen, setRejectedProposalID, t }: any) {
-  const proposal = filteredProposals[index];
+const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals, proposerAccounts, setViewJSON, setJSON, setApproveOpen, setRejectOpen, setRejectedProposalID, t }: ProposalRowProps) {
+  const proposal = filteredProposals![index];
   const proposer = proposal.proposer;
   const expirationTime = new Date(proposal.expiration_time);
-  const reviewPeriodTime = new Date(proposal.review_period_time);
+  const reviewPeriodTime = new Date(proposal.review_period_time as string);
 
   const proposedTransaction = proposal.proposed_transaction;
-  const operations = proposedTransaction.operations;
+  const operations = proposedTransaction.operations as ProposalOperation[];
 
-  const proposerAccount = proposerAccounts.find((x: any) => x.id === proposer);
+  const proposerAccount = proposerAccounts.find((x) => x.id === proposer);
 
   const [approvedCount, setApprovedCount] = useState(0);
 
@@ -190,7 +238,7 @@ const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals,
               {reviewPeriodTime ? (
                 <div className="col-span-2">
                   {t("Proposals:reviewPeriodTime")}:{" "}
-                  <b>{(reviewPeriodTime as any) ? (reviewPeriodTime as any) / 1000 : 0}</b>
+                  <b>{(reviewPeriodTime as unknown as number) ? (reviewPeriodTime as unknown as number) / 1000 : 0}</b>
                 </div>
               ) : null}
             </div>
@@ -214,7 +262,7 @@ const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals,
                     ⚠️ {operations.length} operations
                   </Badge>
                 ) : (
-                  operations.map((x: any) => (
+                  operations.map((x) => (
                     <Badge
                       className="ml-1 border-[hsl(var(--accent-2)/0.2)] bg-[hsl(var(--accent-2)/0.1)] text-[hsl(var(--accent-2-fg))] dark:text-[hsl(var(--accent-2-fg))] cursor-pointer hover:bg-[hsl(var(--accent-2)/0.2)] transition-colors"
                       onClick={() => {
@@ -264,7 +312,7 @@ const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals,
 });
 
 // @lat: [[ui-components#Governance components]]
-export default function Proposals(properties: any) {
+export default function Proposals(properties: ProposalsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);
   const [showDialog, setShowDialog] = useState(false);
@@ -272,12 +320,12 @@ export default function Proposals(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const { _globalParamsBTS, _globalParamsTEST } = properties;
@@ -300,22 +348,22 @@ export default function Proposals(properties: any) {
 
   const [fee, setFee] = useState(0);
   useEffect(() => {
-    if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 7); // operation: account_whitelist
+    if (globalParams && (globalParams as GlobalParamEntry[]).length) {
+      const foundFee = (globalParams as GlobalParamEntry[]).find((x) => x.id === 7); // operation: account_whitelist
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
   }, [globalParams]);
 
-  const [proposals, setProposals] = useState<any>();
+  const [proposals, setProposals] = useState<Proposal[]>();
   useEffect(() => {
     if (usr && usr.chain && currentNodeUrl) {
-      const proposalStore = createAccountProposalStore([
+      const proposalStore = createAccountProposalStore<Proposal[]>([
         usr.chain,
         usr.id,
         currentNodeUrl || "",
       ]);
-      proposalStore.subscribe(({data, error, loading}: any) => {
+      proposalStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setProposals(data);
         }
@@ -331,7 +379,7 @@ export default function Proposals(properties: any) {
       proposals &&
       proposals.length
     ) {
-      const filteredProposals = proposals.filter((proposal: any) => {
+      const filteredProposals = proposals.filter((proposal) => {
         const hashedID = toHex(sha256(utf8ToBytes(proposal.proposer)));
         return !blocklist.users.includes(hashedID);
       });
@@ -341,18 +389,18 @@ export default function Proposals(properties: any) {
     }
   }, [usr, proposals, blocklist]);
 
-  const [proposerAccounts, setProposerAccounts] = useState<any[]>([]);
+  const [proposerAccounts, setProposerAccounts] = useState<Account[]>([]);
   useEffect(() => {
     async function fetching() {
       const proposers = [
-        ...new Set(filteredProposals.map((proposal: any) => proposal.proposer)),
+        ...new Set(filteredProposals!.map((proposal) => proposal.proposer)),
       ];
-      const proposerStore = createObjectStore([
+      const proposerStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify(proposers),
         currentNodeUrl || "",
       ]);
-      proposerStore.subscribe(({data, error, loading}: any) => {
+      proposerStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setProposerAccounts(data);
         }
@@ -365,14 +413,14 @@ export default function Proposals(properties: any) {
   }, [filteredProposals]);
 
   const [viewJSON, setViewJSON] = useState(false);
-  const [json, setJSON] = useState<any>();
+  const [json, setJSON] = useState<unknown>();
 
   const [rejectOpen, setRejectOpen] = useState(false);
-  const [rejectedProposalID, setRejectedProposalID] = useState<any>();
+  const [rejectedProposalID, setRejectedProposalID] = useState<string>();
 
   const [approveOpen, setApproveOpen] = useState(false);
   const [finalApprovalOpen, setFinalApprovalOpen] = useState(false);
-  const [chosenProposal, setChosenProposal] = useState<any>();
+  const [chosenProposal, setChosenProposal] = useState<Proposal>();
 
   const proposalRowProps = useMemo(() => ({ filteredProposals, proposerAccounts, setViewJSON, setJSON, setApproveOpen, setRejectOpen, setRejectedProposalID, t }), [filteredProposals, proposerAccounts, setViewJSON, setJSON, setApproveOpen, setRejectOpen, setRejectedProposalID, t]);
 

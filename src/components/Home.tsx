@@ -1,12 +1,14 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useStore } from "@nanostores/react";
 import { useSyncExternalStore } from "react";
-import { DragDropProvider } from "@dnd-kit/react";
+import { DragDropProvider, type DragEndEvent } from "@dnd-kit/react";
 import { isSortable, useSortable } from "@dnd-kit/react/sortable";
 import {
   PointerActivationConstraints,
   PointerSensor,
+  type Sensors,
 } from "@dnd-kit/dom";
+import type { LucideIcon } from "lucide-react";
 
 
 import { useTranslation } from "react-i18next";
@@ -109,7 +111,19 @@ import { $blockList, updateBlockList } from "@/stores/blocklist.ts";
 
 import { createBlockedAccountStore } from "@/nanoeffects/BlockedAccounts.ts";
 
-const ITEM_ICONS = {
+/** One homepage tile: nav target plus i18n keys. */
+interface HomeCard {
+  key: string;
+  href: string;
+  titleKey: string;
+  subtitleKey: string;
+  hoverKeys: string[];
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type BlockListState = ReturnType<typeof $blockList.get>;
+
+const ITEM_ICONS: Record<string, LucideIcon> = {
   explorer: Database,
   dex: LineChart,
   instant_trade: Zap,
@@ -178,7 +192,14 @@ const ITEM_ICONS = {
 
 // Section metadata (icon + i18n keys). All colors now come from the theme via
 // resolveSectionAccent()/resolveItemAccent() + the accent registry.
-const SECTION_META = {
+/** Icon + i18n keys for one homepage section. */
+interface SectionMeta {
+  icon: LucideIcon;
+  titleKey: string;
+  subtitleKey: string;
+}
+
+const SECTION_META: Record<string, SectionMeta> = {
   exchanging: { icon: Repeat, titleKey: "PageHeader:exchangingFundsHeading", subtitleKey: "Home:sections.exchangingSubtitle" },
   transfer: { icon: Send, titleKey: "PageHeader:transferFundsHeading", subtitleKey: "Home:sections.transferSubtitle" },
   debt: { icon: Coins, titleKey: "PageHeader:formsOfDebtHeading", subtitleKey: "Home:sections.debtSubtitle" },
@@ -199,8 +220,8 @@ const HOME_SECTION_GROUP = "home-sections";
 const HOME_SECTION_TYPE = "home-section";
 
 // @lat: [[ui-components#Home components]]
-const homeSensors = (defaults: any) => [
-  ...defaults.filter((sensor: any) => sensor !== PointerSensor),
+const homeSensors = (defaults: Sensors): Sensors => [
+  ...defaults.filter((sensor) => sensor !== PointerSensor),
   PointerSensor.configure({
     activationConstraints(event) {
       // Touch needs a press-and-hold so vertical page scroll still works;
@@ -219,8 +240,16 @@ const homeSensors = (defaults: any) => [
   }),
 ];
 
+interface SortableHomeSectionProps {
+  id: string;
+  index: number;
+  title: string;
+  header: React.ReactNode;
+  children: React.ReactNode;
+}
+
 // @lat: [[ui-components#Home components]]
-function SortableHomeSection({ id, index, title, header, children }: any) {
+function SortableHomeSection({ id, index, title, header, children }: SortableHomeSectionProps) {
   const { ref, handleRef, isDragging, isDropTarget } = useSortable({
     id,
     index,
@@ -233,17 +262,17 @@ function SortableHomeSection({ id, index, title, header, children }: any) {
   // the pre-rendered header element. The card grid below moves along as
   // part of the same sortable <section>.
   const headerWithHandle = React.isValidElement(header)
-    ? React.cloneElement(header as React.ReactElement<any>, {
+    ? React.cloneElement(header as React.ReactElement<React.ComponentProps<"div">>, {
         ref: handleRef,
         tabIndex: 0,
         role: "button",
         "aria-roledescription": "Draggable section",
         "aria-label": `${title}: drag to reorder`,
         title: "Drag to reorder",
-        className: `${(header.props as any).className ?? ""} cursor-grab active:cursor-grabbing select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+        className: `${(header.props as React.ComponentProps<"div">).className ?? ""} cursor-grab active:cursor-grabbing select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
           isDragging ? "opacity-90 shadow-xl" : "hover:shadow-md"
         }`,
-      } as any)
+      })
     : header;
 
   return (
@@ -260,7 +289,7 @@ function SortableHomeSection({ id, index, title, header, children }: any) {
 }
 
 // @lat: [[ui-components#Home components]]
-export default function Home(properties: any) {
+export default function Home(properties: Record<string, unknown>) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   useStore($customTheme);
   const [isDark, setIsDark] = React.useState(() =>
@@ -278,12 +307,14 @@ export default function Home(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser,
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any,
+    // Pre-existing quirk: the server snapshot returns `true`, not a store value.
+    () => true as unknown as BlockListState,
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -302,7 +333,7 @@ export default function Home(properties: any) {
       const isOlderThan24Hours =
         currentTime - blocklist.timestamp > 24 * 60 * 60 * 1000;
       if (isOlderThan24Hours || !blocklist.users.length) {
-        const blockListStore = createBlockedAccountStore([
+        const blockListStore = createBlockedAccountStore<string[]>([
           usr.chain,
           currentNodeUrl,
         ]);
@@ -311,7 +342,7 @@ export default function Home(properties: any) {
             console.error(result.error);
           }
           if (!result.loading && result.data) {
-            updateBlockList(result.data as any);
+            updateBlockList(result.data);
           }
         });
         return () => {
@@ -418,8 +449,8 @@ export default function Home(properties: any) {
     { key: "page_themes", href: "/page_themes.html", titleKey: "Home:page_themes.title", subtitleKey: "Home:page_themes.subtitle", hoverKeys: ["Home:page_themes.hover1"] },
   ];
 
-const renderHoverCard = (card: any, sectionKey: any) => {
-    const Icon = (ITEM_ICONS as any)[card.key] || Sparkles;
+const renderHoverCard = (card: HomeCard, sectionKey: string) => {
+    const Icon = ITEM_ICONS[card.key] || Sparkles;
     const pair = resolveItemAccent(theme, card.key, sectionKey);
     const accent = itemAccentStyles(pair.primary, pair.secondary, isDark);
     return (
@@ -473,7 +504,7 @@ const renderHoverCard = (card: any, sectionKey: any) => {
               style={accent.bar}
             />
             <ul className="ml-4 list-disc [&>li]:mt-2 marker:text-muted-foreground">
-              {card.hoverKeys.map((hoverKey: any, index: any) => (
+              {card.hoverKeys.map((hoverKey, index) => (
                 <li key={`${card.key}-hover-${index}`} className="leading-relaxed">
                   {t(hoverKey)}
                 </li>
@@ -485,14 +516,14 @@ const renderHoverCard = (card: any, sectionKey: any) => {
     );
   };
 
-  const renderCardGrid = (cards: any, sectionKey: any, gridColsClass = "lg:grid-cols-3") => (
+  const renderCardGrid = (cards: HomeCard[], sectionKey: string, gridColsClass = "lg:grid-cols-3") => (
     <div className={`grid grid-cols-1 sm:grid-cols-2 ${gridColsClass} gap-3 sm:gap-4`}>
-      {cards.map((card: any) => renderHoverCard(card, sectionKey))}
+      {cards.map((card) => renderHoverCard(card, sectionKey))}
     </div>
   );
 
-  const renderSection = (cards: any, sectionKey: any, index: any) => {
-    const meta = (SECTION_META as any)[sectionKey] || (SECTION_META as any).settings;
+  const renderSection = (cards: HomeCard[], sectionKey: string, index: number) => {
+    const meta = SECTION_META[sectionKey] || SECTION_META.settings;
     const pair = resolveSectionAccent(theme, sectionKey);
     const style = sectionAccentStyles(pair.primary, pair.secondary, isDark);
     const SectionIcon = meta.icon;
@@ -568,7 +599,7 @@ const renderHoverCard = (card: any, sectionKey: any) => {
   );
   const [announcement, setAnnouncement] = useState("");
 
-  const sectionContent = {
+  const sectionContent: Record<string, HomeCard[]> = {
     exchanging: exchangingFunds,
     transfer: transferFunds,
     debt: formsOfDebt,
@@ -582,7 +613,7 @@ const renderHoverCard = (card: any, sectionKey: any) => {
     settings,
   };
 
-  const handleDragEnd = (event: any) => {
+  const handleDragEnd = (event: DragEndEvent) => {
     if (event.canceled) return;
     const { source } = event.operation;
     if (!isSortable(source)) return;
@@ -590,7 +621,7 @@ const renderHoverCard = (card: any, sectionKey: any) => {
     if (initialIndex === index) return;
     setSectionOrder(moveSectionOrder(orderedKeys, initialIndex, index));
     const movedKey = orderedKeys[initialIndex];
-    const movedMeta = (SECTION_META as any)[movedKey];
+    const movedMeta = SECTION_META[movedKey];
     if (movedMeta) {
       setAnnouncement(
         `${t(movedMeta.titleKey)} moved to position ${index + 1} of ${orderedKeys.length}`
@@ -605,8 +636,8 @@ const renderHoverCard = (card: any, sectionKey: any) => {
       </div>
       <DragDropProvider sensors={homeSensors} onDragEnd={handleDragEnd}>
         {orderedKeys.map((sectionKey, index) =>
-          (sectionContent as any)[sectionKey]
-            ? renderSection((sectionContent as any)[sectionKey], sectionKey, index)
+          sectionContent[sectionKey]
+            ? renderSection(sectionContent[sectionKey], sectionKey, index)
             : null
         )}
       </DragDropProvider>

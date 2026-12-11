@@ -5,12 +5,13 @@ import React, {
   useCallback,
   useSyncExternalStore,
 } from "react";
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import { List } from "react-window";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { GearIcon } from "@radix-ui/react-icons";
 import {
@@ -49,12 +50,104 @@ import {
   resolvePageAccent,
 } from "@/stores/customTheme.ts";
 
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type RowBaseProps = {
+  ariaAttributes: {
+    "aria-posinset": number;
+    "aria-setsize": number;
+    role: "listitem";
+  };
+  index: number;
+  style: React.CSSProperties;
+};
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  style?: React.CSSProperties;
+  overscanCount?: number;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<NoInfer<RowProps> & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>
+) => React.ReactElement;
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Asset stored in `$favouriteAssets`. */
+interface FavouriteAsset {
+  symbol: string;
+  id: string;
+  issuer: string;
+}
+
+/** Entry stored in `$assetHistory`. */
+interface AssetHistoryEntry {
+  symbol: string;
+  id: string;
+  issuer: string;
+  lastUsed: number;
+}
+
+/** One account-balance row (`get_account_balances`). */
+interface AssetBalance {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+/**
+ * Anything the picker can hand to `handleSelectAsset`: a market-search entry,
+ * a favourite, a recent-history entry or a balance-resolved asset.
+ */
+interface SelectableAsset {
+  id?: string;
+  asset_id?: string;
+  s?: string;
+  symbol?: string;
+  u?: string;
+  issuer?: string;
+  p?: number;
+  precision?: number;
+}
+
+/** Persisted blocklist shape (`$blockList`). */
+interface StoredBlocklist {
+  users: string[];
+  timestamp: number;
+}
+
+/** Union of the shapes rendered by {@link AssetRow}. */
+interface AssetRowEntry {
+  id: string;
+  s?: string;
+  u?: string;
+  p?: number;
+  symbol?: string;
+  issuer?: string;
+  precision?: number;
+}
+
+interface StepIndicatorProps {
+  currentStep: number;
+  accentColor: string;
+  step1Label: React.ReactNode;
+  step2Label: React.ReactNode;
+}
 
 // @lat: [[ui-components#Market detail components]]
-function StepIndicator({ currentStep, accentColor, step1Label, step2Label }: any) {
+function StepIndicator({ currentStep, accentColor, step1Label, step2Label }: StepIndicatorProps) {
   const steps = [
     { key: 1, label: step1Label },
     { key: 2, label: step2Label },
@@ -127,8 +220,16 @@ function StepIndicator({ currentStep, accentColor, step1Label, step2Label }: any
   );
 }
 
+interface BlockchainButtonProps {
+  name: React.ReactNode;
+  subtitle: React.ReactNode;
+  onClick: () => void;
+  icon: React.ReactNode;
+  accentColor: string;
+}
+
 // @lat: [[ui-components#Market detail components]]
-function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: any) {
+function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: BlockchainButtonProps) {
   return (
     <Button
       variant="outline"
@@ -167,6 +268,20 @@ function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: any) {
 const ROW_BUTTON_CLASS =
   "group relative w-full text-left px-3 py-2.5 h-auto rounded-xl justify-start bg-accent/40 dark:bg-white/[0.05] border-border/60 hover:bg-accent/60 hover:border-border transition-all duration-200 ease-out";
 
+interface AssetRowProps {
+  index: number;
+  style: React.CSSProperties;
+  mode: string | null;
+  thisResult: FuseResult<MarketSearchAsset>[] | undefined;
+  featuredAssets: AssetRowEntry[];
+  relevantAssets: AssetRowEntry[];
+  balances: AssetBalance[];
+  marketSearchContents: MarketSearchAsset[];
+  marketSearchById?: Map<string, MarketSearchAsset>;
+  handleSelectAsset: (asset: SelectableAsset) => void;
+  t: TFunction;
+}
+
 const AssetRow = React.memo(function AssetRow({
   index,
   style,
@@ -179,11 +294,11 @@ const AssetRow = React.memo(function AssetRow({
   marketSearchById,
   handleSelectAsset,
   t,
-}: any) {
-  let res;
+}: AssetRowProps) {
+  let res: AssetRowEntry | undefined;
   let balanceText = null;
   if (mode === "search") {
-    res = thisResult[index]?.item;
+    res = thisResult![index]?.item;
   } else if (mode === "featured") {
     res = featuredAssets[index];
   } else if (mode === "favourites") {
@@ -192,13 +307,13 @@ const AssetRow = React.memo(function AssetRow({
     const _balance = balances[index];
     res = marketSearchById
       ? marketSearchById.get(_balance.asset_id)
-      : marketSearchContents.find((asset: any) => asset.id === _balance.asset_id);
+      : marketSearchContents.find((asset: MarketSearchAsset) => asset.id === _balance.asset_id);
     if (res && _balance) {
       const precision = res.p ?? res.precision ?? 0;
       // Full float, never scientific notation: fixed decimals at the
       // asset's precision, then trim padding zeros ("0.00000001" stays,
       // "12.50000" becomes "12.5").
-      let text = (_balance.amount / 10 ** precision).toFixed(precision);
+      let text = ((_balance.amount as number) / 10 ** precision).toFixed(precision);
       if (text.includes(".")) {
         text = text.replace(/\.?0+$/, "");
       }
@@ -244,13 +359,21 @@ const AssetRow = React.memo(function AssetRow({
   );
 });
 
+interface AssetRecentRowProps {
+  index: number;
+  style: React.CSSProperties;
+  filteredRecent: AssetHistoryEntry[];
+  handleSelectAsset: (asset: SelectableAsset) => void;
+  t: TFunction;
+}
+
 const AssetRecentRow = React.memo(function AssetRecentRow({
   index,
   style,
   filteredRecent,
   handleSelectAsset,
   t,
-}: any) {
+}: AssetRecentRowProps) {
   const entry = filteredRecent[index];
   if (!entry) return null;
   return (
@@ -276,6 +399,35 @@ const AssetRecentRow = React.memo(function AssetRecentRow({
   );
 });
 
+interface AssetDropDownProps {
+  assetSymbol?: string;
+  assetData?: { id?: string; symbol?: string; precision?: number } | null;
+  storeCallback: (symbol: string) => void;
+  otherAsset?: string | null;
+  /** Array of other chosen assets to exclude (symbols or ids). */
+  otherAssets?: unknown[];
+  /** Optional array of asset IDs to restrict selection to (e.g. owned balances). Unset = all. */
+  allowedIds?: unknown[];
+  marketSearch?: MarketSearchAsset[];
+  type?: string | null;
+  size?: string;
+  chain?: string;
+  balances?: AssetBalance[] | null;
+  /** Optional custom trigger label. */
+  triggerLabel?: React.ReactNode;
+  /** Optional custom trigger variant. */
+  triggerVariant?: React.ComponentProps<typeof Button>["variant"];
+  /** Optional custom trigger class. */
+  triggerClassName?: string;
+  /** Optional: use w-auto instead of w-full for compact header buttons. */
+  autoWidth?: boolean;
+  /** Optional mode to open on ("search"|"balances"|"featured"|"favourites"|"recent"); unset = mode chooser. */
+  initialMode?: string | null;
+  /** Optional: lock the picker to the balances view only (no mode chooser, no back button). */
+  balancesOnly?: boolean;
+  accentColor?: string;
+}
+
 // @lat: [[ui-components#Market detail components]]
 /**
  * Creating an asset dropdown component
@@ -284,7 +436,7 @@ const AssetRecentRow = React.memo(function AssetRecentRow({
  * @param {String} otherAsset market pair asset
  * @returns {JSX.Element}
  */
-export default function AssetDropDown(properties: any & { length?: any }) {
+export default function AssetDropDown(properties: AssetDropDownProps) {
   const {
     assetSymbol,
     assetData,
@@ -320,7 +472,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
       marketSearch &&
       marketSearch.length
     ) {
-      const found = marketSearch.find((a: any) => a.id === assetSymbol);
+      const found = marketSearch.find((a: MarketSearchAsset) => a.id === assetSymbol);
       if (found?.s) {
         return found.s;
       }
@@ -330,7 +482,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as StoredBlocklist
   );
 
   // Re-render on theme/page switches so the fallback below stays current.
@@ -348,32 +500,32 @@ export default function AssetDropDown(properties: any & { length?: any }) {
     } else {
       let currentContents = otherAsset
         ? marketSearch.filter(
-            (asset: any) =>
+            (asset: MarketSearchAsset) =>
               asset.s !== otherAsset &&
               asset.id !== otherAsset &&
               asset.s !== assetSymbol &&
               asset.id !== assetSymbol
           )
         : marketSearch.filter(
-            (asset: any) => asset.s !== assetSymbol && asset.id !== assetSymbol
+            (asset: MarketSearchAsset) => asset.s !== assetSymbol && asset.id !== assetSymbol
           );
 
       if (otherAssets && Array.isArray(otherAssets) && otherAssets.length) {
         currentContents = currentContents.filter(
-          (asset: any) =>
+          (asset: MarketSearchAsset) =>
             !otherAssets.includes(asset.s) && !otherAssets.includes(asset.id)
         );
       }
 
       if (allowedIds && Array.isArray(allowedIds)) {
-        currentContents = currentContents.filter((asset: any) =>
+        currentContents = currentContents.filter((asset: MarketSearchAsset) =>
           allowedIds.includes(asset.id)
         );
       }
 
       if (chain === "bitshares" && blocklist && blocklist.users) {
         currentContents = currentContents.filter(
-          (asset: any) =>
+          (asset: MarketSearchAsset) =>
             !blocklist.users.includes(
               toHex(
                 sha256(
@@ -392,7 +544,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
 
   // O(1) id -> asset lookup so scrolling rows never scan the full market.
   const marketSearchById = useMemo(
-    () => new Map(marketSearchContents.map((a: any) => [a.id, a])),
+    () => new Map(marketSearchContents.map((a: MarketSearchAsset) => [a.id, a])),
     [marketSearchContents]
   );
 
@@ -406,7 +558,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
     if (!marketSearchContents.length && (!marketSearch || !marketSearch.length)) {
       return balances;
     }
-    return balances.filter((bal: any) => marketSearchById.has(bal.asset_id));
+    return balances.filter((bal: AssetBalance) => marketSearchById.has(bal.asset_id));
   }, [balances, marketSearchContents, marketSearch, marketSearchById]);
 
   const fuse = useMemo(
@@ -423,7 +575,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   );
 
   const [thisInput, setThisInput] = useState("");
-  const [thisResult, setThisResult] = useState<any>();
+  const [thisResult, setThisResult] = useState<FuseResult<MarketSearchAsset>[]>();
   const [dialogOpen, setDialogOpen] = useState(false);
   useEffect(() => {
     if (thisInput) {
@@ -435,7 +587,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   }, [thisInput, fuse]);
 
   const [mode, setMode] = useState(initialMode ?? (balancesOnly ? "balances" : null));
-  const [featuredCategory, setFeaturedCategory] = useState<any>(null);
+  const [featuredCategory, setFeaturedCategory] = useState<string | null>(null);
 
   // When locked to balances only, force the balances view — this also
   // recovers the lock after dialog-close/selection resets set mode to null.
@@ -478,7 +630,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   // effectiveChain must be declared before any memo that uses it (avoids TDZ)
   const effectiveChain = chain || "bitshares";
 
-  const featuredAssets = useMemo(() => {
+  const featuredAssets = useMemo<MarketSearchAsset[]>(() => {
     if (!chain || !marketSearchContents) {
       return [];
     }
@@ -498,7 +650,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
       "nftprofessional1",
     ];
 
-    let _featuredAssets = marketSearchContents.filter((asset: any) => {
+    let _featuredAssets = marketSearchContents.filter((asset: MarketSearchAsset) => {
       if (chain === "bitshares") {
         if (_featuredIssuers.includes(asset.u.split(" ")[0])) {
           return true;
@@ -518,44 +670,44 @@ export default function AssetDropDown(properties: any & { length?: any }) {
       key: "committee",
       label: t("AssetDropDownCard:featuredCategories.committee"),
       subtitle: t("AssetDropDownCard:featuredCategories.committeeSubtitle"),
-      filter: (asset: any) => asset.u.split(" ")[0] === "committee-account",
+      filter: (asset: MarketSearchAsset) => asset.u.split(" ")[0] === "committee-account",
       icon: Sparkles,
     },
     {
       key: "xbts",
       label: "XBTS",
       subtitle: t("AssetDropDownCard:featuredCategories.xbtsSubtitle"),
-      filter: (asset: any) => asset.s.toUpperCase().includes("XBTSX."),
+      filter: (asset: MarketSearchAsset) => asset.s.toUpperCase().includes("XBTSX."),
       icon: Sparkles,
     },
     {
       key: "btwty",
       label: "BTWTY",
       subtitle: t("AssetDropDownCard:featuredCategories.btwtySubtitle"),
-      filter: (asset: any) => asset.s.toUpperCase().includes("BTWTY."),
+      filter: (asset: MarketSearchAsset) => asset.s.toUpperCase().includes("BTWTY."),
       icon: Sparkles,
     },
     {
       key: "honest",
       label: "HONEST",
       subtitle: t("AssetDropDownCard:featuredCategories.honestSubtitle"),
-      filter: (asset: any) => asset.s.toUpperCase().includes("HONEST."),
+      filter: (asset: MarketSearchAsset) => asset.s.toUpperCase().includes("HONEST."),
       icon: Sparkles,
     },
     {
       key: "nftea",
       label: "NFTEA",
       subtitle: t("AssetDropDownCard:featuredCategories.nfteaSubtitle"),
-      filter: (asset: any) => asset.s.toUpperCase().includes("NFTEA."),
+      filter: (asset: MarketSearchAsset) => asset.s.toUpperCase().includes("NFTEA."),
       icon: Sparkles,
     },
   ], [t]);
 
   const featuredCounts = useMemo(() => {
     if (!marketSearchContents || !effectiveChain) return {};
-    const counts: Record<string, any> = {};
+    const counts: Record<string, number> = {};
     for (const cat of featuredCategoryConfig) {
-      counts[cat.key] = marketSearchContents.filter((a: any) => {
+      counts[cat.key] = marketSearchContents.filter((a: MarketSearchAsset) => {
         if (effectiveChain !== "bitshares") return false;
         return cat.filter(a);
       }).length;
@@ -567,13 +719,13 @@ export default function AssetDropDown(properties: any & { length?: any }) {
     if (!featuredCategory || !marketSearchContents) return [];
     const cfg = featuredCategoryConfig.find((c) => c.key === featuredCategory);
     if (!cfg) return [];
-    return marketSearchContents.filter((asset: any) => {
+    return marketSearchContents.filter((asset: MarketSearchAsset) => {
       if (effectiveChain !== "bitshares") return false;
       return cfg.filter(asset);
     });
   }, [featuredCategory, marketSearchContents, effectiveChain, featuredCategoryConfig]);
 
-  const relevantAssets = useMemo(() => {
+  const relevantAssets = useMemo<FavouriteAsset[]>(() => {
     if (!chain || !favouriteAssets) {
       return [];
     }
@@ -596,12 +748,12 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   const balancesSearchData = useMemo(() => {
     if (!displayBalances.length) return [];
     return displayBalances
-      .map((bal: any) => {
+      .map((bal: AssetBalance) => {
         const asset = marketSearchById.get(bal.asset_id);
         if (!asset) return null;
         return { balance: bal, asset };
       })
-      .filter(Boolean);
+      .filter(Boolean) as Array<{ balance: AssetBalance; asset: MarketSearchAsset }>;
   }, [displayBalances, marketSearchById]);
 
   const balancesFuse = useMemo(
@@ -616,7 +768,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   const filteredBalances = useMemo(() => {
     if (!balancesFilter) return displayBalances;
     const res = balancesFuse.search(balancesFilter);
-    return res.map((r: any) => r.item.balance);
+    return res.map((r) => r.item.balance);
   }, [displayBalances, balancesFilter, balancesFuse]);
 
   const featuredFuse = useMemo(
@@ -651,7 +803,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   const assetHistoryStore = useStore($assetHistory);
   const assetHistory = useMemo(() => {
     if (!assetHistoryStore) return [];
-    const raw = assetHistoryStore[effectiveChain] ?? assetHistoryStore[chain] ?? [];
+    const raw = assetHistoryStore[effectiveChain] ?? assetHistoryStore[chain as string] ?? [];
     // sort desc lastUsed like AccountSearch
     return [...raw].sort((a, b) => b.lastUsed - a.lastUsed);
   }, [assetHistoryStore, chain, effectiveChain]);
@@ -705,7 +857,7 @@ export default function AssetDropDown(properties: any & { length?: any }) {
   }, [filteredRecent, recentFilter, recentFuse]);
 
   const handleSelectAsset = useCallback(
-    (asset: any) => {
+    (asset: SelectableAsset) => {
       if (!asset) return;
       const symbol = asset.s ?? asset.symbol;
       const id = asset.id ?? asset.asset_id;

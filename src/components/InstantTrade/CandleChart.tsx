@@ -24,12 +24,36 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { EnterFullScreenIcon, ExitFullScreenIcon } from "@radix-ui/react-icons";
+import type { ReactElement } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type {
+  ChartSeriesInput,
+  ChartThemeInput,
+  ChartType,
+  DrawingObject,
+  DrawingToolType,
+  FastFinancialChartRef,
+  IndicatorInstanceInput,
+  IndicatorType,
+  PriceScaleMode,
+  Timeframe,
+} from "@pairlens/fast-financial-charts";
+import type { CandleDatum } from "@/nanoeffects/MarketCandleHistory";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+// react-window v2 types are stricter than the v1-style usage here: the old
+// v1 `height`/`width` props are no longer part of `ListProps`.
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
 
 // @lat: [[ui-components#Instant trade and charts]]
-function bucketSecToTimeframe(sec: any) {
+function bucketSecToTimeframe(sec: number): Timeframe {
   switch (sec) {
     case 60: return "1m";
     case 300: return "5m";
@@ -54,8 +78,16 @@ function bucketSecToTimeframe(sec: any) {
   }
 }
 
+/** One entry of the indicator picker. */
+interface IndicatorMeta {
+  type: IndicatorType;
+  label: string;
+  pane: "overlay" | "separate";
+  desc: string;
+}
+
 // All 90 built-in indicators with default pane (from INDICATORS.md) — used for picker
-const ALL_INDICATORS = [
+const ALL_INDICATORS: IndicatorMeta[] = [
   // Moving Averages (17) — overlay
   { type: "EMA", label: "EMA", pane: "overlay", desc: "period (20)" },
   { type: "SMA", label: "SMA", pane: "overlay", desc: "period (20)" },
@@ -220,7 +252,7 @@ const PARAM_TOKENS = [
 ];
 
 // @lat: [[ui-components#Instant trade and charts]]
-function localizedDesc(desc: any, t: any) {
+function localizedDesc(desc: string, t: TFunction): string {
   let out = desc;
   for (const [token, key] of PARAM_TOKENS) {
     const translated = t(key);
@@ -231,8 +263,15 @@ function localizedDesc(desc: any, t: any) {
   return out;
 }
 
+interface IndicatorRowProps {
+  indicators: IndicatorMeta[];
+  enabledSet: Set<IndicatorType>;
+  toggle: (type: IndicatorType) => void;
+  t: TFunction;
+}
+
 // @lat: [[ui-components#Instant trade and charts]]
-function IndicatorRow({ index, style, indicators, enabledSet, toggle, t }: any) {
+function IndicatorRow({ index, style, indicators, enabledSet, toggle, t }: RowComponentProps<IndicatorRowProps>) {
   const item = indicators[index];
   if (!item) return null;
   const checked = enabledSet.has(item.type);
@@ -258,6 +297,18 @@ function IndicatorRow({ index, style, indicators, enabledSet, toggle, t }: any) 
   );
 }
 
+interface CandleChartProps {
+  candles: CandleDatum[] | null;
+  buckets: number[];
+  bucketSec: number;
+  onBucketChange?: (bucketSec: number) => void;
+  baseSymbol?: string | null;
+  quoteSymbol?: string | null;
+  loading?: boolean;
+  historyAvailable?: boolean;
+  lastFetchAt?: number | null;
+}
+
 // @lat: [[ui-components#Instant trade and charts]]
 export default function CandleChart({
   candles,
@@ -269,14 +320,14 @@ export default function CandleChart({
   loading,
   historyAvailable = true,
   lastFetchAt,
-}: any) {
+}: CandleChartProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const chartRef = useRef<any>(null);
-  const fullscreenChartRef = useRef<any>(null);
+  const chartRef = useRef<FastFinancialChartRef | null>(null);
+  const fullscreenChartRef = useRef<FastFinancialChartRef | null>(null);
 
   const bucketOptions = useMemo(() => {
-    const allowed = (buckets && buckets.length ? buckets : [60, 300, 900, 1800, 3600, 14400, 86400]).filter((v: any) => v !== 60);
-    const labelFor = (s: any) => {
+    const allowed = (buckets && buckets.length ? buckets : [60, 300, 900, 1800, 3600, 14400, 86400]).filter((v) => v !== 60);
+    const labelFor = (s: number) => {
       if (s < 60) return `${s}s`;
       if (s < 3600) return `${s / 60}m`;
       if (s < 86400) return `${s / 3600}h`;
@@ -287,9 +338,9 @@ export default function CandleChart({
 
   const timeframe = useMemo(() => bucketSecToTimeframe(bucketSec), [bucketSec]);
 
-  const series = useMemo(() => {
+  const series: ChartSeriesInput[] = useMemo(() => {
     if (!candles || !candles.length) return [];
-    const bars = candles.map((c: any) => ({
+    const bars = candles.map((c) => ({
       ts: c.time,
       open: c.open,
       high: c.high,
@@ -340,11 +391,11 @@ export default function CandleChart({
   // Fullscreen + indicators/drawings state — reset on close
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
-  const [indicators, setIndicators] = useState<any[]>([]);
-  const [drawings, setDrawings] = useState<any[]>([]);
-  const [activeTool, setActiveTool] = useState<any>(null);
+  const [indicators, setIndicators] = useState<IndicatorInstanceInput[]>([]);
+  const [drawings, setDrawings] = useState<DrawingObject[]>([]);
+  const [activeTool, setActiveTool] = useState<DrawingToolType | null>(null);
 
-  const handleFullscreenChange = useCallback((open: any) => {
+  const handleFullscreenChange = useCallback((open: boolean) => {
     setFullscreenOpen(open);
     if (!open) {
       setIndicators([]);
@@ -356,18 +407,18 @@ export default function CandleChart({
     }
   }, []);
 
-  const handleDrawingsChange = useCallback((next: any) => {
+  const handleDrawingsChange = useCallback((next: DrawingObject[]) => {
     // Uncontrolled drawings: just mirror for badge/clear, do not feed back to engine to avoid #185 loop
     setDrawings(next);
   }, []);
 
-  const handleActiveToolChange = useCallback((next: any) => {
+  const handleActiveToolChange = useCallback((next: DrawingToolType | null) => {
     setActiveTool(next);
   }, []);
 
   const controlled = useMemo(() => ({ indicators: true }), []);
 
-  const toggleIndicator = useCallback((type: any) => {
+  const toggleIndicator = useCallback((type: IndicatorType) => {
     setIndicators((prev) => {
       const exists = prev.find((i) => i.type === type);
       if (exists) return prev.filter((i) => i.type !== type);
@@ -390,21 +441,20 @@ export default function CandleChart({
   // Candlestick up/down colours are market convention and stay fixed across
   // themes (theming carve-out, same as the order-book SIDE_STYLES). Grid/axis
   // read live CSS vars with static pre-hydration fallbacks below.
-  const [chartTheme, setChartTheme] = useState(() => ({
+  const [chartTheme, setChartTheme] = useState<ChartThemeInput>(() => ({
     background: "transparent",
     grid: "rgba(0,0,0,0.06)",
     axisText: "#6b7280",
     axisBackground: "transparent",
     upCandle: "#22c55e",
     downCandle: "#ef4444",
-    crosshair: "#6b7280",
   }));
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     const compute = () => {
       const s = getComputedStyle(document.documentElement);
-      const toHsl = (varName: any, fallback: any) => {
+      const toHsl = (varName: string, fallback: string): string => {
         const raw = s.getPropertyValue(varName).trim();
         if (!raw) return fallback;
         const parts = raw.split(/\s+/);
@@ -549,8 +599,8 @@ export default function CandleChart({
                   ref={chartRef}
                   series={series}
                   timeframe={timeframe}
-                  chartType={chartType as any}
-                  priceScaleMode={priceScaleMode as any}
+                  chartType={chartType as ChartType}
+                  priceScaleMode={priceScaleMode as PriceScaleMode}
                   performance={{ indicatorWorker: false }}
                   defaultViewport={{ type: "last-bars", bars: 200 }}
                   theme={theme}
@@ -668,20 +718,20 @@ export default function CandleChart({
                     </Button>
                   </div>
                   <div className="h-[400px] border-t border-border/40 overflow-hidden">
-                    <ListAny
+                    <ListAny<IndicatorRowProps>
                       height={400}
                       width="100%"
                       rowCount={ALL_INDICATORS.length}
                       rowHeight={44}
                       rowProps={{ indicators: ALL_INDICATORS, enabledSet, toggle: toggleIndicator, t }}
-                      rowComponent={IndicatorRow}
+                      rowComponent={IndicatorRow as unknown as RowComponent<IndicatorRowProps>}
                     />
                   </div>
                 </DialogContent>
               </Dialog>
 
               {/* Drawing tools — 42 tools */}
-              <Select value={activeTool ?? "select"} onValueChange={(v) => setActiveTool(v === "select" ? null : v)}>
+              <Select value={activeTool ?? "select"} onValueChange={(v) => setActiveTool(v === "select" ? null : (v as DrawingToolType))}>
                 <SelectTrigger className="w-[200px] h-8 bg-card/40 border-border text-xs">
                   <SelectValue placeholder={t("Charts:drawing_tool")} />
                 </SelectTrigger>
@@ -720,8 +770,8 @@ export default function CandleChart({
                 ref={fullscreenChartRef}
                 series={series}
                 timeframe={timeframe}
-                chartType={chartType as any}
-                priceScaleMode={priceScaleMode as any}
+                chartType={chartType as ChartType}
+                priceScaleMode={priceScaleMode as PriceScaleMode}
                 indicators={indicators}
                 activeTool={activeTool}
                 onDrawingsChange={handleDrawingsChange}

@@ -13,6 +13,13 @@ import { Buffer } from "buffer";
 // @lat: [[bts-ecc#Key utilities]]
 const HASH_POWER_MILLS = 250;
 
+/** The key-utils object itself, as seen from its `this`-bound methods. */
+interface KeyUtilsContext {
+  browserEntropy(): string;
+  random32ByteBuffer(entropy?: string): Buffer;
+  normalize_brainKey(brainKey: string): string;
+}
+
 var key = {
   /** Uses ~.25 second of hashing power to create a key/password checksum. */
   aes_checksum(password: string) {
@@ -32,7 +39,7 @@ var key = {
     var checksum = sha256(secret);
     var checksum_string = [
       iterations,
-      (salt as any).toString("hex"),
+      (salt as { toString(encoding?: string): string }).toString("hex"),
       checksum.slice(0, 4).toString("hex"),
     ].join(",");
 
@@ -66,7 +73,10 @@ var key = {
    * even the worst random number implementation will be reasonably safe.
    * @param1 string entropy of at least 32 bytes
    */
-  random32ByteBuffer(entropy: string = key.browserEntropy()) {
+  random32ByteBuffer(
+    this: KeyUtilsContext,
+    entropy: string = this.browserEntropy()
+  ) {
     if (!(typeof entropy === "string")) {
       throw new Error("string required for entropy");
     }
@@ -80,14 +90,16 @@ var key = {
     let hashed: string | Buffer = entropy;
     while (Date.now() - start_t < HASH_POWER_MILLS) hashed = sha256(hashed);
 
-    var hash_array: any[] = [];
+    var hash_array: (string | Buffer)[] = [];
     hash_array.push(hashed);
 
     // Hashing for ~1 second may help if the computer is not low on entropy
     // (this method may be called back-to-back).
     hash_array.push(randomBytes(32).toString("hex"));
 
-    return sha256(Buffer.concat(hash_array.map((h) => Buffer.from(h, "hex"))));
+    return sha256(
+      Buffer.concat(hash_array.map((h) => Buffer.from(h as string, "hex")))
+    );
   },
 
   get_random_key(entropy?: string) {
@@ -133,8 +145,9 @@ var key = {
    * @return {string} normalized brain key (space-joined words).
    */
   suggest_brain_key(
+    this: KeyUtilsContext,
     dictionary = ",",
-    entropy: string = key.browserEntropy()
+    entropy: string = this.browserEntropy()
   ) {
     const randomBuffer = this.random32ByteBuffer(entropy);
 

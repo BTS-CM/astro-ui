@@ -1,6 +1,7 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainApi, ChainConfigMap, OrderBook } from "./src/common";
 
 // @lat: [[data-layer#Market and DEX data]]
 function getMarketOrderBook(
@@ -9,13 +10,13 @@ function getMarketOrderBook(
   quote: string,
   limit?: number | null,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<OrderBook> {
+  return new Promise<OrderBook>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -30,11 +31,11 @@ function getMarketOrderBook(
       return;
     }
 
-    let orderBook;
+    let orderBook: OrderBook | undefined;
     try {
       orderBook = await currentAPI
         .db_api()
-        .exec("get_order_book", [base, quote, limit]);
+        .exec<OrderBook>("get_order_book", [base, quote, limit]);
     } catch (error) {
       console.log({ error });
     }
@@ -62,7 +63,7 @@ const [createMarketOrderStore] = nanoquery({
 
     let specificNode = args[4] ? (args[4] as string) : null;
 
-    let response;
+    let response: OrderBook | undefined;
     try {
       response = await getMarketOrderBook(
         chain,

@@ -7,8 +7,20 @@ import React, {
   useCallback,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style height/width props; they are still
+// forwarded to the root element at runtime, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import {
   Check,
@@ -35,6 +47,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $inventoryStorage } from "@/stores/inventory";
+import type { InventoryItem } from "@/stores/inventory";
 import {
   $generatedInvoiceStorage,
   hasGeneratedInvoice,
@@ -77,13 +90,37 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
+
+/** One entry of the invoice's selected-item list. */
+interface SelectedInvoiceItem {
+  id: string;
+  name: string;
+  quantity: number;
+  item: InventoryItem;
+}
+
+/** Row props of the selected-items list. */
+interface InvoiceChosenRowProps {
+  selectedItems: SelectedInvoiceItem[];
+  t: TranslateFn;
+  onViewDetails: (item: InventoryItem) => void;
+  onRemove: (index: number) => void;
+}
+
+/** Row props of the inventory picker list. */
+interface InvoiceSelectableRowProps {
+  selectableItems: InventoryItem[];
+  onSelect: (item: InventoryItem) => void;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
 /**
  * 1. Stringify the object.
  * 2. Compress the string using 'gzip' (native browser API).
  * 3. Return the compressed data as a Uint8Array.
  */
-async function compressAndGetUint8Array(data: any) {
+async function compressAndGetUint8Array(data: unknown) {
   const text = JSON.stringify(data);
   const encoder = new TextEncoder();
   const stream = new Blob([encoder.encode(text)]).stream();
@@ -98,7 +135,7 @@ async function compressAndGetUint8Array(data: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-async function compress(invoice: any) {
+async function compress(invoice: unknown) {
   try {
     const compressedUint8Array = await compressAndGetUint8Array(invoice);
 
@@ -114,7 +151,7 @@ async function compress(invoice: any) {
 
 
 // @lat: [[ui-components#Account and wallet components]]
-function InvoiceChosenRow({ index, style, selectedItems, t, onViewDetails, onRemove }: any) {
+function InvoiceChosenRow({ index, style, selectedItems, t, onViewDetails, onRemove }: RowComponentProps<InvoiceChosenRowProps>) {
     const it = selectedItems[index];
     if (!it) return null;
 
@@ -168,7 +205,7 @@ function InvoiceChosenRow({ index, style, selectedItems, t, onViewDetails, onRem
                       </DialogDescription>
                     </DialogHeader>
                     <div className="flex flex-wrap justify-start gap-1">
-                      {it.item.prices.map((p: any, idx: any) => {
+                      {it.item.prices.map((p, idx) => {
                         const q = Number(it.quantity) || 1;
                         const total = Number(p.price) * q;
                         const totalStr = Number.isFinite(total)
@@ -203,7 +240,7 @@ function InvoiceChosenRow({ index, style, selectedItems, t, onViewDetails, onRem
 const MemoInvoiceChosenRow = React.memo(InvoiceChosenRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-function InvoiceSelectableRow({ index, style, selectableItems, onSelect }: any) {
+function InvoiceSelectableRow({ index, style, selectableItems, onSelect }: RowComponentProps<InvoiceSelectableRowProps>) {
     const it = selectableItems[index];
     if (!it) return null;
 
@@ -240,12 +277,13 @@ const MemoInvoiceSelectableRow = React.memo(InvoiceSelectableRow);
 
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function InvoiceCreator(properties: any) {
+export default function InvoiceCreator(properties: Record<string, unknown>) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -256,7 +294,7 @@ export default function InvoiceCreator(properties: any) {
   const [identifier, setIdentifier] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [note, setNote] = useState("");
-  const [selectedItems, setSelectedItems] = useState<any[]>([]);
+  const [selectedItems, setSelectedItems] = useState<SelectedInvoiceItem[]>([]);
   const [generatedCode, setGeneratedCode] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -264,10 +302,10 @@ export default function InvoiceCreator(properties: any) {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [qtyDialogOpen, setQtyDialogOpen] = useState(false);
   const [qtyValue, setQtyValue] = useState("1");
-  const [candidateItem, setCandidateItem] = useState<any>(null);
+  const [candidateItem, setCandidateItem] = useState<InventoryItem | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [detailsDialogOpen, setDetailsDialogOpen] = useState(false);
-  const [detailsItem, setDetailsItem] = useState<any>(null);
+  const [detailsItem, setDetailsItem] = useState<InventoryItem | null>(null);
 
   const fuse = useMemo(() => {
     const options = {
@@ -289,13 +327,13 @@ export default function InvoiceCreator(properties: any) {
     if (!q) return items || [];
     try {
       return fuse.search(q).map((r) => r.item);
-    } catch (e: any) {
+    } catch (e) {
       return items || [];
     }
   }, [items, fuse, searchQuery]);
 
   const addSelectedItem = useCallback(
-    (it: any, qty: any) => {
+    (it: InventoryItem | null, qty: string | number) => {
       if (!it) return;
       const quantity = Math.max(1, Number(qty) || 1);
 
@@ -345,9 +383,9 @@ export default function InvoiceCreator(properties: any) {
         return {
           id: si.id,
           name: si.name || src.name || "",
-          description: src.description || src.desc || "",
+          description: src.description || (src as InventoryItem & { desc?: string }).desc || "",
           quantity: Number(si.quantity) || 1,
-          prices: (src.prices || []).map((p: any) => ({
+          prices: (src.prices || []).map((p) => ({
             asset: p.asset,
             price: p.price,
           })),
@@ -379,9 +417,9 @@ export default function InvoiceCreator(properties: any) {
 
   const ScannerDialog = () => {
     const [scannerOpen, setScannerOpen] = useState(false);
-    const [facingMode, setFacingMode] = useState<any>("environment");
+    const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
     const [torchEnabled, setTorchEnabled] = useState(false);
-    const [scannerError, setScannerError] = useState<any>(null);
+    const [scannerError, setScannerError] = useState<Error | DOMException | string | null>(null);
     const [stopStream, setStopStream] = useState(false);
 
     return (
@@ -424,7 +462,7 @@ export default function InvoiceCreator(properties: any) {
               <Button
                 size="sm"
                 onClick={() => {
-                  setFacingMode((f: any) => {
+                  setFacingMode((f) => {
                     const next = f === "environment" ? "user" : "environment";
                     setScannerError(null);
                     if (next !== "environment") setTorchEnabled(false);
@@ -467,7 +505,7 @@ export default function InvoiceCreator(properties: any) {
                       return;
                     }
                     const text =
-                      (result as any)?.text ??
+                      (result as unknown as { text?: string } | undefined)?.text ??
                       (result && typeof result.getText === "function"
                         ? result.getText()
                         : null);
@@ -499,7 +537,7 @@ export default function InvoiceCreator(properties: any) {
               ) : (
                 <div className="p-4">
                   <p className="text-sm text-[hsl(var(--accent-danger-fg))] dark:text-[hsl(var(--accent-danger-fg))]">
-                    {String(scannerError?.message || scannerError)}
+                    {String((scannerError as Error | null)?.message || scannerError)}
                   </p>
                   <div className="mt-2 flex gap-2">
                     <Button
@@ -514,7 +552,7 @@ export default function InvoiceCreator(properties: any) {
                     <Button
                       size="sm"
                       onClick={() => {
-                        setFacingMode((f: any) =>
+                        setFacingMode((f) =>
                           f === "environment" ? "user" : "environment"
                         );
                         setScannerError(null);
@@ -533,14 +571,14 @@ export default function InvoiceCreator(properties: any) {
     );
   };
 
-  const handleViewDetails = useCallback((item: any) => {
+  const handleViewDetails = useCallback((item: InventoryItem) => {
     setDetailsItem(item);
     setDetailsDialogOpen(true);
   }, []);
-  const handleRemoveSelected = useCallback((idx: any) => {
+  const handleRemoveSelected = useCallback((idx: number) => {
     setSelectedItems((prev) => prev.filter((_, i) => i !== idx));
   }, []);
-  const handleSelectItem = useCallback((it: any) => {
+  const handleSelectItem = useCallback((it: InventoryItem) => {
     setCandidateItem(it);
     setQtyValue("1");
     setQtyDialogOpen(true);

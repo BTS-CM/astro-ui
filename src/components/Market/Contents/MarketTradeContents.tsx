@@ -9,8 +9,28 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+import type { Asset } from "@/types/chain";
+
+/** One `get_trade_history` row (core's `market_trade`). */
+interface MarketTradeRow {
+  date: string;
+  price: string;
+  amount: string;
+  value: string;
+  type: string;
+}
+
+interface MarketTradeContentsProps {
+  type: "buy" | "sell";
+  publicMarketHistory: MarketTradeRow[] | null;
+  marketHistoryInProgress: boolean;
+  reset: () => void;
+  assetAData: Asset;
+  assetBData: Asset;
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MarketTradeContents(properties: any) {
+export default function MarketTradeContents(properties: MarketTradeContentsProps) {
   const {
     type,
     publicMarketHistory,

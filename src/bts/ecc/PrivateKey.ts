@@ -20,7 +20,7 @@ import ByteBuffer from "../serializer/ByteBuffer.ts";
 // and buffers use the Node/Electron `buffer` Buffer.
 class PrivateKey {
   d: bigint;
-  private public_key?: PublicKey;
+  declare private public_key?: PublicKey;
 
   /** @private see static functions */
   constructor(d: bigint) {
@@ -152,7 +152,7 @@ class PrivateKey {
 
   toByteBuffer() {
     var b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
-    (this as any).appendByteBuffer(b);
+    (this as unknown as { appendByteBuffer(b: ByteBuffer): void }).appendByteBuffer(b);
     return b.copy(0, b.offset);
   }
 

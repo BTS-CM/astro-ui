@@ -16,6 +16,15 @@
 // `window.electron.blind*`. The functions below are thin async wrappers.
 // Only `strength` and `prefixForChain` are pure and run client-side.
 
+import type { BlindAccountInfo, ElectronBridge } from "@/types/electron";
+
+/** Entropy estimate for a password, as returned by {@link strength}. */
+interface PasswordStrength {
+  bits: number;
+  score: number;
+  label: "none" | "veryWeak" | "weak" | "moderate" | "strong" | "veryStrong";
+}
+
 // @lat: [[lib#Blind account client]]
 function prefixForChain(chain: string): string {
   if (chain === "bitshares_testnet") return "TEST";
@@ -23,7 +32,7 @@ function prefixForChain(chain: string): string {
 }
 
 // @lat: [[lib#Blind account client]]
-function _electron(): any {
+function _electron(): ElectronBridge {
   if (typeof window === "undefined" || !window.electron) {
     throw new Error(
       "Blind account crypto requires the desktop app (Electron IPC)."
@@ -56,7 +65,7 @@ async function accountFromBrainKey(
   chain: string,
   brainKey: string,
   sequence = 0
-): Promise<any> {
+): Promise<BlindAccountInfo> {
   return _electron().blindAccountFromBrainKey({
     label,
     chain,
@@ -74,7 +83,7 @@ async function accountFromWif(
   label: string,
   chain: string,
   wif: string
-): Promise<any> {
+): Promise<BlindAccountInfo> {
   return _electron().blindAccountFromWif({ label, chain, wif });
 }
 
@@ -131,7 +140,7 @@ async function decryptWif(
  * and a penalty for whole-word / repeated patterns. Pure — runs client-side.
  * @returns {{ bits:number, score:number, label:string }}
  */
-function strength(password: string): any {
+function strength(password: string): PasswordStrength {
   if (!password || password.length === 0) {
     return { bits: 0, score: 0, label: "none" };
   }
@@ -157,7 +166,7 @@ function strength(password: string): any {
   bits = Math.max(0, Math.round(bits));
 
   let score = 0;
-  let label = "veryWeak";
+  let label: PasswordStrength["label"] = "veryWeak";
   if (bits >= 80) {
     score = 4;
     label = "veryStrong";

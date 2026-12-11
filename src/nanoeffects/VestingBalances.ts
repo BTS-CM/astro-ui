@@ -1,19 +1,21 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { VestingBalance } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 // @lat: [[data-layer#Account and user data]]
 function getVestingBalances(
   chain: string,
   accountID: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<VestingBalance[]> {
+  return new Promise<VestingBalance[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -28,11 +30,11 @@ function getVestingBalances(
       return;
     }
 
-    let vestingBalanceObjects;
+    let vestingBalanceObjects: VestingBalance[] | undefined;
     try {
       vestingBalanceObjects = await currentAPI
         .db_api()
-        .exec("get_vesting_balances", [accountID]);
+        .exec<VestingBalance[]>("get_vesting_balances", [accountID]);
     } catch (error) {
       console.log({ error });
     }
@@ -55,7 +57,7 @@ const [createVestingBalanceStore] = nanoquery({
     const account_id = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: VestingBalance[] | undefined;
     try {
       response = await getVestingBalances(chain, account_id, specificNode);
     } catch (error) {

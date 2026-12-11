@@ -5,16 +5,16 @@
  * Modernized: ES module named exports, no external dependencies.
  */
 
-// @lat: [[bts-chain#Object model helpers]]
-function get(state: any) {
-  return function (key: any) {
-    return state[key] || "";
+/** Reads a key from the bag; the caller asserts the expected type. */
+function get(state: Record<string, unknown>) {
+  return function <T = unknown>(key: string): T {
+    return (state[key] || "") as T;
   };
 }
 
-// @lat: [[bts-chain#Object model helpers]]
-function set(state: any) {
-  return function (this: any, key: any, value: any) {
+/** Writes a key into the bag and returns the receiver for chaining. */
+function set(state: Record<string, unknown>) {
+  return function <T>(this: T, key: string, value: unknown): T {
     state[key] = value;
     return this;
   };

@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+import type { ChangeEvent, Dispatch, SetStateAction } from "react";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 import { Button } from "@/components/ui/button";
@@ -30,6 +32,8 @@ import {
   addAccount,
   removeAccount,
 } from "@/stores/blindAccounts.ts";
+import type { StoredBlindAccount } from "@/stores/blindAccounts.ts";
+import type { BlindAccountInfo } from "@/types/electron";
 import {
   suggestBrainKey,
   accountFromBrainKey,
@@ -38,6 +42,30 @@ import {
   encrypt,
   strength,
 } from "@/lib/blindAccounts.ts";
+
+interface PasswordFieldsProps {
+  t: TFunction;
+  password: string;
+  setPassword: Dispatch<SetStateAction<string>>;
+  confirm: string;
+  setConfirm: Dispatch<SetStateAction<string>>;
+}
+
+interface AccountRowProps {
+  t: TFunction;
+  account: StoredBlindAccount;
+  onRemove: () => void;
+  onBackup: () => void;
+}
+
+interface BlindAccountsDialogProps {
+  t: TFunction;
+  chain: string;
+  open: boolean;
+  setOpen: Dispatch<SetStateAction<boolean>>;
+  onError: (message: string) => void;
+  onNotice?: (message: string) => void;
+}
 
 const STRENGTH_COLORS = [
   "bg-[hsl(var(--accent-danger-fg))]",
@@ -48,7 +76,7 @@ const STRENGTH_COLORS = [
 ];
 
 // @lat: [[ui-components#Account and wallet components]]
-function PasswordFields({ t, password, setPassword, confirm, setConfirm }: any) {
+function PasswordFields({ t, password, setPassword, confirm, setConfirm }: PasswordFieldsProps) {
   const [show, setShow] = useState(false);
   const meter = useMemo(() => strength(password), [password]);
   const mismatch = confirm.length > 0 && password !== confirm;
@@ -116,7 +144,7 @@ function PasswordFields({ t, password, setPassword, confirm, setConfirm }: any) 
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function BlindAccounts({ chain }: any) {
+export default function BlindAccounts({ chain }: { chain: string }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const accounts = useStore($blindAccounts);
 
@@ -274,9 +302,9 @@ export default function BlindAccounts({ chain }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function AccountRow({ t, account, onRemove, onBackup }: any) {
+function AccountRow({ t, account, onRemove, onBackup }: AccountRowProps) {
   const [copied, setCopied] = useState(false);
-  const copyTimer = useRef<any>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (copyTimer.current) clearTimeout(copyTimer.current); }, []);
   return (
     <div className="flex items-center gap-2 rounded-lg border border-border bg-accent/20 px-3 py-2">
@@ -326,7 +354,7 @@ function AccountRow({ t, account, onRemove, onBackup }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function CreateDialog({ t, chain, open, setOpen, onError }: any) {
+function CreateDialog({ t, chain, open, setOpen, onError }: BlindAccountsDialogProps) {
   const [label, setLabel] = useState("");
   const [brainKey, setBrainKey] = useState("");
   const [password, setPassword] = useState("");
@@ -336,8 +364,8 @@ function CreateDialog({ t, chain, open, setOpen, onError }: any) {
   const regenerate = async () => {
     try {
       setBrainKey(await suggestBrainKey());
-    } catch (e: any) {
-      onError(e.message || String(e));
+    } catch (e) {
+      onError((e as Error).message || String(e));
     }
   };
 
@@ -365,8 +393,8 @@ function CreateDialog({ t, chain, open, setOpen, onError }: any) {
       setBrainKey("");
       setPassword("");
       setConfirm("");
-    } catch (e: any) {
-      onError(e.message || t("BlindAccounts:errorGeneric", { message: String(e) }));
+    } catch (e) {
+      onError((e as Error).message || t("BlindAccounts:errorGeneric", { message: String(e) }));
     } finally {
       setBusy(false);
     }
@@ -448,7 +476,7 @@ function CreateDialog({ t, chain, open, setOpen, onError }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function ImportDialog({ t, chain, open, setOpen, onError }: any) {
+function ImportDialog({ t, chain, open, setOpen, onError }: BlindAccountsDialogProps) {
   const [label, setLabel] = useState("");
   const [brainKey, setBrainKey] = useState("");
   const [wif, setWif] = useState("");
@@ -465,7 +493,7 @@ function ImportDialog({ t, chain, open, setOpen, onError }: any) {
       if (strength(password).score < 2)
         throw new Error(t("BlindAccounts:strength.weak"));
 
-      let acc;
+      let acc: BlindAccountInfo;
       if (brainKey.trim().split(/\s+/).length >= 12) {
         acc = await accountFromBrainKey(label.trim(), chain, brainKey.trim(), 0);
       } else if (wif.trim()) {
@@ -491,8 +519,8 @@ function ImportDialog({ t, chain, open, setOpen, onError }: any) {
       setWif("");
       setPassword("");
       setConfirm("");
-    } catch (e: any) {
-      onError(e.message || t("BlindAccounts:errorGeneric", { message: String(e) }));
+    } catch (e) {
+      onError((e as Error).message || t("BlindAccounts:errorGeneric", { message: String(e) }));
     } finally {
       setBusy(false);
     }
@@ -560,16 +588,16 @@ function ImportDialog({ t, chain, open, setOpen, onError }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function RestoreDialog({ t, chain, open, setOpen, onError }: any) {
+function RestoreDialog({ t, chain, open, setOpen, onError }: BlindAccountsDialogProps) {
   const [error, setLocalError] = useState("");
 
-  const onFile = (e: any) => {
+  const onFile = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const data = JSON.parse(String(reader.result));
+        const data: Partial<StoredBlindAccount> = JSON.parse(String(reader.result));
         if (!data.publicKey || !data.encryptedWif) {
           throw new Error("invalid");
         }

@@ -5,9 +5,104 @@ import React, {
   useMemo,
   memo,
 } from "react";
+import type { Dispatch, ReactElement, SetStateAction } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+// react-window v2 types are stricter than the v1-style usage here: the old
+// v1 `height`/`width` props are no longer part of `ListProps`.
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Asset summary passed from the page's content collections. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+}
+
+/** Compressed market-search entry (`marketData` collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Liquidity pool summary (`pools` collection). */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+/** A saved pool tracker (`$poolTrackers` entry). */
+interface PoolTracker {
+  pools: string[];
+  name: string;
+  chain: string;
+  id: string;
+}
+
+/** Account balance row (`get_account_balances`). */
+interface UsrBalance {
+  asset_id: string;
+  amount: string;
+  [key: string]: unknown;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** Persisted `$blockList` value. */
+interface StoredBlocklist {
+  users: string[];
+  timestamp: number;
+}
+
+interface PoolRowProps {
+  remainingPools: PoolSummary[] | null;
+  assets: AssetSummary[];
+  selectedPools: string[];
+  chosenPoolSwappableAssets: string[] | null;
+  setSelectedPools: Dispatch<SetStateAction<string[]>>;
+}
+
+interface ChosenPoolRowProps {
+  chosenPools: PoolSummary[] | null;
+  assets: AssetSummary[];
+  selectedPools: string[];
+  setSelectedPools: Dispatch<SetStateAction<string[]>>;
+}
+
+interface TrackerRowProps {
+  trackers: Record<string, PoolTracker[]>;
+  _chain: string;
+  pools: PoolSummary[];
+  assets: AssetSummary[];
+  t: TFunction;
+}
 
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -57,11 +152,11 @@ import {
 } from "@/components/ui/empty";
 
 
-const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, selectedPools, chosenPoolSwappableAssets, setSelectedPools }: any) {
-  const pool = remainingPools[index];
-  const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-  const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
-  const shareAsset = assets.find((asset: any) => asset.id === pool.share_asset_id);
+const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, selectedPools, chosenPoolSwappableAssets, setSelectedPools }: RowComponentProps<PoolRowProps>) {
+  const pool = remainingPools![index];
+  const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+  const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
+  const shareAsset = assets.find((asset) => asset.id === pool.share_asset_id);
 
   if (!assetA || !assetB || !shareAsset) {
     return null;
@@ -116,11 +211,11 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, se
   );
 });
 
-const ChosenPoolRow = memo(function ChosenPoolRow({ index, style, chosenPools, assets, selectedPools, setSelectedPools }: any) {
-  const pool = chosenPools[index];
-  const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-  const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
-  const shareAsset = assets.find((asset: any) => asset.id === pool.share_asset_id);
+const ChosenPoolRow = memo(function ChosenPoolRow({ index, style, chosenPools, assets, selectedPools, setSelectedPools }: RowComponentProps<ChosenPoolRowProps>) {
+  const pool = chosenPools![index];
+  const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+  const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
+  const shareAsset = assets.find((asset) => asset.id === pool.share_asset_id);
 
   if (!assetA || !assetB || !shareAsset) {
     return null;
@@ -134,7 +229,7 @@ const ChosenPoolRow = memo(function ChosenPoolRow({ index, style, chosenPools, a
         className="py-0 gap-0"
         onClick={() => {
           setSelectedPools(
-            selectedPools.filter((poolId: any) => poolId !== pool.id)
+            selectedPools.filter((poolId) => poolId !== pool.id)
           );
         }}
       >
@@ -161,17 +256,17 @@ const ChosenPoolRow = memo(function ChosenPoolRow({ index, style, chosenPools, a
   );
 });
 
-const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, pools, assets, t }: any) {
-  const _tracker = (trackers as any)[_chain][index];
+const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, pools, assets, t }: RowComponentProps<TrackerRowProps>) {
+  const _tracker = trackers[_chain][index];
 
-  const _pools = _tracker.pools.map((poolId: any) =>
-    pools.find((pool: any) => pool.id === poolId)
+  const _pools = _tracker.pools.map(
+    (poolId) => pools.find((pool) => pool.id === poolId) as PoolSummary
   );
-  const _uniqueAssets: any[] = [];
+  const _uniqueAssets: string[] = [];
 
-  _pools.forEach((_pool: any) => {
-    const _assetA = assets.find((asset: any) => asset.id === _pool.asset_a_id);
-    const _assetB = assets.find((asset: any) => asset.id === _pool.asset_b_id);
+  _pools.forEach((_pool) => {
+    const _assetA = assets.find((asset) => asset.id === _pool.asset_a_id);
+    const _assetB = assets.find((asset) => asset.id === _pool.asset_b_id);
     if (_assetA && !_uniqueAssets.includes(_assetA.symbol)) {
       _uniqueAssets.push(_assetA.symbol);
     }
@@ -203,7 +298,7 @@ const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, po
                   <p>
                     {t("CustomPoolOverview:poolShareAssets")}:{" "}
                     {_pools
-                      .map((x: any) =>
+                      .map((x) =>
                         _pools.length > 4
                           ? x.id
                           : `${x.share_asset_symbol} (${x.id})`
@@ -231,8 +326,8 @@ const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, po
             <div className="grid grid-cols-2 gap-3">
               <Button
                 onClick={() => {
-                  const updatedTrackers = (trackers as any)[_chain].filter(
-                    (thisTracker: any) => thisTracker.name !== _tracker.name
+                  const updatedTrackers = trackers[_chain].filter(
+                    (thisTracker) => thisTracker.name !== _tracker.name
                   );
                   updateTrackers(_chain, updatedTrackers);
                   setDeletePrompt(false);
@@ -256,8 +351,19 @@ const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, po
   );
 });
 
+interface CustomPoolOverviewProps {
+  filter?: unknown;
+  value?: unknown;
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _poolsBTS: PoolSummary[];
+  _poolsTEST: PoolSummary[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function CustomPoolOverview(properties: any & { filter?: any; value?: any }) {
+export default function CustomPoolOverview(properties: CustomPoolOverviewProps) {
   const {
     _assetsBTS,
     _assetsTEST,
@@ -272,12 +378,12 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as StoredBlocklist
   );
 
   const _chain = useMemo(() => {
@@ -296,7 +402,7 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<UsrBalance[]>();
   useEffect(() => {
     async function loadBalances() {
       if (!(usr && usr.id && assets && assets.length)) return;
@@ -310,11 +416,11 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
 
         if (!data) return;
 
-        const filteredData = (data as any[]).filter((balance: any) =>
-          assets.find((x: any) => x.id === balance.asset_id)
+        const filteredData = (data as AccountBalanceAmount[]).filter((balance) =>
+          assets.find((x) => x.id === balance.asset_id)
         );
-        setUsrBalances(filteredData);
-      } catch (e: any) {
+        setUsrBalances(filteredData as UsrBalance[]);
+      } catch (e: unknown) {
         console.log({ e });
       }
     }
@@ -338,9 +444,9 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
       return _poolsTEST;
     }
 
-    const relevantPools = _poolsBTS.filter((pool: any) => {
+    const relevantPools = _poolsBTS.filter((pool) => {
       const poolShareAsset = assets.find(
-        (asset: any) => asset.id === pool.share_asset_id
+        (asset) => asset.id === pool.share_asset_id
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
@@ -355,24 +461,24 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
   const [modalOpen, setModalOpen] = useState(false);
 
   const [newTrackerTitle, setNewTrackerTitle] = useState("");
-  const [selectedPools, setSelectedPools] = useState<any[]>([]);
+  const [selectedPools, setSelectedPools] = useState<string[]>([]);
   const [nameError, setNameError] = useState(false);
 
   const chosenPools = useMemo(() => {
     if (!pools || !selectedPools || !selectedPools.length) {
       return null;
     }
-    return pools.filter((pool: any) => selectedPools.includes(pool.id));
+    return pools.filter((pool) => selectedPools.includes(pool.id));
   }, [pools, selectedPools]);
 
   const chosenPoolSwappableAssets = useMemo(() => {
     if (!assets || !chosenPools || !chosenPools.length) {
       return null;
     }
-    const _assets: any[] = [];
-    chosenPools.forEach((pool: any) => {
-      const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-      const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
+    const _assets: string[] = [];
+    chosenPools.forEach((pool) => {
+      const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+      const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
       if (assetA && !_assets.includes(assetA.symbol)) {
         _assets.push(assetA.symbol);
       }
@@ -383,21 +489,21 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
     return _assets;
   }, [assets, chosenPools]);
 
-  const [sellingAsset, setSellingAsset] = useState<any>(null);
-  const [buyingAsset, setBuyingAsset] = useState<any>(null);
+  const [sellingAsset, setSellingAsset] = useState<string | null>(null);
+  const [buyingAsset, setBuyingAsset] = useState<string | null>(null);
 
   const buyingAssetData = useMemo(() => {
     if (!assets || !buyingAsset) {
       return null;
     }
-    return assets.find((asset: any) => asset.symbol === buyingAsset);
+    return assets.find((asset) => asset.symbol === buyingAsset);
   }, [assets, buyingAsset]);
 
   const sellingAssetData = useMemo(() => {
     if (!assets || !sellingAsset) {
       return null;
     }
-    return assets.find((asset: any) => asset.symbol === sellingAsset);
+    return assets.find((asset) => asset.symbol === sellingAsset);
   }, [assets, sellingAsset]);
 
   const remainingPools = useMemo(() => {
@@ -408,9 +514,9 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
     let _remainingPools = pools;
 
     if (buyingAssetData || sellingAssetData) {
-      _remainingPools = pools.filter((pool: any) => {
-        const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-        const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
+      _remainingPools = pools.filter((pool) => {
+        const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+        const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
 
         if (!assetA || !assetB) {
           return false;
@@ -444,9 +550,9 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
 
     if (chosenPoolSwappableAssets && chosenPoolSwappableAssets.length >= 4) {
       // only show pools which swap the max 5 trackable assets
-      _remainingPools = _remainingPools.filter((pool: any) => {
-        const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-        const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
+      _remainingPools = _remainingPools.filter((pool) => {
+        const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+        const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
         if (!assetA || !assetB) {
           return false;
         }
@@ -460,7 +566,7 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
 
     if (selectedPools && selectedPools.length) {
       _remainingPools = _remainingPools.filter(
-        (pool: any) => !selectedPools.includes(pool.id)
+        (pool) => !selectedPools.includes(pool.id)
       );
     }
 
@@ -509,13 +615,13 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
             </div>
           </div>
           <Card className="p-2 gap-0">
-            {trackers && (trackers as any)[_chain] && (trackers as any)[_chain].length ? (
+            {trackers && (trackers as Record<string, PoolTracker[]>)[_chain] && (trackers as Record<string, PoolTracker[]>)[_chain].length ? (
               <div className="grid grid-cols-6 gap-3">
                 <div className="col-span-5 border rounded border-border p-3">
                   <div className="w-full h-[200px]">
-                    <ListAny
-                      rowComponent={TrackerRow}
-                      rowCount={(trackers as any)[_chain].length}
+                    <ListAny<TrackerRowProps>
+                      rowComponent={TrackerRow as unknown as RowComponent<TrackerRowProps>}
+                      rowCount={(trackers as Record<string, PoolTracker[]>)[_chain].length}
                       rowHeight={108}
                       height={200}
                       width="100%"
@@ -595,7 +701,7 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
                 type="text"
                 placeholder={t("CustomPoolOverview:trackerName")}
                 onChange={(e) => {
-                  const sanitizedValue = (e.target as any).value.replace(
+                  const sanitizedValue = e.target.value.replace(
                     /[^a-zA-Z0-9 .,!?-]/g,
                     ""
                   );
@@ -605,12 +711,12 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
                   }
                 }}
                 onKeyUp={(e) => {
-                  const sanitizedValue = (e.target as any).value.replace(
+                  const sanitizedValue = (e.target as HTMLInputElement).value.replace(
                     /[^a-zA-Z0-9 .,!?-]/g,
                     ""
                   );
-                  if (sanitizedValue !== (e.target as any).value) {
-                    (e.target as any).value = sanitizedValue;
+                  if (sanitizedValue !== (e.target as HTMLInputElement).value) {
+                    (e.target as HTMLInputElement).value = sanitizedValue;
                   }
                 }}
                 className={`w-full ${
@@ -638,7 +744,7 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
                 <AssetDropDown
                   assetSymbol={buyingAsset ?? ""}
                   assetData={buyingAssetData}
-                  storeCallback={(symbol: any) => {
+                  storeCallback={(symbol: string) => {
                     setBuyingAsset(symbol);
                   }}
                   otherAsset={sellingAsset}
@@ -660,7 +766,7 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
                 <AssetDropDown
                   assetSymbol={sellingAsset ?? ""}
                   assetData={sellingAssetData}
-                  storeCallback={(symbol: any) => {
+                  storeCallback={(symbol: string) => {
                     setSellingAsset(symbol);
                   }}
                   otherAsset={buyingAsset}
@@ -697,8 +803,8 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
             {remainingPools && remainingPools.length ? (
               <div className="border rounded border-border p-2">
                 <div className="w-full h-[200px]">
-                  <ListAny
-                    rowComponent={PoolRow}
+                  <ListAny<PoolRowProps>
+                    rowComponent={PoolRow as unknown as RowComponent<PoolRowProps>}
                     rowCount={remainingPools.length}
                     rowHeight={26}
                     height={200}
@@ -738,10 +844,10 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
               <div>{t("CustomPoolOverview:assetB")}</div>
             </div>
             <div className="w-full h-[200px] border rounded border-border p-2">
-              <ListAny
+              <ListAny<ChosenPoolRowProps>
                 height={200}
                 width="100%"
-                rowComponent={ChosenPoolRow}
+                rowComponent={ChosenPoolRow as unknown as RowComponent<ChosenPoolRowProps>}
                 rowCount={selectedPools.length}
                 rowHeight={26}
                 rowProps={chosenPoolRowProps}
@@ -755,8 +861,8 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
                 }
                 setNameError(false);
 
-                const existingTracker = (trackers as any)[_chain].find(
-                  (tracker: any) => tracker.name === newTrackerTitle
+                const existingTracker = (trackers as Record<string, PoolTracker[]>)[_chain].find(
+                  (tracker) => tracker.name === newTrackerTitle
                 );
                 if (existingTracker) {
                   console.log(t("CustomPoolOverview:trackerExists"));
@@ -775,7 +881,7 @@ export default function CustomPoolOverview(properties: any & { filter?: any; val
                   id: toHex(sha256(utf8ToBytes(newTrackerTitle))),
                 };
 
-                const updatedTrackers = [...(trackers as any)[_chain], newTracker];
+                const updatedTrackers = [...(trackers as Record<string, PoolTracker[]>)[_chain], newTracker];
                 updateTrackers(_chain, updatedTrackers);
 
                 setModalOpen(false);

@@ -1,6 +1,46 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type {
+  Asset,
+  AssetAmount,
+  AssetBitassetData,
+  CallOrder,
+  SettleOrder,
+} from "@/types/chain";
+import type { OrderBook } from "./src/common";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+
+/** One object returned by the mixed `get_objects` call: an asset or its 2.4.x bitasset data. */
+type SmartcoinChainObject = Asset | AssetBitassetData;
+
+/** Placeholder for a missing optional collateral bitasset object. */
+type EmptyObject = Record<string, never>;
+
+/**
+ * Resolved full-smartcoin payload, in the order the debt page consumes it:
+ * user balances, asset and collateral asset, their bitasset data, the user's
+ * margin positions, call orders, settle orders and the market order book.
+ */
+type FullSmartcoinResult = [
+  AssetAmount[],
+  SmartcoinChainObject,
+  SmartcoinChainObject,
+  SmartcoinChainObject | EmptyObject,
+  SmartcoinChainObject | EmptyObject,
+  CallOrder[],
+  CallOrder[],
+  SettleOrder[],
+  OrderBook,
+];
+
+/** Position/order lists refreshed manually from the debt page. */
+export interface MarginCallSettleLists {
+  marginPositions: CallOrder[];
+  callOrders: CallOrder[];
+  settleOrders: SettleOrder[];
+}
 
 // @lat: [[data-layer#DeFi data]]
 function getFullSmartcoin(
@@ -12,12 +52,12 @@ function getFullSmartcoin(
   userID: string,
   specificNode?: string | null
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<FullSmartcoinResult>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -36,17 +76,17 @@ function getFullSmartcoin(
     // time avoids piling parallel calls onto the socket (public nodes drop
     // connections under parallel bursts) and keeps ordering deterministic.
     // Slightly higher wall-time than Promise.all, far gentler on the node.
-    let userBalances;
-    let smartcoinData;
-    let marginPositions;
-    let assetCallOrders;
-    let assetSettleOrders;
-    let assetLimitOrders;
+    let userBalances: AssetAmount[];
+    let smartcoinData: SmartcoinChainObject[];
+    let marginPositions: CallOrder[];
+    let assetCallOrders: CallOrder[];
+    let assetSettleOrders: SettleOrder[];
+    let assetLimitOrders: OrderBook;
     try {
       userBalances = await currentAPI
         .db_api()
-        .exec("get_account_balances", [userID, []]);
-      smartcoinData = await currentAPI.db_api().exec("get_objects", [
+        .exec<AssetAmount[]>("get_account_balances", [userID, []]);
+      smartcoinData = await currentAPI.db_api().exec<SmartcoinChainObject[]>("get_objects", [
         collateralBitassetID && collateralBitassetID.length
           ? [assetID, collateralAssetID, bitassetID, collateralBitassetID]
           : [assetID, collateralAssetID, bitassetID],
@@ -54,16 +94,16 @@ function getFullSmartcoin(
       ]);
       marginPositions = await currentAPI
         .db_api()
-        .exec("get_margin_positions", [userID]);
+        .exec<CallOrder[]>("get_margin_positions", [userID]);
       assetCallOrders = await currentAPI
         .db_api()
-        .exec("get_call_orders", [assetID, 100]);
+        .exec<CallOrder[]>("get_call_orders", [assetID, 100]);
       assetSettleOrders = await currentAPI
         .db_api()
-        .exec("get_settle_orders", [assetID, 100]);
+        .exec<SettleOrder[]>("get_settle_orders", [assetID, 100]);
       assetLimitOrders = await currentAPI
         .db_api()
-        .exec("get_order_book", [assetID, collateralAssetID, 10]);
+        .exec<OrderBook>("get_order_book", [assetID, collateralAssetID, 10]);
     } catch (error) {
       console.log({ error });
       currentAPI.close();
@@ -81,19 +121,21 @@ function getFullSmartcoin(
             ? smartcoinData.slice(2, 4)
             : [...smartcoinData.slice(2, 3), {}];
 
+        // Spreads of dynamic slices can't be checked positionally, so the
+        // assembled payload is asserted against the tuple contract above.
         return resolve([
           userBalances,
           ...assetData,
           ...collateralData,
           marginPositions && marginPositions.length
             ? marginPositions.filter(
-                (x: any) => x.call_price.quote.asset_id === assetID
+                (x) => x.call_price.quote.asset_id === assetID
               )
             : [],
           assetCallOrders,
           assetSettleOrders,
           assetLimitOrders,
-        ]);
+        ] as FullSmartcoinResult);
       }
 
       return reject(new Error("Couldn't retrieve objects"));
@@ -116,7 +158,7 @@ const [createFullSmartcoinStore] = nanoquery({
 
     let specificNode = args[6] ? (args[6] as string) : null;
 
-    let response;
+    let response: FullSmartcoinResult | undefined;
     try {
       response = await getFullSmartcoin(
         chain,
@@ -152,12 +194,12 @@ export async function fetchMarginCallSettleLists(
   assetID: string,
   userID: string,
   specificNode?: string | null
-) {
+): Promise<MarginCallSettleLists | undefined> {
   let node = specificNode
     ? specificNode
-    : (chains as any)[chain].nodeList[0].url;
+    : chains[chain as keyof typeof chains].nodeList[0].url;
 
-  let currentAPI;
+  let currentAPI: BtsApi;
   try {
     currentAPI = await Apis.instance(
       node,
@@ -175,13 +217,13 @@ export async function fetchMarginCallSettleLists(
   try {
     const marginPositions = await currentAPI
       .db_api()
-      .exec("get_margin_positions", [userID]);
+      .exec<CallOrder[]>("get_margin_positions", [userID]);
     const assetCallOrders = await currentAPI
       .db_api()
-      .exec("get_call_orders", [assetID, 100]);
+      .exec<CallOrder[]>("get_call_orders", [assetID, 100]);
     const assetSettleOrders = await currentAPI
       .db_api()
-      .exec("get_settle_orders", [assetID, 100]);
+      .exec<SettleOrder[]>("get_settle_orders", [assetID, 100]);
 
     currentAPI.close();
 

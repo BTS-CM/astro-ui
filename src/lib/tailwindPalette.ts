@@ -9,8 +9,59 @@
 
 import { TinyColor } from "@ctrl/tinycolor";
 
+/** Parsed RGB channels (0-255). */
+export interface Rgb { r: number; g: number; b: number }
+/** HSL color (h in degrees, s/l in percent). */
+export interface Hsl { h: number; s: number; l: number }
+/** HSV color (h in degrees, s/v in percent). */
+export interface Hsv { h: number; s: number; v: number }
+
+/** Palette reference: either a hex string or an object carrying one. */
+export interface HexRef { hex?: string | null }
+/** Anything the palette lookups accept (PaletteRef, legacy color name, or nothing). */
+export type PaletteInput = string | HexRef | null | undefined;
+
+/** CSS custom-property map; values are HSL triplets (null when unparseable). */
+export type ThemeVarMap = Record<string, string | null>;
+
+/** One row of the whole-theme contrast audit. */
+export interface ThemeAuditRow {
+  key: string;
+  label: string;
+  bg: string;
+  fg: string;
+  fixed: boolean;
+}
+/** Audit row paired with its dark-mode counterpart. */
+export interface ThemeAuditContrastRow extends ThemeAuditRow {
+  bgDark: string;
+  fgDark: string;
+  fixedDark: boolean;
+}
+
+/** Structural shape of a theme definition consumed for CSS derivation. */
+export interface ThemeDefinition {
+  seed?: HexRef | null;
+  tokenOverrides?: Record<string, HexRef | undefined> | null;
+  statusAccents?: {
+    success?: string;
+    danger?: string;
+    warning?: string;
+    info?: string;
+  } | null;
+}
+
+export interface ThemeVars {
+  light: ThemeVarMap;
+  dark: ThemeVarMap;
+  bgLightHex: string;
+  bgDarkHex: string;
+  auditLight: ThemeAuditRow[];
+  auditDark: ThemeAuditRow[];
+}
+
 // Default Tailwind v3/v4 palette (hex). Subset of shades most useful for theming.
-export const TAILWIND_HEX = {
+export const TAILWIND_HEX: Record<string, Record<number, string>> = {
   slate: { 50: "#f8fafc", 100: "#f1f5f9", 200: "#e2e8f0", 300: "#cbd5e1", 400: "#94a3b8", 500: "#64748b", 600: "#475569", 700: "#334155", 800: "#1e293b", 900: "#0f172a", 950: "#020617" },
   gray: { 50: "#f9fafb", 100: "#f3f4f6", 200: "#e5e7eb", 300: "#d1d5db", 400: "#9ca3af", 500: "#6b7280", 600: "#4b5563", 700: "#374151", 800: "#1f2937", 900: "#111827", 950: "#030712" },
   zinc: { 50: "#fafafa", 100: "#f4f4f5", 200: "#e4e4e7", 300: "#d4d4d8", 400: "#a1a1aa", 500: "#71717a", 600: "#52525b", 700: "#3f3f46", 800: "#27272a", 900: "#18181b", 950: "#09090b" },
@@ -38,10 +89,10 @@ export const TAILWIND_HEX = {
 // --- Color math -------------------------------------------------------------
 
 // @lat: [[lib#Theming and color]]
-export function hexToRgb(hex: any) {
+export function hexToRgb(hex?: string | null): Rgb | null {
   if (!hex) return null;
   let h = hex.replace("#", "");
-  if (h.length === 3) h = h.split("").map((c: any) => c + c).join("");
+  if (h.length === 3) h = h.split("").map((c) => c + c).join("");
   if (h.length !== 6) return null;
   const num = parseInt(h, 16);
   return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
@@ -49,7 +100,7 @@ export function hexToRgb(hex: any) {
 
 // @lat: [[lib#Theming and color]]
 // Returns { h, s, l } (h in degrees, s/l in percent) from a hex color.
-export function hexToHsl(hex: any) {
+export function hexToHsl(hex?: string | null): Hsl | null {
   const rgb = hexToRgb(hex);
   if (!rgb) return null;
   let { r, g, b } = rgb;
@@ -78,7 +129,7 @@ export function hexToHsl(hex: any) {
 
 // @lat: [[lib#Theming and color]]
 // Returns an HSL triplet string in the "H S% L%" form used by shadcn vars.
-export function hexToHslString(hex: any) {
+export function hexToHslString(hex?: string | null): string | null {
   const v = hexToHsl(hex);
   return v ? `${v.h} ${v.s}% ${v.l}%` : null;
 }
@@ -86,18 +137,18 @@ export function hexToHslString(hex: any) {
 // @lat: [[lib#Theming and color]]
 // HSV ↔ hex conversions (used by Fluent ColorPicker).
 // Fluent HSV: h 0-360, s/v 0-100. TinyColor toHsv: s/v 0-1.
-export function hsvToHex(h: any, s: any, v: any) {
+export function hsvToHex(h: number, s: number, v: number) {
   return new TinyColor({ h, s, v }).toHexString();
 }
 // @lat: [[lib#Theming and color]]
-export function hexToHsv(hex: any) {
+export function hexToHsv(hex: string): Hsv {
   const c = new TinyColor(hex).toHsv();
   return { h: c.h, s: Math.round(c.s * 100), v: Math.round(c.v * 100) };
 }
 
 // @lat: [[lib#Theming and color]]
 // Relative luminance for WCAG contrast.
-function relLuminance({ r, g, b }: any) {
+function relLuminance({ r, g, b }: Rgb) {
   const chan = [r, g, b].map((c) => {
     const v = c / 255;
     return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
@@ -106,7 +157,7 @@ function relLuminance({ r, g, b }: any) {
 }
 
 // @lat: [[lib#Theming and color]]
-export function contrastRatio(hexA: any, hexB: any) {
+export function contrastRatio(hexA: string, hexB: string) {
   const a = hexToRgb(hexA);
   const b = hexToRgb(hexB);
   if (!a || !b) return 1;
@@ -120,7 +171,7 @@ export function contrastRatio(hexA: any, hexB: any) {
 // @lat: [[lib#Theming and color]]
 // Given a background hex, returns a readable foreground hex (near-white/near-black)
 // using WCAG contrast ratio (≥4.5:1 for AA compliance).
-export function readableForeground(hex: any) {
+export function readableForeground(hex: string) {
   const rgb = hexToRgb(hex);
   if (!rgb) return "#ffffff";
   const darkContrast = contrastRatio(hex, "#0a0a0a");
@@ -137,7 +188,7 @@ export function readableForeground(hex: any) {
 // the background lightness is marched minimally toward the nearer-passing
 // endpoint until AA holds. Returns { bg, fg } hex strings; passing pairs are
 // returned untouched so existing themes are unaffected.
-export function aaButtonPair(bgHex: any) {
+export function aaButtonPair(bgHex: string): { bg: string; fg: string } {
   if (!hexToRgb(bgHex)) return { bg: "#808080", fg: "#ffffff" };
   let fg = readableForeground(bgHex);
   if (contrastRatio(bgHex, fg) >= 4.5) return { bg: bgHex, fg };
@@ -157,18 +208,18 @@ export function aaButtonPair(bgHex: any) {
 
 // @lat: [[lib#Theming and color]]
 // Accepts EITHER a PaletteRef { hex } or legacy (color, shade) lookup.
-export function paletteHex(colorOrRef: any, shade: any) {
+export function paletteHex(colorOrRef: PaletteInput, shade?: number | null) {
   if (colorOrRef && typeof colorOrRef === "object" && colorOrRef.hex) return colorOrRef.hex;
   const color = typeof colorOrRef === "string" ? colorOrRef : "slate";
   const s = shade || 500;
-  const c = (TAILWIND_HEX as any)[color];
+  const c = TAILWIND_HEX[color];
   if (!c) return "#808080";
   return c[s] || c[500];
 }
 
 // @lat: [[lib#Theming and color]]
 // Accepts EITHER a PaletteRef { hex } or legacy (color, shade) lookup.
-export function paletteHslString(colorOrRef: any, shade: any) {
+export function paletteHslString(colorOrRef: PaletteInput, shade?: number | null) {
   const hex = paletteHex(colorOrRef, shade);
   return hex ? hexToHslString(hex) : null;
 }
@@ -191,18 +242,18 @@ export const EDITABLE_TOKENS = [
 ];
 
 // Maps a light-mode shade to its dark-mode counterpart (kept for backward compat).
-const SHADE_FLIP = {
+const SHADE_FLIP: Record<number, number> = {
   50: 950, 100: 900, 200: 800, 300: 700, 400: 600,
   500: 500, 600: 400, 700: 300, 800: 200, 900: 100, 950: 50,
 };
 // @lat: [[lib#Theming and color]]
-function flipShade(shade: any) {
-  return (SHADE_FLIP as any)[shade] ?? shade;
+function flipShade(shade: number): number {
+  return SHADE_FLIP[shade] ?? shade;
 }
 
 // @lat: [[lib#Theming and color]]
 // Neutral hue derived from a seed so surfaces feel cohesive with the accent.
-function neutralFor(color: any) {
+function neutralFor(color: string): "stone" | "slate" {
   // Warmer accents pair with stone/neutral, cool accents with slate/zinc.
   const warm = ["red", "orange", "amber", "yellow", "lime", "rose", "pink"];
   return warm.includes(color) ? "stone" : "slate";
@@ -210,7 +261,7 @@ function neutralFor(color: any) {
 
 // @lat: [[lib#Theming and color]]
 // Neutral hue derived from a hex seed via hue analysis.
-function neutralForHex(hex: any) {
+function neutralForHex(hex: string): "stone" | "slate" {
   const hsl = hexToHsl(hex);
   if (!hsl) return "slate";
   const h = hsl.h;
@@ -219,7 +270,7 @@ function neutralForHex(hex: any) {
 
 // @lat: [[lib#Theming and color]]
 // Darkens a hex color by reducing lightness. Returns a new hex string.
-function darkenHex(hex: any, amount: any) {
+function darkenHex(hex: string, amount: number): string {
   const hsl = hexToHsl(hex);
   if (!hsl) return hex;
   const newL = Math.max(0, hsl.l - amount);
@@ -228,7 +279,7 @@ function darkenHex(hex: any, amount: any) {
 
 // @lat: [[lib#Theming and color]]
 // Lightens a hex color by increasing lightness. Returns a new hex string.
-function lightenHex(hex: any, amount: any) {
+function lightenHex(hex: string, amount: number): string {
   const hsl = hexToHsl(hex);
   if (!hsl) return hex;
   const newL = Math.min(100, hsl.l + amount);
@@ -238,7 +289,7 @@ function lightenHex(hex: any, amount: any) {
 // @lat: [[lib#Theming and color]]
 // Derives a full set of shadcn CSS-var values (both light and dark) from a
 // theme definition. `overrides` maps token name -> { hex } or legacy { color, shade }.
-export function buildThemeVars(theme: any) {
+export function buildThemeVars(theme: ThemeDefinition): ThemeVars {
   const seed = theme.seed || { hex: "#7c3aed" };
   const overrides = theme.tokenOverrides || {};
   const n = neutralForHex(seed.hex || "#7c3aed");
@@ -251,12 +302,12 @@ export function buildThemeVars(theme: any) {
     // (instead of pure white) so every theme reads differently in light mode,
     // mirroring how dark mode shifts per theme.
     const tintS = Math.min(24, Math.round((seedHsl.s || 0) * 0.35)) || 12;
-    const surface = (l: any) => new TinyColor({ h: seedHsl.h, s: tintS, l }).toHexString();
+    const surface = (l: number) => new TinyColor({ h: seedHsl.h, s: tintS, l }).toHexString();
 
     // Dark-mode surfaces: low lightness with a subtle seed-hue tint.
     // Unlike light-mode surfaces (which start near-white and subtract),
     // dark surfaces need to be natively dark for proper contrast.
-    const darkSurface = (l: any) => new TinyColor({ h: seedHsl.h, s: tintS, l }).toHexString();
+    const darkSurface = (l: number) => new TinyColor({ h: seedHsl.h, s: tintS, l }).toHexString();
 
     // Raw background hexes (mode-independent) for the accent-var builder. Declared
     // in this outer scope so the returned object can expose them (previously they
@@ -264,11 +315,11 @@ export function buildThemeVars(theme: any) {
     const bgLightHex = surface(96);
     const bgDarkHex = darkSurface(14);
 
-    const build = (mode: any) => {
+    const build = (mode: "light" | "dark") => {
     const dark = mode === "dark";
 
     // Read a token value: override (PaletteRef or legacy) or fallback hex.
-    const pick = (token: any, fallbackHex: any, darkFallbackHex: any) => {
+    const pick = (token: string, fallbackHex: string, darkFallbackHex: string): string => {
       const ov = overrides[token];
       if (ov) {
         // PaletteRef with .hex takes priority
@@ -317,8 +368,8 @@ export function buildThemeVars(theme: any) {
     const destructiveDarkHex = overrides.destructive?.hex || theme.statusAccents?.danger || "#ef4444";
     const destructive = dark ? destructiveDarkHex : destructiveHex;
 
-    const toHsl = (hex: any) => hexToHslString(hex);
-    const fg = (hex: any) => hexToHslString(readableForeground(hex));
+    const toHsl = (hex: string) => hexToHslString(hex);
+    const fg = (hex: string) => hexToHslString(readableForeground(hex));
 
     // Filled controls get AA-guaranteed pairs (background marched only when
     // neither endpoint passes, so passing themes are byte-identical).
@@ -344,7 +395,7 @@ export function buildThemeVars(theme: any) {
     // the author's real choice; `fixed` marks pairs the AA marcher corrected in
     // the emitted CSS. Order is stable and shared between modes so light/dark
     // rows zip by index.
-    const audit = [
+    const audit: ThemeAuditRow[] = [
       { key: "background", label: "Background", bg, fg: readableForeground(bg), fixed: false },
       { key: "card", label: "Card / Popover", bg: card, fg: readableForeground(card), fixed: false },
       { key: "primary", label: "Primary", bg: primary, fg: readableForeground(primary), fixed: primaryPair.bg.toLowerCase() !== primary.toLowerCase() },
@@ -356,7 +407,7 @@ export function buildThemeVars(theme: any) {
       { key: "sidebarAccent", label: "Sidebar accent", bg: sidebarAccent, fg: readableForeground(sidebarAccent), fixed: sidebarAccentPair.bg.toLowerCase() !== sidebarAccent.toLowerCase() },
     ];
 
-    const vars = {
+    const vars: ThemeVarMap = {
       "--background": toHsl(bg),
       "--foreground": fg(bg),
       "--card": toHsl(card),
@@ -396,7 +447,7 @@ export function buildThemeVars(theme: any) {
     const cs = dark ? 70 : 65;
     const cl = dark ? 58 : 48;
     offsets.forEach((o, i) => {
-      (vars as any)[`--chart-${i + 1}`] = `${((seedHsl.h + o) % 360 + 360) % 360} ${cs}% ${cl}%`;
+      vars[`--chart-${i + 1}`] = `${((seedHsl.h + o) % 360 + 360) % 360} ${cs}% ${cl}%`;
     });
 
     return { vars, audit };
@@ -421,7 +472,7 @@ export function buildThemeVars(theme: any) {
 // text-bearing token in both modes (light/dark zipped by index). Rows audit the
 // authored values; `fixed`/`fixedDark` mark pairs the AA marcher corrected in
 // the emitted CSS.
-export function auditTokenContrast(theme: any) {
+export function auditTokenContrast(theme: ThemeDefinition): ThemeAuditContrastRow[] {
   const { auditLight, auditDark } = buildThemeVars(theme);
   return auditLight.map((row, i) => ({
     ...row,
@@ -432,7 +483,7 @@ export function auditTokenContrast(theme: any) {
 }
 
 // @lat: [[lib#Theming and color]]
-function varsToCss(vars: any) {
+function varsToCss(vars: ThemeVarMap) {
   return Object.entries(vars)
     .map(([k, v]) => `${k}: ${v};`)
     .join(" ");
@@ -441,7 +492,7 @@ function varsToCss(vars: any) {
 // @lat: [[lib#Theming and color]]
 // prefers-contrast boosts, themed from the neutral hue, so the accessibility
 // behavior of globals.css isn't lost when a custom theme overrides the vars.
-function contrastCss(theme: any) {
+function contrastCss(theme: ThemeDefinition) {
   const n = neutralForHex(theme.seed?.hex || "#7c3aed");
   const light = `--muted-foreground: ${paletteHslString(n, 700)}; --border: ${paletteHslString(n, 400)};`;
   const dark = `--muted-foreground: ${paletteHslString(n, 300)}; --border: ${paletteHslString(n, 500)};`;
@@ -450,7 +501,7 @@ function contrastCss(theme: any) {
 
 // @lat: [[lib#Theming and color]]
 // Builds the full <style> text for a theme (both :root and .dark blocks).
-export function buildThemeCss(theme: any) {
+export function buildThemeCss(theme: ThemeDefinition) {
   const { light, dark } = buildThemeVars(theme);
   return `:root { ${varsToCss(light)} }\n.dark { ${varsToCss(dark)} }\n${contrastCss(theme)}`;
 }

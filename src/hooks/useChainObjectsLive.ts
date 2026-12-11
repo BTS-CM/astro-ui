@@ -9,6 +9,8 @@ import {
   nodeUrlFor,
 } from "@/bts/chain/chainStoreReady";
 import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
+import type { ChainObject } from "@/bts/chain/ChainStore";
+import type { ChainApi, ChainConfigMap } from "@/nanoeffects/src/common";
 
 // @lat: [[data-layer#React hooks]]
 /**
@@ -20,7 +22,7 @@ function isBackgrounded(): boolean {
   try {
     return (
       typeof document !== "undefined" &&
-      (document as any).visibilityState === "hidden"
+      document.visibilityState === "hidden"
     );
   } catch {
     return false;
@@ -47,14 +49,26 @@ function isBackgrounded(): boolean {
 const DISCONNECT_STALE_MS = 10000;
 const BATCH_TIME = 500;
 
+/** 2.1.0 dynamic global properties as read from the cache (head fields). */
+interface CachedHeadObject extends ChainObject {
+  head_block_number?: number;
+  block_number?: number;
+  head_block_num?: number;
+  blockNumber?: number;
+}
+
 // @lat: [[data-layer#React hooks]]
-async function seedObjectsIntoCache(api: any, ids: string[], chain: string) {
+async function seedObjectsIntoCache(
+  api: ChainApi,
+  ids: string[],
+  chain: string
+) {
   const CHUNK = chain === "bitshares" ? 50 : 10;
   let seeded = 0;
   for (let i = 0; i < ids.length; i += CHUNK) {
     const chunk = ids.slice(i, i + CHUNK);
     try {
-      const objs = await api.db_api().exec("get_objects", [chunk, false]);
+      const objs = await api.db_api().exec<(ChainObject | null)[]>("get_objects", [chunk, false]);
       if (Array.isArray(objs)) {
         for (const o of objs) {
           if (o && o.id) {
@@ -94,7 +108,7 @@ function useReconnect() {
       Apis.destroy().catch(() => {});
       try {
         chain_store.clearCache();
-        (chain_store as any).subscribed = false;
+        chain_store.subscribed = false;
       } catch {}
     } catch {}
     setReconnectNonce((n) => n + 1);
@@ -107,9 +121,11 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
   const { chain, ids, enabled = true, specificNode } = options;
   const idsKey = JSON.stringify(ids ?? []);
 
-  const [objects, setObjects] = useState<Record<string, any> | null>(null);
+  const [objects, setObjects] = useState<Record<string, ChainObject> | null>(
+    null
+  );
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
   const [blockNumber, setBlockNumber] = useState<number | null>(null);
@@ -121,7 +137,7 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
   const isSubscribedRef = useRef(false);
   const blockNumberRef = useRef<number | null>(null);
 
-  const isTestnet = (chains as any)[chain]?.testnet;
+  const isTestnet = (chains as ChainConfigMap)[chain]?.testnet;
 
   useEffect(() => {
     lastFetchAtRef.current = lastFetchAt;
@@ -181,7 +197,7 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
       // getObjects in chunks, no ChainStore subscribe, no 2.1.0 heartbeat).
       // Footer is mainnet-only, so no blockNumber staleness here.
       let cancelledPoll = false;
-      let pollId: any = null;
+      let pollId: ReturnType<typeof setInterval> | null = null;
       setLoading(true);
       setError(null);
       failureCountRef.current = 0;
@@ -194,9 +210,13 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
           // Testnet fallback: direct fetch. Cross-mount sharing for object
           // reads lives in the nanoquery cache (createObjectStore); this
           // loop stays simple on purpose.
-          const objs = await getObjects(chain, parsedIds, specificNode);
+          const objs = await getObjects<ChainObject>(
+            chain,
+            parsedIds,
+            specificNode
+          );
           if (cancelledPoll) return;
-          const objectsMap: Record<string, any> = {};
+          const objectsMap: Record<string, ChainObject> = {};
           if (Array.isArray(objs)) {
             for (const o of objs) {
               if (o && o.id) {
@@ -212,7 +232,7 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
           // Ensure every requested id has an entry (null if missing)
           for (const id of parsedIds) {
             if (!(id in objectsMap)) {
-              const found = (objs as any[]).find((x) => x && x.id === id);
+              const found = objs.find((x) => x && x.id === id);
               if (found) objectsMap[id] = found;
             }
           }
@@ -238,7 +258,7 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
     }
 
     let cancelled = false;
-    let batchTimer: any = null;
+    let batchTimer: ReturnType<typeof setTimeout> | null = null;
     let ready = false;
     setLoading(true);
     setError(null);
@@ -247,11 +267,15 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
 
     const pushUpdate = () => {
       if (cancelled || !ready) return;
-      const map: Record<string, any> = {};
+      const map: Record<string, ChainObject> = {};
       let found = false;
       for (const id of parsedIds) {
         try {
-          const obj: any = chain_store.getObject(id);
+          const obj = chain_store.getObject(id) as
+            | ChainObject
+            | true
+            | null
+            | undefined;
           if (obj && obj !== true) {
             map[id] = obj;
             found = true;
@@ -271,7 +295,11 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
     const blockCallback = () => {
       if (cancelled) return;
       try {
-        const obj: any = chain_store.getObject("2.1.0");
+        const obj = chain_store.getObject("2.1.0") as
+          | CachedHeadObject
+          | true
+          | null
+          | undefined;
         if (obj && obj !== true) {
           const num =
             obj.head_block_number ??
@@ -314,7 +342,7 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
       // socket would kill siblings' healthy subscriptions.
       const MAX_ATTEMPTS = 3;
       let attempt = 0;
-      let lastError: any = null;
+      let lastError: unknown = null;
       while (attempt < MAX_ATTEMPTS && !cancelled) {
         attempt += 1;
         try {
@@ -415,6 +443,18 @@ export function useChainObjectsLive(options: UseChainObjectsLiveOptions) {
   };
 }
 
+/**
+ * One balance row emitted by the live account subscription (mainnet push) or
+ * by the testnet poll (`get_account_balances`, which has no id/asset_type).
+ */
+export interface LiveAccountBalance {
+  id?: string;
+  asset_id: string;
+  asset_type?: string;
+  amount?: string;
+  balance?: string;
+}
+
 // @lat: [[data-layer#React hooks]]
 /**
  * Live user balances via ChainStore full-account subscription.
@@ -429,9 +469,9 @@ export function useAccountBalancesLive(options: {
 }) {
   const { chain, accountId, enabled = true, specificNode } = options;
 
-  const [balances, setBalances] = useState<any[] | null>(null);
+  const [balances, setBalances] = useState<LiveAccountBalance[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
   const [blockNumber, setBlockNumber] = useState<number | null>(null);
@@ -442,7 +482,7 @@ export function useAccountBalancesLive(options: {
   const isSubscribedRef = useRef(false);
   const blockNumberRef = useRef<number | null>(null);
 
-  const isTestnet = (chains as any)[chain]?.testnet;
+  const isTestnet = (chains as ChainConfigMap)[chain]?.testnet;
 
   useSubscriptionGuard({
     lastFetchAtRef,
@@ -475,7 +515,7 @@ export function useAccountBalancesLive(options: {
       }
 
       let cancelledPoll = false;
-      let pollId: any = null;
+      let pollId: ReturnType<typeof setInterval> | null = null;
       setLoading(true);
       setError(null);
       blockNumberRef.current = null;
@@ -487,7 +527,7 @@ export function useAccountBalancesLive(options: {
           const response = await getAccountBalances(chain, accountId, specificNode);
           if (cancelledPoll) return;
           if (response) {
-            setBalances(response as any[]);
+            setBalances(response);
             setError(null);
             setLoading(false);
           }
@@ -533,7 +573,7 @@ export function useAccountBalancesLive(options: {
     }
 
     let cancelled = false;
-    let batchTimer: any = null;
+    let batchTimer: ReturnType<typeof setTimeout> | null = null;
     setLoading(true);
     setError(null);
     blockNumberRef.current = null;
@@ -541,12 +581,20 @@ export function useAccountBalancesLive(options: {
     const pushUpdate = () => {
       if (cancelled) return;
       try {
-        const acc: any = chain_store.getAccount(accountId, true);
+        const acc = chain_store.getAccount(accountId, true) as
+          | ChainObject
+          | true
+          | null
+          | undefined;
         if (!acc || acc === true || !acc.balances) return;
-        const out: any[] = [];
+        const out: LiveAccountBalance[] = [];
         for (const assetType of Object.keys(acc.balances)) {
           const balId = acc.balances[assetType];
-          const b: any = chain_store.getObject(balId);
+          const b = chain_store.getObject(balId) as
+            | ChainObject
+            | true
+            | null
+            | undefined;
           if (b && b !== true) {
             out.push({
               id: balId,
@@ -568,7 +616,11 @@ export function useAccountBalancesLive(options: {
     const blockCallback = () => {
       if (cancelled) return;
       try {
-        const obj: any = chain_store.getObject("2.1.0");
+        const obj = chain_store.getObject("2.1.0") as
+          | CachedHeadObject
+          | true
+          | null
+          | undefined;
         if (obj && obj !== true) {
           const num =
             obj.head_block_number ??

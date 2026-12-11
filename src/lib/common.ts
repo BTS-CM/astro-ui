@@ -51,8 +51,8 @@ function humanReadableFloat(satoshis: number, precision: number): number {
  * @param {Number} precision
  * @returns {Number}
  */
-function trimPrice(price: any, precision: number): string {
-  return parseFloat(price).toFixed(precision);
+function trimPrice(price: number | string, precision: number): string {
+  return parseFloat(price as string).toFixed(precision);
 }
 
 // @lat: [[lib#Formatting and chain helpers]]
@@ -61,7 +61,7 @@ function trimPrice(price: any, precision: number): string {
  * @param {string} timestamp
  * @returns
  */
-function getTimeSince(timestamp: any): string {
+function getTimeSince(timestamp: string | number | Date): string {
   const now = new Date();
   const timeDiff = now.getTime() - new Date(timestamp).getTime();
 
@@ -123,7 +123,7 @@ function getFlagBooleans(mask: number): Record<string, boolean> {
   const booleans: Record<string, boolean> = {};
 
   for (let flag in permission_flags) {
-    if (mask & (permission_flags as any)[flag]) {
+    if (mask & permission_flags[flag as keyof typeof permission_flags]) {
       booleans[flag] = true;
     }
   }
@@ -142,7 +142,7 @@ function getFlags(flagBooleans: Record<string, boolean>): number {
 
   keys.forEach((key) => {
     if (flagBooleans[key] && key !== "global_settle") {
-      flags += (permission_flags as any)[key];
+      flags += permission_flags[key as keyof typeof permission_flags];
     }
   });
 
@@ -163,7 +163,7 @@ function getPermissions(
   let flags = 0;
   permissions.forEach((permission) => {
     if (flagBooleans[permission] && permission !== "global_settle") {
-      flags += (permission_flags as any)[permission];
+      flags += permission_flags[permission as keyof typeof permission_flags];
     }
   });
 
@@ -181,12 +181,15 @@ function getPermissions(
  * @param {number} delay
  * @returns {function}
  */
-function debounce(func: Function, delay: number): (...args: any[]) => void {
-  let timerId: any;
-  return (...args: any[]) => {
+function debounce<TFunc extends (...args: never[]) => void>(
+  func: TFunc,
+  delay: number
+): (...args: Partial<Parameters<TFunc>>) => void {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  return (...args: Partial<Parameters<TFunc>>) => {
     if (timerId) clearTimeout(timerId);
     timerId = setTimeout(() => {
-      func(...args);
+      func(...(args as Parameters<TFunc>));
     }, delay);
   };
 }
@@ -210,7 +213,7 @@ function isInvertedMarket(_baseID: string, _quoteID: string): boolean {
  * @param {Object} asset
  * @returns {string}
  */
-function assetAmountRegex(asset: any): RegExp {
+function assetAmountRegex(asset: { precision: number } | null | undefined): RegExp {
   if (!asset || !asset.hasOwnProperty("precision")) {
     // For non-asset cases, allow any number format
     return /^[0-9]*(?:\.[0-9]*)?$/;
@@ -228,9 +231,9 @@ function assetAmountRegex(asset: any): RegExp {
  * Split an array into chunks of the given size (pure, keeps tail).
  * Single canonical implementation — use everywhere instead of local forks.
  */
-function chunkArray(arr: any[], size: number): any[][] {
+function chunkArray<T>(arr: T[], size: number): T[][] {
   if (!Array.isArray(arr) || !(size > 0)) return [];
-  const out = [];
+  const out: T[][] = [];
   for (let i = 0; i < arr.length; i += size) {
     out.push(arr.slice(i, i + size));
   }

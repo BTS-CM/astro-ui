@@ -14,6 +14,21 @@ import { opTypes, operationTypes } from "@/lib/opTypes.ts";
 
 const ES_OPS_INDEX = "bitshares-*";
 
+/** One terms-aggregation bucket from the `operation_type` aggregation. */
+interface OperationBucket {
+  key: number;
+  doc_count: number;
+}
+
+/** Subset of the Elasticsearch search response consumed here. */
+interface TopOperationsResponse {
+  aggregations?: {
+    by_op_type?: {
+      buckets?: OperationBucket[];
+    };
+  };
+}
+
 // Complete map of operation_type id -> Activity.json key (method)
 // Covers ids missing from operationTypes (virtual ops like fill_order)
 const OPERATION_METHOD_BY_ID: Record<number, string> = (() => {
@@ -65,25 +80,25 @@ async function getTopOperations(
     },
   };
 
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: TopOperationsResponse = await esSearch(ES_OPS_INDEX, body);
   const buckets = json?.aggregations?.by_op_type?.buckets;
   if (!Array.isArray(buckets)) return [];
 
-  const total = buckets.reduce((acc: number, b: any) => acc + b.doc_count, 0);
+  const total = buckets.reduce((acc: number, b) => acc + b.doc_count, 0);
 
   return buckets
-    .filter((b: any) => b.doc_count > 0)
-    .map((b: any) => {
-      const type = b.key as number;
+    .filter((b) => b.doc_count > 0)
+    .map((b) => {
+      const type = b.key;
       return {
         type,
         method: OPERATION_METHOD_BY_ID[type] ?? null,
-        fallbackName: (opTypes as any)[type] ?? `Operation #${type}`,
-        count: b.doc_count as number,
+        fallbackName: (opTypes as Record<number, string>)[type] ?? `Operation #${type}`,
+        count: b.doc_count,
         percentage: total > 0 ? ((b.doc_count / total) * 100) : 0,
       };
     })
-    .sort((a: any, b: any) => b.count - a.count);
+    .sort((a, b) => b.count - a.count);
 }
 
 const [createTopOperationsStore] = nanoquery({

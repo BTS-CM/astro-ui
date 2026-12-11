@@ -23,12 +23,13 @@ type IdFn<T> = (item: T) => string | number | null | undefined;
 
 // @lat: [[lib#Stability helpers]]
 function defaultId<T>(item: T): string | number | null | undefined {
-  const v = (item as any)?.id ?? (item as any)?.key;
+  const v =
+    (item as { id?: unknown })?.id ?? (item as { key?: unknown })?.key;
   return typeof v === "string" || typeof v === "number" ? v : undefined;
 }
 
 // @lat: [[lib#Stability helpers]]
-function shallowRowEqual(a: any, b: any): boolean {
+function shallowRowEqual(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return a === b;
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
@@ -39,7 +40,7 @@ function shallowRowEqual(a: any, b: any): boolean {
   for (const k of keys) {
     // Nested objects compare by reference only; a new object identity with
     // equal content counts as changed (rare and cheap to just re-render).
-    if (!Object.is(a[k], b[k])) return false;
+    if (!Object.is((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return false;
   }
   return true;
 }
@@ -62,14 +63,14 @@ export function listEqual<T>(a: T[] | null | undefined, b: T[] | null | undefine
 
 // @lat: [[lib#Stability helpers]]
 /** Boolean equality for flat records. Suitable as `store.eq`. */
-export function recordEqual<T extends Record<string, any>>(a: T, b: T): boolean {
+export function recordEqual<T extends Record<string, unknown>>(a: T, b: T): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
   const ak = Object.keys(a);
   const bk = Object.keys(b);
   if (ak.length !== bk.length) return false;
   for (const k of bk) {
-    if (!(k in a) || !Object.is((a as any)[k], (b as any)[k])) return false;
+    if (!(k in a) || !Object.is(a[k], b[k])) return false;
   }
   return true;
 }
@@ -122,6 +123,6 @@ export function stableMergeTail<T>(
 
 // @lat: [[lib#Stability helpers]]
 /** setState updater form of `recordEqual`. */
-export function stableRecord<T extends Record<string, any>>(prev: T, next: T): T {
+export function stableRecord<T extends Record<string, unknown>>(prev: T, next: T): T {
   return recordEqual(prev, next) ? prev : next;
 }

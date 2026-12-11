@@ -6,9 +6,58 @@ import React, {
   useRef,
   useCallback,
 } from "react";
+import type { ReactElement } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { FetcherValue } from "@nanostores/query";
+import type { Int64 } from "@/types/chain";
+import type {
+  InventoryItem,
+  PriceOption,
+} from "@/stores/inventory";
 import { List } from "react-window";
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps>
+) => ReactElement | null;
+
+/** Row props for lists whose rows only read the injected index/style. */
+type EmptyRowProps = Record<string, never>;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Asset summary passed from the page's content collections. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  max_supply?: Int64;
+}
+
+/** Compressed market-search entry (`marketData` collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Account balance row (`get_account_balances`). */
+interface UsrBalance {
+  asset_id: string;
+  amount: string;
+  [key: string]: unknown;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
 import { useStore } from "@nanostores/react";
 import {
   Check,
@@ -97,16 +146,23 @@ import { Input } from "@/components/ui/input";
 import BarcodeScanner from "react-qr-barcode-scanner";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 
+interface InventoryProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-export default function Inventory(properties: any) {
+export default function Inventory(properties: InventoryProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
 
-  function timeAgo(dateString: any) {
+  function timeAgo(dateString: string) {
     const date = new Date(dateString);
     const now = new Date();
     const diffInMilliseconds = now.getTime() - date.getTime();
@@ -142,7 +198,7 @@ export default function Inventory(properties: any) {
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, usr]);
 
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<UsrBalance[]>();
   useEffect(() => {
     async function fetchBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
@@ -152,10 +208,10 @@ export default function Inventory(properties: any) {
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = (data as UsrBalance[]).filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -184,10 +240,10 @@ export default function Inventory(properties: any) {
   const [formReorderLevel, setFormReorderLevel] = useState("");
   const [formSupplier, setFormSupplier] = useState("");
   const [formUnit, setFormUnit] = useState("");
-  const [formPrices, setFormPrices] = useState<any[]>([]);
-  const [placeholderPrices, setPlaceholderPrices] = useState<any>({});
+  const [formPrices, setFormPrices] = useState<PriceOption[]>([]);
+  const [placeholderPrices, setPlaceholderPrices] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
-  const [editingItemId, setEditingItemId] = useState<any>(null);
+  const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const editingItem = useMemo(() => {
     if (!editingItemId) return null;
     return items.find((it) => it.id === editingItemId) || null;
@@ -195,9 +251,9 @@ export default function Inventory(properties: any) {
 
   // New state for price dialog
   const [priceDialogOpen, setPriceDialogOpen] = useState(false);
-  const [editingPriceIndex, setEditingPriceIndex] = useState<any>(null);
+  const [editingPriceIndex, setEditingPriceIndex] = useState<number | null>(null);
 
-  const Row = ({ index, style }: any) => {
+  const Row = ({ index, style }: RowComponentProps<EmptyRowProps>) => {
     const it = items[index];
     if (!it) return null;
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -234,16 +290,16 @@ export default function Inventory(properties: any) {
             <div title={it.name}>
               {_name}
             </div>
-            <div title={String(it.description)}>
+            <div title={it.description}>
               {_description}
             </div>
             <div title={it.category}>
               {_category}
             </div>
-            <div title={String(it.quantity)}>
+            <div title={it.quantity as unknown as string}>
               {it.quantity ?? 0}
             </div>
-            <div title={String(it.reorderLevel)}>
+            <div title={it.reorderLevel as unknown as string}>
               {it.reorderLevel ?? 0}
             </div>
             <div title={it.location}>
@@ -364,7 +420,7 @@ export default function Inventory(properties: any) {
     );
   };
 
-  const SmallRow = ({ index, style }: any) => {
+  const SmallRow = ({ index, style }: RowComponentProps<EmptyRowProps>) => {
     const it = items[index];
     if (!it) return null;
     const [confirmOpen, setConfirmOpen] = useState(false);
@@ -403,10 +459,10 @@ export default function Inventory(properties: any) {
                 <div title={it.name}>
                   {_name}
                 </div>
-                <div title={String(it.description)}>
+                <div title={it.description}>
                   {_description}
                 </div>
-                <div title={String(it.quantity)}>
+                <div title={it.quantity as unknown as string}>
                   {it.quantity ?? 0}
                 </div>
               </div>
@@ -583,7 +639,7 @@ export default function Inventory(properties: any) {
   };
 
   const allPriceRowAssets = useMemo(() => {
-    const assetsSet = new Set();
+    const assetsSet = new Set<string>();
     for (const row of formPrices) {
       if (row.asset) {
         assetsSet.add(row.asset);
@@ -593,7 +649,7 @@ export default function Inventory(properties: any) {
   }, [formPrices]);
 
   // Price row component for the form (used with react-window)
-  const PriceRow = ({ index, style }: any) => {
+  const PriceRow = ({ index, style }: RowComponentProps<EmptyRowProps>) => {
     const row = formPrices[index];
     if (!row) return null;
 
@@ -662,11 +718,11 @@ export default function Inventory(properties: any) {
     setPriceDialogOpen(true);
   }
 
-  function removePriceRow(index: any) {
+  function removePriceRow(index: number) {
     setFormPrices((p) => p.filter((_, i) => i !== index));
   }
 
-  function updatePriceRow(index: any, price: any, asset: any) {
+  function updatePriceRow(index: number | null, price: number, asset: string) {
     const newPrices = [...formPrices];
     if (index !== null && newPrices[index]) {
       // Editing existing price
@@ -680,7 +736,7 @@ export default function Inventory(properties: any) {
 
   // Debounced enforcement: clamp to max supply (human units)
   const debouncedPriceRowEnforce = useCallback(
-    debounce((rawInput: any, maxSupply: any, updateCallback: any) => {
+    debounce((rawInput: string, maxSupply: Int64 | undefined, updateCallback: (value: string) => void) => {
       let ms = maxSupply;
 
       let value = String(rawInput ?? "").trim();
@@ -724,7 +780,7 @@ export default function Inventory(properties: any) {
       setFormError(t("Inventory:validationNameRequired"));
       return;
     }
-    const prices = [];
+    const prices: PriceOption[] = [];
     for (const row of formPrices) {
       if (!row.asset) continue;
       const parsed = parseFloat(String(row.price));
@@ -756,7 +812,7 @@ export default function Inventory(properties: any) {
       }
     }
 
-    const payload = {
+    const payload: InventoryItem = {
       barcode: formBarcode ? String(formBarcode).trim() : undefined,
       name: String(formName).trim(),
       category: value || formItemType || "General",
@@ -783,13 +839,23 @@ export default function Inventory(properties: any) {
     resetForm();
   }
 
-  const NewPriceDialog = ({ open, onOpenChange, editIndex }: any) => {
+  const NewPriceDialog = ({
+    open,
+    onOpenChange,
+    editIndex,
+  }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    editIndex: number | null;
+  }) => {
     const editingPrice = editIndex !== null ? formPrices[editIndex] : undefined;
 
-    const [selectedAsset, setSelectedAsset] = useState(
+    const [selectedAsset, setSelectedAsset] = useState<string | null>(
       editingPrice?.asset || null
     );
-    const [inputPrice, setInputPrice] = useState(editingPrice?.price || "");
+    const [inputPrice, setInputPrice] = useState<string | number>(
+      editingPrice?.price || ""
+    );
 
     useEffect(() => {
       if (open) {
@@ -802,7 +868,7 @@ export default function Inventory(properties: any) {
 
     const chosenAssetData = useMemo(() => {
       return selectedAsset && assets
-        ? assets.find((a: any) => a.symbol === selectedAsset)
+        ? assets.find((a) => a.symbol === selectedAsset)
         : null;
     }, [selectedAsset, assets]);
 
@@ -813,7 +879,7 @@ export default function Inventory(properties: any) {
 
     const handleSubmit = () => {
       if (selectedAsset && inputPrice) {
-        updatePriceRow(editIndex, parseFloat(inputPrice), selectedAsset);
+        updatePriceRow(editIndex, parseFloat(inputPrice as string), selectedAsset);
         onOpenChange(false);
       }
     };
@@ -860,7 +926,7 @@ export default function Inventory(properties: any) {
                 assetSymbol={selectedAsset ?? ""}
                 assetData={chosenAssetData}
                 otherAssets={allPriceRowAssets ?? []}
-                storeCallback={(sym: any) => setSelectedAsset(sym)}
+                storeCallback={(sym: string) => setSelectedAsset(sym)}
                 marketSearch={marketSearch}
                 type={"quote"}
                 size="small"
@@ -886,9 +952,9 @@ export default function Inventory(properties: any) {
   const ScannerDialog = () => {
     // Scanner state
     const [scannerOpen, setScannerOpen] = useState(false);
-    const [facingMode, setFacingMode] = useState<any>("environment");
+    const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
     const [torchEnabled, setTorchEnabled] = useState(false);
-    const [scannerError, setScannerError] = useState<any>(null);
+    const [scannerError, setScannerError] = useState<DOMException | null>(null);
     const [stopStream, setStopStream] = useState(false);
 
     return (
@@ -925,7 +991,7 @@ export default function Inventory(properties: any) {
               <Button
                 size="sm"
                 onClick={() => {
-                  setFacingMode((f: any) => {
+                  setFacingMode((f) => {
                     const next = f === "environment" ? "user" : "environment";
                     setScannerError(null);
                     if (next !== "environment") setTorchEnabled(false);
@@ -973,7 +1039,7 @@ export default function Inventory(properties: any) {
                       return;
                     }
                     const text =
-                      (result as any)?.text ??
+                      (result as unknown as { text?: string } | undefined)?.text ??
                       (result && typeof result.getText === "function"
                         ? result.getText()
                         : null);
@@ -984,7 +1050,7 @@ export default function Inventory(properties: any) {
                     }
                   }}
                   onError={(error) => {
-                    setScannerError(error);
+                    setScannerError(error as DOMException);
                     setStopStream(true);
                   }}
                 />
@@ -1011,7 +1077,7 @@ export default function Inventory(properties: any) {
                     <Button
                       size="sm"
                       onClick={() => {
-                        setFacingMode((f: any) =>
+                        setFacingMode((f) =>
                           f === "environment" ? "user" : "environment"
                         );
                         setScannerError(null);
@@ -1092,7 +1158,7 @@ export default function Inventory(properties: any) {
     );
   };
 
-  function submitNewItemType(name: any, setOpen: any) {
+  function submitNewItemType(name: string, setOpen: (open: boolean) => void) {
     const n = (name || "").trim();
     if (!n) {
       alert(t("Inventory:provideNonEmptyType"));
@@ -1336,8 +1402,8 @@ export default function Inventory(properties: any) {
                         />
                       </div>
                       <div className="block lg:hidden">
-                        <ListAny
-                          rowComponent={SmallRow}
+                        <ListAny<EmptyRowProps>
+                          rowComponent={SmallRow as unknown as RowComponent<EmptyRowProps>}
                           rowCount={items.length}
                           rowHeight={60}
                           rowProps={{}}
@@ -1580,8 +1646,8 @@ export default function Inventory(properties: any) {
                       </div>
                       <div className="space-y-2 mt-2">
                         <div className="w-full max-h-[300px] min-h-[300px] overflow-auto">
-                          <ListAny
-                            rowComponent={PriceRow}
+                          <ListAny<EmptyRowProps>
+                            rowComponent={PriceRow as unknown as RowComponent<EmptyRowProps>}
                             rowCount={formPrices.length}
                             rowHeight={48}
                             rowProps={{}}

@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
+import type { ComponentProps } from "react";
 
 import Layout from '../layouts/Layout.astro';
 import TFundUser from '../components/TFundUser.tsx';
@@ -28,8 +29,8 @@ const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
 		<PageHeader client:only="react" page="tfund_user" />
 		<TFundUser
 			client:only="react"
-			_assetsBTS={btsAssets}
-			_assetsTEST={testAssets}
+			_assetsBTS={btsAssets as unknown as ComponentProps<typeof TFundUser>["_assetsBTS"]}
+			_assetsTEST={testAssets as unknown as ComponentProps<typeof TFundUser>["_assetsTEST"]}
 			_marketSearchBTS={btsMarkets}
 			_marketSearchTEST={testMarkets}
 			_globalParamsBTS={globalParamsBTS}

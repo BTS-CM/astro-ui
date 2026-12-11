@@ -69,6 +69,7 @@ import {
 import { cn } from "@/lib/utils";
 
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 
@@ -77,11 +78,62 @@ import AccountSearch from "./AccountSearch.tsx";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import ExternalLink from "./common/ExternalLink.tsx";
+import type { ChainObject } from "@/types/chain";
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data?: { fee?: number; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/** Account balance row with the amount treated numerically for display. */
+interface BalanceEntry {
+  asset_id: string;
+  amount: number;
+  [key: string]: unknown;
+}
+
+/** Account chosen via `AccountSearch`. */
+interface ChosenAccount {
+  id: string;
+  name?: string;
+}
+
+interface TimedTransferProps {
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+  id?: unknown;
+  name?: unknown;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function TimedTransfer(properties: any & { id?: any; name?: any }) {
+export default function TimedTransfer(properties: TimedTransferProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({
     defaultValues: {
@@ -93,16 +145,19 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
 
   const [showDialog, setShowDialog] = useState(false);
 
-  const [senderUser, setSenderUser] = useState<any>();
-  const [targetUser, setTargetUser] = useState<any>();
-  const [selectedAsset, setSelectedAsset] = useState<any>();
-  const [transferAmount, setTransferAmount] = useState<any>(0);
-  const [reviewPeriodSeconds, setReviewPeriodSeconds] = useState<any>(60000);
+  const [senderUser, setSenderUser] = useState<unknown>();
+  const [targetUser, setTargetUser] = useState<ChosenAccount>();
+  const [selectedAsset, setSelectedAsset] = useState<string>();
+  const [transferAmount, setTransferAmount] = useState<string | number>(0);
+  const [reviewPeriodSeconds, setReviewPeriodSeconds] = useState<
+    string | number
+  >(60000);
 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const {
@@ -153,29 +208,31 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 0);
+      const foundFee = globalParams.find((x) => x.id === 0);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
   }, [globalParams]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<BalanceEntry[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<
+          AccountBalanceAmount[] | undefined
+        >([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
-            setBalances(filteredData);
+            setBalances(filteredData as unknown as BalanceEntry[]);
           }
         });
       }
@@ -184,15 +241,15 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
     fetchUserBalances();
   }, [usr, assets, currentNodeUrl, balanceCounter]);
 
-  const [bothUsers, setBothUsers] = useState<any>(false);
+  const [bothUsers, setBothUsers] = useState<ChainObject[] | false>(false);
   useEffect(() => {
     if (usr && usr.chain && currentNodeUrl && targetUser) {
-      const userStore = createObjectStore([
+      const userStore = createObjectStore<ChainObject[]>([
         usr.chain,
         JSON.stringify([usr.id, targetUser.id]),
-        currentNodeUrl || null,
+        currentNodeUrl || (null as unknown as string),
       ]);
-      userStore.subscribe(({data, error, loading}: any) => {
+      userStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setBothUsers(data);
         }
@@ -200,10 +257,10 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
     }
   }, [usr, currentNodeUrl, targetUser]);
 
-  const [foundAsset, setFoundAsset] = useState<any>();
+  const [foundAsset, setFoundAsset] = useState<AssetSummary>();
   const found = useMemo(() => {
     if (selectedAsset) {
-      return assets.filter((asset: any) => asset.symbol === selectedAsset);
+      return assets.filter((asset) => asset.symbol === selectedAsset);
     }
     return [];
   }, [selectedAsset, assets]);
@@ -216,15 +273,15 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
 
   const availableBalance = useMemo(() => {
     if (!foundAsset || !balances) return null;
-    const _balance = balances.find((x: any) => x.asset_id === foundAsset.id);
+    const _balance = balances.find((x) => x.asset_id === foundAsset.id);
     return _balance
       ? humanReadableFloat(_balance.amount, foundAsset.precision)
       : "0";
   }, [foundAsset, balances]);
 
   const setMaxTransferAmount = () => {
-    if (availableBalance && parseFloat(availableBalance as any) > 0 && foundAsset) {
-      const formatted = String(parseFloat(availableBalance as any));
+    if (availableBalance && parseFloat(availableBalance as string) > 0 && foundAsset) {
+      const formatted = String(parseFloat(availableBalance as string));
       setTransferAmount(formatted);
       form.setValue("transferAmount", formatted);
     }
@@ -254,7 +311,7 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
     const toName = params.get("to");
     if (toName && /^[a-zA-Z0-9.-]+$/.test(toName)) {
       accountSearch(usr.chain, toName, currentNodeUrl || null)
-        .then((acct: any) => {
+        .then((acct) => {
           if (acct && acct.id && acct.name) {
             setTargetUser({ id: acct.id, name: acct.name });
             form.setValue("account", acct.name);
@@ -266,13 +323,13 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
 
   // Proposal dialog state
   const [expiryType, setExpiryType] = useState("1hr");
-  const [expiry, setExpiry] = useState<any>(() => {
+  const [expiry, setExpiry] = useState<Date | string | undefined>(() => {
     const now = new Date();
     const oneHour = 60 * 60 * 1000;
     return new Date(now.getTime() + oneHour);
   });
 
-  const [date, setDate] = useState<any>(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
   ); // for calendar UI only
 
@@ -534,7 +591,7 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                     <FieldError>
                       {foundAsset &&
                       balances &&
-                      !balances.map((x: any) => x.asset_id).includes(foundAsset.id)
+                      !balances.map((x) => x.asset_id).includes(foundAsset.id)
                         ? t("Transfer:noAssetInAccount", {
                             username: usr.username,
                           })
@@ -570,10 +627,14 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                         <Controller
                           name="transferAmount"
                           control={form.control}
-                          defaultValue={transferAmount}
+                          defaultValue={transferAmount as string}
                           render={({ field }) => (
                             <Input
-                              {...({ label: t("Transfer:amountToTransferLabel") } as any)}
+                              {...({
+                                label: t("Transfer:amountToTransferLabel"),
+                              } as React.ComponentProps<typeof Input> & {
+                                label: string;
+                              })}
                               value={transferAmount}
                               onChange={(event) => {
                                 const input = event.target.value;
@@ -583,7 +644,7 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                                   field.onChange(input);
                                 }
                               }}
-                              placeholder={transferAmount}
+                              placeholder={transferAmount as string}
                               className="mb-1"
                             />
                           )}
@@ -631,7 +692,7 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                             if (expiryDate) {
                               setDate(expiryDate);
                             }
-                            setExpiry(selectedExpiry as any);
+                            setExpiry(selectedExpiry);
                           } else if (selectedExpiry === "specific") {
                             // Setting a default date expiry
                             setExpiry(undefined);
@@ -687,7 +748,7 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                               mode="single"
                               selected={date}
                               onSelect={(e) => {
-                                const parsedDate = new Date(e as any);
+                                const parsedDate = new Date(e as Date);
                                 const now = new Date();
                                 if (parsedDate < now) {
                                   setDate(
@@ -697,7 +758,7 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                                   );
                                   return;
                                 }
-                                setDate(e as any);
+                                setDate(e);
                               }}
                               initialFocus
                             />
@@ -813,8 +874,8 @@ export default function TimedTransfer(properties: any & { id?: any; name?: any }
                               to: targetUser?.id,
                               amount: {
                                 amount: blockchainFloat(
-                                  transferAmount,
-                                  foundAsset?.precision
+                                  transferAmount as number,
+                                  foundAsset?.precision as number
                                 ).toFixed(0),
                                 asset_id: foundAsset?.id,
                               },

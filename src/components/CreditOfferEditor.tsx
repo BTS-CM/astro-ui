@@ -4,9 +4,17 @@ import { CalendarIcon } from "@radix-ui/react-icons";
 import { format } from "date-fns";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { TFunction } from "i18next";
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import {
   HandCoins,
@@ -39,6 +47,8 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type { Account, Asset, CreditOffer } from "@/types/chain";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import { Card } from "@/components/ui/card";
 
@@ -78,10 +88,108 @@ import {
 import { Avatar } from "./Avatar.tsx";
 import { Avatar as Av, AvatarFallback } from "@/components/ui/avatar";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
-const CreditOfferEditorCollateralRow = memo(function CreditOfferEditorCollateralRow({ index, style, acceptableCollateral, assets, t, selectedAsset, setAcceptableCollateral }: any) {
+
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Global parameter row (`_globalParamsBTS` / `_globalParamsTEST`). */
+interface GlobalParam {
+  id: number;
+  data?: { fee?: number; [key: string]: unknown };
+}
+
+/** Props injected by the hosting Astro page. */
+interface CreditOfferEditorProps {
+  _assetsBTS?: Asset[];
+  _assetsTEST?: Asset[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _globalParamsBTS?: GlobalParam[];
+  _globalParamsTEST?: GlobalParam[];
+  value?: unknown;
+}
+
+/** One accepted-collateral entry (asset id, symbol and price vs the lent asset). */
+interface CollateralEntry {
+  id: string | null;
+  symbol: string;
+  price: string | number;
+  precision?: number | null;
+  baseAmount?: number;
+  quoteAmount?: number;
+}
+
+/** One pre-approved borrower entry. */
+interface AllowedAccount {
+  id: string;
+  name: string;
+  amount?: number | string;
+}
+
+/** Collateral picked in the picker, awaiting its price. */
+interface PendingCollateral {
+  symbol: string;
+  id: string | null;
+  precision: number | null;
+}
+
+/** Values held by the react-hook-form instance. */
+interface CreditOfferFormValues {
+  account: string;
+  lendingAmount: string;
+  minimumAmount: string;
+}
+
+/** `credit_offer_create` / `credit_offer_update` operation payload. */
+interface CreditOfferOperation {
+  owner_account: string;
+  fee_rate: number;
+  max_duration_seconds: number;
+  min_deal_amount: number;
+  enabled: boolean;
+  auto_disable_time: Date | string | undefined;
+  acceptable_collateral: [
+    string | null,
+    { base: { asset_id: string; amount: number }; quote: { asset_id: string | null; amount: number } },
+  ][];
+  acceptable_borrowers: [string, number][];
+  extensions: [];
+  asset_type?: string;
+  balance?: number;
+  offer_id?: string;
+  delta_amount?: { amount: number; asset_id: string };
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type AssetPickerBalances = React.ComponentProps<typeof AssetDropDown>["balances"];
+type AmountInput = string | number;
+
+/** Row props for the accepted-collateral list. */
+interface CollateralRowProps {
+  acceptableCollateral: CollateralEntry[];
+  assets: Asset[];
+  t: TFunction;
+  selectedAsset?: string;
+  setAcceptableCollateral: React.Dispatch<React.SetStateAction<CollateralEntry[]>>;
+}
+
+/** Row props for the pre-approved borrowers list. */
+interface ApprovedRowProps {
+  allowedAccounts: AllowedAccount[];
+  t: TFunction;
+  foundAsset?: Asset;
+  setAllowedAccounts: React.Dispatch<React.SetStateAction<AllowedAccount[]>>;
+}
+
+const CreditOfferEditorCollateralRow = memo(function CreditOfferEditorCollateralRow({ index, style, acceptableCollateral, assets, t, selectedAsset, setAcceptableCollateral }: RowComponentProps<CollateralRowProps>) {
   let res = acceptableCollateral[index];
   if (!res) return null;
-  const _targetAsset = assets.find((x: any) => x.id === res.id);
+  const _targetAsset = assets.find((x) => x.id === res.id);
   if (!_targetAsset) return null;
   let _updatedCollateral;
   const _priceNum = Number(res.price);
@@ -89,13 +197,17 @@ const CreditOfferEditorCollateralRow = memo(function CreditOfferEditorCollateral
     Number.isFinite(_priceNum) && Number.isInteger(_targetAsset.precision)
       ? _priceNum.toFixed(_targetAsset.precision)
       : res.price;
-  return (<div style={{ ...style, paddingLeft: "8px", paddingRight: "8px", paddingBottom: "8px", paddingTop: "4px", overflow: "hidden" }} key={`acard-${res.id}`}><Card className="rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 py-0 gap-0 h-full overflow-hidden justify-center"><div className="p-3 flex items-center gap-3"><span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[hsl(var(--accent-1)/0.3)]"> <Coins className="h-3.5 w-3.5" strokeWidth={2.25} /></span><div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">#{index + 1}: {_targetAsset.symbol}</div><div className="text-xs text-muted-foreground">{t("CreditOfferEditor:price")} <span className="font-mono">{_displayPrice}</span> {_targetAsset.symbol} / {selectedAsset ?? ""}</div></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]" onClick={(event) => { event.preventDefault(); setAcceptableCollateral(acceptableCollateral.filter((_: any, i: any) => i !== index)); }}><Trash2 className="h-4 w-4" /></Button></div></Card></div>);
-});
-const CreditOfferEditorApprovedRow = memo(function CreditOfferEditorApprovedRow({ index, style, allowedAccounts, t, foundAsset, setAllowedAccounts }: any) {
+  return (<div style={{ ...style, paddingLeft: "8px", paddingRight: "8px", paddingBottom: "8px", paddingTop: "4px", overflow: "hidden" }} key={`acard-${res.id}`}><Card className="rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 py-0 gap-0 h-full overflow-hidden justify-center"><div className="p-3 flex items-center gap-3"><span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[hsl(var(--accent-1)/0.3)]"> <Coins className="h-3.5 w-3.5" strokeWidth={2.25} /></span><div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">#{index + 1}: {_targetAsset.symbol}</div><div className="text-xs text-muted-foreground">{t("CreditOfferEditor:price")} <span className="font-mono">{_displayPrice}</span> {_targetAsset.symbol} / {selectedAsset ?? ""}</div></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]" onClick={(event) => { event.preventDefault(); setAcceptableCollateral(acceptableCollateral.filter((_, i) => i !== index)); }}><Trash2 className="h-4 w-4" /></Button></div></Card></div>);
+}) as unknown as (
+  props: RowComponentProps<CollateralRowProps>
+) => React.ReactElement | null;
+const CreditOfferEditorApprovedRow = memo(function CreditOfferEditorApprovedRow({ index, style, allowedAccounts, t, foundAsset, setAllowedAccounts }: RowComponentProps<ApprovedRowProps>) {
   let res = allowedAccounts[index];
   if (!res) return null;
-  return (<div style={{ ...style, paddingLeft: "8px", paddingRight: "8px", paddingBottom: "8px", paddingTop: "4px", overflow: "hidden" }} key={`acard-${res.id}`}><Card className="rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 py-0 gap-0 h-full overflow-hidden justify-center"><div className="p-3 flex items-center gap-3"><Avatar size={32} name={res.name} extra="Borrower" expression={{ eye: "normal", mouth: "open" }} colors={["#92A1C6", "#146A7C", "#F0AB3D", "#C271B4", "#C20D90"]} /><div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">#{index + 1}: {res.name}</div></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]" onClick={(event) => { event.preventDefault(); setAllowedAccounts(allowedAccounts.filter((_: any, i: any) => i !== index)); }}><Trash2 className="h-4 w-4" /></Button></div></Card></div>);
-});
+  return (<div style={{ ...style, paddingLeft: "8px", paddingRight: "8px", paddingBottom: "8px", paddingTop: "4px", overflow: "hidden" }} key={`acard-${res.id}`}><Card className="rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 py-0 gap-0 h-full overflow-hidden justify-center"><div className="p-3 flex items-center gap-3"><Avatar size={32} name={res.name} extra="Borrower" expression={{ eye: "normal", mouth: "open" }} colors={["#92A1C6", "#146A7C", "#F0AB3D", "#C271B4", "#C20D90"]} /><div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">#{index + 1}: {res.name}</div></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]" onClick={(event) => { event.preventDefault(); setAllowedAccounts(allowedAccounts.filter((_, i) => i !== index)); }}><Trash2 className="h-4 w-4" /></Button></div></Card></div>);
+}) as unknown as (
+  props: RowComponentProps<ApprovedRowProps>
+) => React.ReactElement | null;
 
 import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 import AccountSearch from "./AccountSearch.tsx";
@@ -114,7 +226,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
 
-const repaymentPeriods = {
+const repaymentPeriods: Record<string, number> = {
   "1hr": 60 * 60,
   "12hr": 12 * 60 * 60,
   "24hr": 24 * 60 * 60,
@@ -128,8 +240,8 @@ const repaymentPeriods = {
 };
 
 // @lat: [[ui-components#DeFi components]]
-function chunkArray(array: any, chunkSize: any) {
-  let chunks = [];
+function chunkArray<T>(array: T[], chunkSize: number): T[][] {
+  let chunks: T[][] = [];
   for (let i = 0; i < array.length; i += chunkSize) {
     chunks.push(array.slice(i, i + chunkSize));
   }
@@ -137,24 +249,23 @@ function chunkArray(array: any, chunkSize: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-export default function CreditOfferEditor(properties: any & { value?: any }) {
+export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<CreditOfferFormValues>({
     defaultValues: {
       account: "",
     },
-    // The form uses many ad-hoc fields beyond `account`; keep them untyped
-  }) as any;
+  });
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const [showDialog, setShowDialog] = useState(false);
-  const [selectedAsset, setSelectedAsset] = useState<any>();
-  const [lendingAmount, setLendingAmount] = useState<any>("");
-  const [rate, setRate] = useState<any>(0);
+  const [selectedAsset, setSelectedAsset] = useState<string | undefined>();
+  const [lendingAmount, setLendingAmount] = useState<AmountInput>("");
+  const [rate, setRate] = useState<AmountInput>(0);
   const [repayPeriod, setRepayPeriod] = useState("1hr");
-  const [minimumBorowAmount, setMinimumBorowAmount] = useState<any>("");
+  const [minimumBorowAmount, setMinimumBorowAmount] = useState<AmountInput>("");
 
-  const [prevSelectedAsset, setPrevSelectedAsset] = useState<any>();
+  const [prevSelectedAsset, setPrevSelectedAsset] = useState<string | undefined>();
   useEffect(() => {
     if (selectedAsset && selectedAsset !== prevSelectedAsset) {
       if (prevSelectedAsset !== undefined) {
@@ -166,22 +277,22 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
       setPrevSelectedAsset(selectedAsset);
     }
   }, [selectedAsset, prevSelectedAsset]);
-  const [expiration, setExpiration] = useState<any>();
-  const [allowedAccounts, setAllowedAccounts] = useState<any[]>([]);
-  const [acceptableCollateral, setAcceptableCollateral] = useState<any[]>([]);
+  const [expiration, setExpiration] = useState<Date | string | undefined>();
+  const [allowedAccounts, setAllowedAccounts] = useState<AllowedAccount[]>([]);
+  const [acceptableCollateral, setAcceptableCollateral] = useState<CollateralEntry[]>([]);
 
   const [targetUserDialogOpen, setTargetUserDialogOpen] = useState(false);
 
-  const [pendingCollateral, setPendingCollateral] = useState<any>(null);
+  const [pendingCollateral, setPendingCollateral] = useState<PendingCollateral | null>(null);
   const [collateralPrice, setCollateralPrice] = useState("");
   const [collateralPriceDialogOpen, setCollateralPriceDialogOpen] =
     useState(false);
 
   const debouncedSetRate = useCallback(
-    debounce((input: any, mcr: any) => {
+    debounce((input: string, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
       if (regex.test(input)) {
-        if (input >= 0 && input <= 100) {
+        if ((input as unknown as number) >= 0 && (input as unknown as number) <= 100) {
           setRate(input);
         }
       }
@@ -192,7 +303,8 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser,
   );
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
 
@@ -236,28 +348,28 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 0);
+      const foundFee = globalParams.find((x) => x.id === 0);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
   }, [globalParams]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
-  const assetIdSet = useMemo(() => new Set((assets || []).map((x: any) => x.id)), [assets]);
+  const [balances, setBalances] = useState<AccountBalanceAmount[] | undefined>();
+  const assetIdSet = useMemo(() => new Set((assets || []).map((x) => x.id)), [assets]);
   useEffect(() => {
     if (!(usr && usr.id)) return;
     let cancelled = false;
-    const userBalancesStore = createUserBalancesStore([
+    const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
       usr.chain,
       usr.id,
       currentNodeUrl || "",
     ]);
 
-    const unsub = userBalancesStore.subscribe(({data, error, loading}: any) => {
+    const unsub = userBalancesStore.subscribe(({data, error, loading}) => {
       if (cancelled) return;
       if (data && !error && !loading) {
-        const filteredData = data.filter((balance: any) =>
+        const filteredData = data.filter((balance) =>
           assetIdSet.has(balance.asset_id),
         );
         setBalances(filteredData);
@@ -270,10 +382,10 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     };
   }, [usr, currentNodeUrl, assetIdSet, balanceCounter]);
 
-  const [foundAsset, setFoundAsset] = useState<any>();
+  const [foundAsset, setFoundAsset] = useState<Asset | undefined>();
   const found = useMemo(() => {
     if (selectedAsset) {
-      return assets.filter((asset: any) => asset.symbol === selectedAsset);
+      return assets!.filter((asset) => asset.symbol === selectedAsset);
     }
     return [];
   }, [selectedAsset, assets]);
@@ -287,13 +399,13 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   const [foundAssetBalance, setFoundAssetBalance] = useState(0);
   useEffect(() => {
     if (foundAsset && foundAsset.id && balances && balances.length) {
-      const _balance = balances.find((x: any) => x.asset_id === foundAsset.id);
+      const _balance = balances.find((x) => x.asset_id === foundAsset.id);
       if (!_balance) {
         setFoundAssetBalance(0);
         return;
       }
       const readableBalance = humanReadableFloat(
-        _balance.amount,
+        _balance.amount as unknown as number,
         foundAsset.precision,
       );
       setFoundAssetBalance(readableBalance);
@@ -303,7 +415,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   }, [foundAsset, balances]);
 
   const handleCollateralAssetSelect = useCallback(
-    (symbol: any) => {
+    (symbol: string) => {
       if (!symbol) {
         return;
       }
@@ -313,8 +425,8 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
       ) {
         return;
       }
-      const marketEntry = (marketSearch || []).find((a: any) => a.s === symbol);
-      const assetEntry = (assets || []).find((a: any) => a.symbol === symbol);
+      const marketEntry = (marketSearch || []).find((a) => a.s === symbol);
+      const assetEntry = (assets || []).find((a) => a.symbol === symbol);
       setPendingCollateral({
         symbol,
         id: marketEntry ? marketEntry.id : assetEntry ? assetEntry.id : null,
@@ -337,7 +449,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     }
     const precisionArg =
       pendingCollateral && Number.isInteger(pendingCollateral.precision)
-        ? { precision: pendingCollateral.precision }
+        ? { precision: pendingCollateral.precision as number }
         : null;
     if (!assetAmountRegex(precisionArg).test(collateralPrice)) {
       return false;
@@ -377,7 +489,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     acceptableCollateral,
   ]);
 
-  const [offerID, setOfferID] = useState<any>();
+  const [offerID, setOfferID] = useState<string>();
   useEffect(() => {
     async function parseUrlParams() {
       if (typeof window === "undefined" || !window.location.search) return;
@@ -407,10 +519,10 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     parseUrlParams();
   }, []);
 
-  const [offerOwner, setOfferOwner] = useState<any>();
-  const [offerOwnerName, setOfferOwnerName] = useState<any>();
-  const [identityChunks, setIdentityChunks] = useState<any[]>([]);
-  const [offerJSON, setOfferJSON] = useState<any>();
+  const [offerOwner, setOfferOwner] = useState<string>();
+  const [offerOwnerName, setOfferOwnerName] = useState<string>();
+  const [identityChunks, setIdentityChunks] = useState<Record<string, number>[][]>([]);
+  const [offerJSON, setOfferJSON] = useState<CreditOffer>();
 
   // Edit mode: the offer already holds funds, so only the _difference_
   // between the form amount and the on-chain total needs wallet balance.
@@ -418,7 +530,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   // otherwise the dep arrays read them before initialization (TDZ crash).
   const offerTotalBalance = useMemo(() => {
     if (offerID && offerJSON && foundAsset) {
-      return humanReadableFloat(offerJSON.total_balance, foundAsset.precision);
+      return humanReadableFloat(offerJSON.total_balance as number, foundAsset.precision);
     }
     return 0;
   }, [offerID, offerJSON, foundAsset]);
@@ -427,7 +539,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     if (!offerID || !offerJSON || !foundAsset) {
       return null; // create mode has no delta concept
     }
-    const target = parseFloat(lendingAmount);
+    const target = parseFloat(lendingAmount as string);
     if (!Number.isFinite(target)) {
       return null; // empty/invalid input: don't flash a bogus delta
     }
@@ -437,8 +549,8 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   }, [offerID, offerJSON, foundAsset, lendingAmount, offerTotalBalance]);
 
   const isMinimumExceedsLending = useMemo(() => {
-    const lend = parseFloat(lendingAmount);
-    const min = parseFloat(minimumBorowAmount);
+    const lend = parseFloat(lendingAmount as string);
+    const min = parseFloat(minimumBorowAmount as string);
     return Number.isFinite(lend) && Number.isFinite(min) && min > lend;
   }, [lendingAmount, minimumBorowAmount]);
 
@@ -448,26 +560,26 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     if (!isMinimumExceedsLending) {
       return;
     }
-    const lend = parseFloat(lendingAmount);
+    const lend = parseFloat(lendingAmount as string);
     if (!Number.isFinite(lend)) {
       return;
     }
     const timeout = setTimeout(() => {
       setMinimumBorowAmount(lendingAmount);
-      form.setValue("minimumAmount", lendingAmount);
+      form.setValue("minimumAmount", lendingAmount as string);
     }, 800);
     return () => clearTimeout(timeout);
   }, [isMinimumExceedsLending, lendingAmount, minimumBorowAmount]);
   useEffect(() => {
-    let unsub: any;
+    let unsub: (() => void) | undefined;
 
     if (offerOwner && usr && usr.chain) {
-      const ownerDataStore = createObjectStore([
+      const ownerDataStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify([offerOwner]),
-        currentNodeUrl || null,
+        currentNodeUrl || null as unknown as string,
       ]);
-      unsub = ownerDataStore.subscribe(({data, error, loading}: any) => {
+      unsub = ownerDataStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading && data[0]) {
           setOfferOwnerName(data[0].name);
         }
@@ -479,63 +591,63 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     };
   }, [offerOwner, usr, currentNodeUrl]);
   useEffect(() => {
-    let unsub: any;
+    let unsub: (() => void) | undefined;
 
     if (offerID && usr && usr.chain) {
-      const offerDataStore = createObjectStore([
+      const offerDataStore = createObjectStore<CreditOffer[]>([
         usr.chain,
         JSON.stringify([offerID]),
-        currentNodeUrl || null,
+        currentNodeUrl || null as unknown as string,
       ]);
-      unsub = offerDataStore.subscribe(({data, error, loading}: any) => {
+      unsub = offerDataStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           const _data = data[0];
-          const _lendingAsset = assets.find((x: any) => x.id === _data.asset_type);
+          const _lendingAsset = assets!.find((x) => x.id === _data.asset_type);
 
           setOfferJSON(_data);
           setOfferOwner(_data.owner_account);
-          setSelectedAsset(_lendingAsset.symbol);
+          setSelectedAsset(_lendingAsset!.symbol);
           setLendingAmount(
-            humanReadableFloat(_data.total_balance, _lendingAsset.precision),
+            humanReadableFloat(_data.total_balance as number, _lendingAsset!.precision),
           );
           setRate(_data.fee_rate ? _data.fee_rate / 10000 : 0);
           setRepayPeriod(
             Object.keys(repaymentPeriods).reduce((a, b) =>
-              Math.abs((repaymentPeriods as any)[a] - _data.max_duration_seconds) <
-              Math.abs((repaymentPeriods as any)[b] - _data.max_duration_seconds)
+              Math.abs(repaymentPeriods[a] - _data.max_duration_seconds) <
+              Math.abs(repaymentPeriods[b] - _data.max_duration_seconds)
                 ? a
                 : b,
             ),
           );
           setMinimumBorowAmount(
-            humanReadableFloat(_data.min_deal_amount, _lendingAsset.precision),
+            humanReadableFloat(_data.min_deal_amount as number, _lendingAsset!.precision),
           );
           setExpiration(_data.auto_disable_time);
 
           setAcceptableCollateral(
-            _data.acceptable_collateral.map((x: any) => {
-              const _collateralAsset = assets.find(
-                (y: any) => y.id === x[1].quote.asset_id,
+            _data.acceptable_collateral.map((x) => {
+              const _collateralAsset = assets!.find(
+                (y) => y.id === x[1].quote.asset_id,
               );
               const _price =
                 1 /
-                (humanReadableFloat(x[1].base.amount, _lendingAsset.precision) /
+                (humanReadableFloat(x[1].base.amount as number, _lendingAsset!.precision) /
                   humanReadableFloat(
-                    x[1].quote.amount,
-                    _collateralAsset.precision,
+                    x[1].quote.amount as number,
+                    _collateralAsset!.precision,
                   ));
 
               const evaluatedTradingPair = evaluateTradingPair(
                 1 / _price,
                 1,
-                _lendingAsset.precision,
+                _lendingAsset!.precision,
                 1,
-                _collateralAsset.precision,
+                _collateralAsset!.precision,
               );
 
               return {
                 id: x[0],
-                symbol: _collateralAsset.symbol,
+                symbol: _collateralAsset!.symbol,
                 price: _price,
                 baseAmount: evaluatedTradingPair.base,
                 quoteAmount: evaluatedTradingPair.quote,
@@ -544,7 +656,12 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
           );
 
           if (_data.acceptable_borrowers) {
-            setIdentityChunks(chunkArray(_data.acceptable_borrowers, 100));
+            setIdentityChunks(
+              chunkArray(
+                _data.acceptable_borrowers as unknown as Record<string, number>[],
+                100
+              )
+            );
           }
         }
       });
@@ -558,7 +675,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
   const [chunkIndex, setChunkIndex] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    let unsub: any;
+    let unsub: (() => void) | undefined;
 
     if (
       identityChunks &&
@@ -569,20 +686,23 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
       const _identityBatch = identityChunks[chunkIndex];
       const _batchIDs = _identityBatch.flatMap(Object.keys);
 
-      const usernameDataStore = createObjectStore([
+      const usernameDataStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify(_batchIDs),
         currentNodeUrl || "",
       ]);
-      unsub = usernameDataStore.subscribe(({data}: any) => {
+      // Pre-existing bug: `data` is an array, so `data.error`/`data.loading`
+      // are always undefined; the intersection documents the legacy check.
+      unsub = usernameDataStore.subscribe(
+        ({ data }: { data?: Account[] & { error?: unknown; loading?: unknown } }) => {
         if (cancelled) return;
         if (data && !data.error && !data.loading) {
-          const mapped = data.map((x: any, i: any) => ({
+          const mapped = data.map((x, i) => ({
             name: x.name,
             id: x.id,
             amount: humanReadableFloat(
               _identityBatch[i].amount,
-              foundAsset.precision,
+              foundAsset!.precision,
             ),
           }));
           setAllowedAccounts((prev) => [...(prev || []), ...mapped]);
@@ -600,17 +720,17 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     };
   }, [identityChunks, chunkIndex, usr, currentNodeUrl, foundAsset]);
 
-  const [transactionJSON, setTransactionJSON] = useState<any>();
+  const [transactionJSON, setTransactionJSON] = useState<CreditOfferOperation[]>();
   useEffect(() => {
     if (!foundAsset || !usr || !usr.id) {
       return;
     }
-    const _operation = {
+    const _operation: CreditOfferOperation = {
       owner_account: usr.id,
-      fee_rate: parseInt(String(rate * 10000)),
-      max_duration_seconds: (repaymentPeriods as any)[repayPeriod],
+      fee_rate: parseInt(String((rate as number) * 10000)),
+      max_duration_seconds: repaymentPeriods[repayPeriod],
       min_deal_amount: blockchainFloat(
-        minimumBorowAmount,
+        minimumBorowAmount as number,
         foundAsset.precision,
       ),
       enabled: true,
@@ -619,11 +739,11 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
         let evaluatedTradingPair;
         if (x && (!x.baseAmount || !x.quoteAmount)) {
           evaluatedTradingPair = evaluateTradingPair(
-            1 / x.price,
+            1 / (x.price as number),
             1,
             foundAsset.precision,
             1,
-            x.precision,
+            x.precision as number,
           );
         }
 
@@ -634,37 +754,37 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
               asset_id: foundAsset.id,
               amount: evaluatedTradingPair
                 ? evaluatedTradingPair.base
-                : x.baseAmount,
+                : x.baseAmount as number,
             },
             quote: {
               asset_id: x.id,
               amount: evaluatedTradingPair
                 ? evaluatedTradingPair.quote
-                : x.quoteAmount,
+                : x.quoteAmount as number,
             },
           },
         ];
       }),
       acceptable_borrowers: allowedAccounts.map((x) => {
-        return [x.id, blockchainFloat(x.amount, foundAsset.precision)];
+        return [x.id, blockchainFloat(x.amount as number, foundAsset.precision)];
       }),
       extensions: [],
     };
 
-    const _lendingAmount = blockchainFloat(lendingAmount, foundAsset.precision);
+    const _lendingAmount = blockchainFloat(lendingAmount as number, foundAsset.precision);
 
     if (!offerID) {
-      ( _operation as any)["asset_type"] = foundAsset.id;
-      (_operation as any)["balance"] = _lendingAmount;
+      _operation["asset_type"] = foundAsset.id;
+      _operation["balance"] = _lendingAmount;
       setTransactionJSON([_operation]);
       return;
     }
 
-    (_operation as any)["offer_id"] = offerID;
-    if (_lendingAmount !== offerJSON.total_balance) {
-      const absDiff = Math.abs(_lendingAmount - offerJSON.total_balance);
-      (_operation as any)["delta_amount"] = {
-        amount: _lendingAmount > offerJSON.total_balance ? absDiff : -absDiff,
+    _operation["offer_id"] = offerID;
+    if (_lendingAmount !== offerJSON!.total_balance) {
+      const absDiff = Math.abs(_lendingAmount - (offerJSON!.total_balance as number));
+      _operation["delta_amount"] = {
+        amount: _lendingAmount > (offerJSON!.total_balance as number) ? absDiff : -absDiff,
         asset_id: foundAsset.id,
       };
     }
@@ -684,7 +804,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
     offerJSON,
   ]);
 
-  const collateralRowProps = useMemo(() => ({ acceptableCollateral, assets, t, selectedAsset, setAcceptableCollateral }), [acceptableCollateral, assets, t, selectedAsset, setAcceptableCollateral]);
+  const collateralRowProps = useMemo(() => ({ acceptableCollateral, assets, t, selectedAsset, setAcceptableCollateral }) as CollateralRowProps, [acceptableCollateral, assets, t, selectedAsset, setAcceptableCollateral]);
   const approvedRowProps = useMemo(() => ({ allowedAccounts, t, foundAsset, setAllowedAccounts }), [allowedAccounts, t, foundAsset, setAllowedAccounts]);
   return (
     <div className="container mx-auto mt-5 mb-5 max-w-4xl">
@@ -860,7 +980,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                         marketSearch={marketSearch}
                         type={null}
                         chain={usr.chain}
-                        balances={balances}
+                        balances={balances as unknown as AssetPickerBalances}
                         initialMode="balances"
                         balancesOnly
                         triggerVariant="outline"
@@ -871,7 +991,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                 </div>
                 {foundAsset &&
                   balances &&
-                  !balances.map((x: any) => x.asset_id).includes(foundAsset.id) && (
+                  !balances.map((x) => x.asset_id).includes(foundAsset.id) && (
                     <p className="text-xs text-[hsl(var(--accent-danger-fg))] mt-2">
                       {t("Transfer:noAssetInAccount", { username: usr.username })}
                     </p>
@@ -904,11 +1024,11 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                               ).toFixed(foundAsset.precision),
                             );
                             setLendingAmount(maxTopUp);
-                            form.setValue("lendingAmount", maxTopUp);
+                            form.setValue("lendingAmount", maxTopUp as unknown as string);
                             return;
                           }
                           setLendingAmount(foundAssetBalance);
-                          form.setValue("lendingAmount", foundAssetBalance);
+                          form.setValue("lendingAmount", foundAssetBalance as unknown as string);
                         }}
                         className="border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.1)] text-[10px] font-semibold uppercase tracking-wider dark:text-[hsl(var(--accent-1-fg))] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.2)] hover:border-[hsl(var(--accent-1)/0.5)]"
                       >
@@ -952,9 +1072,9 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                   {(lendingDelta !== null
                     ? lendingDelta > 0 &&
                       lendingDelta > (foundAssetBalance || 0)
-                    : (!foundAssetBalance && lendingAmount > 0) ||
+                    : (!foundAssetBalance && (lendingAmount as number) > 0) ||
                       (foundAssetBalance &&
-                        foundAssetBalance < lendingAmount))
+                        foundAssetBalance < (lendingAmount as number)))
                       ? <p className="text-xs text-[hsl(var(--accent-danger-fg))] mt-2">
                           {t("Common:insufficient_funds")}
                         </p>
@@ -995,11 +1115,11 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                             const input = event.target.value;
                             const regex = /^[0-9]*\.?[0-9]{0,2}$/;
                             if (input && input.length && regex.test(input)) {
-                              if ((input as any) >= 0.01 && (input as any) <= 100) {
+                              if ((input as unknown as number) >= 0.01 && (input as unknown as number) <= 100) {
                                 setRate(input);
-                              } else if ((input as any) > 100) {
+                              } else if ((input as unknown as number) > 100) {
                                 setRate(100);
-                              } else if ((input as any) < 0.01) {
+                              } else if ((input as unknown as number) < 0.01) {
                                 setRate(0.01);
                               }
                             }
@@ -1011,12 +1131,12 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                   <Slider
                     className="mt-3"
                     key={`Slider${rate}`}
-                    defaultValue={[rate]}
+                    defaultValue={[rate as number]}
                     max={100}
                     min={1}
                     step={0.01}
                     onValueChange={(value) => {
-                      debouncedSetRate(value[0]);
+                      debouncedSetRate(value[0] as unknown as string);
                     }}
                   />
                 </div>
@@ -1091,7 +1211,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                     onKeyPress={(event) => {
                       if (
                         event.key === "." &&
-                        (event.target as any).value.includes(".")
+                        (event.target as HTMLInputElement).value.includes(".")
                       ) {
                         event.preventDefault();
                       }
@@ -1158,9 +1278,9 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                     <DialogContent className="sm:max-w-[350px] bg-card border border-border rounded-2xl p-0">
                       <Calendar
                         mode="single"
-                        selected={expiration}
+                        selected={expiration as Date | undefined}
                         onSelect={(e) => {
-                          const parsedDate = new Date(e as any);
+                          const parsedDate = new Date(e as Date);
                           const now = new Date();
                           if (parsedDate < now) {
                             setExpiration(
@@ -1201,7 +1321,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                     otherAssets={acceptableCollateral.map((x) => x.symbol)}
                     marketSearch={marketSearch}
                     chain={usr && usr.chain ? usr.chain : "bitshares"}
-                    balances={balances}
+                    balances={balances as unknown as AssetPickerBalances}
                     triggerLabel={`+ ${t("AssetDropDownCard:addCollateral").replace(/^➕\s*/, "")}`}
                     triggerVariant="outline"
                     triggerClassName="w-auto border-[hsl(var(--accent-1)/0.3)] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.1)] hover:text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.5)]"
@@ -1266,14 +1386,14 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                             onKeyPress={(event) => {
                               if (
                                 event.key === "." &&
-                                (event.target as any).value.includes(".")
+                                (event.target as HTMLInputElement).value.includes(".")
                               ) {
                                 event.preventDefault();
                               }
                               const precisionArg =
                                 pendingCollateral &&
                                 Number.isInteger(pendingCollateral.precision)
-                                  ? { precision: pendingCollateral.precision }
+                                  ? { precision: pendingCollateral.precision as number }
                                   : null;
                               const regex = assetAmountRegex(precisionArg);
                               if (!regex.test(event.key)) {
@@ -1285,7 +1405,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                               const precisionArg =
                                 pendingCollateral &&
                                 Number.isInteger(pendingCollateral.precision)
-                                  ? { precision: pendingCollateral.precision }
+                                  ? { precision: pendingCollateral.precision as number }
                                   : null;
                               const regex = assetAmountRegex(precisionArg);
                               if (!regex.test(input)) {
@@ -1391,7 +1511,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
                             ? [usr]
                             : []
                         }
-                        setChosenAccount={(_account: any) => {
+                        setChosenAccount={(_account: { name: string; id: string; amount?: number | string }) => {
                           if (
                             _account &&
                             !allowedAccounts.find(
@@ -1489,7 +1609,7 @@ export default function CreditOfferEditor(properties: any & { value?: any }) {
             !offerID
               ? t("CreditOfferEditor:creatingCreditOffer", {
                   lendingAmount,
-                  symbol: foundAsset.symbol,
+                  symbol: foundAsset!.symbol,
                 })
               : t("CreditOfferEditor:updatingCreditOffer", { offerID })
           }

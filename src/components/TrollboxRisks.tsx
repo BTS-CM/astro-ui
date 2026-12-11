@@ -20,7 +20,13 @@ import {
 import { sectionAccentStyles } from "@/lib/accentStyles.ts";
 
 // @lat: [[ui-components#Social components]]
-function RiskGroup({ title, titleStyle, children }: any) {
+interface RiskGroupProps {
+  title: React.ReactNode;
+  titleStyle?: React.CSSProperties;
+  children: React.ReactNode;
+}
+
+function RiskGroup({ title, titleStyle, children }: RiskGroupProps) {
   return (
     <div className="rounded-lg border border-border/60 bg-card/40 p-4 mb-3 last:mb-0">
       <div
@@ -35,7 +41,7 @@ function RiskGroup({ title, titleStyle, children }: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-export default function TrollboxRisks({ page = "trollbox" }: any) {
+export default function TrollboxRisks({ page = "trollbox" }: { page?: string }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   useStore($customTheme);
   const { resolvedTheme } = useTheme();

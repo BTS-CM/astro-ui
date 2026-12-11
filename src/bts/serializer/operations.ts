@@ -1,5 +1,5 @@
 import types from "./types.ts";
-import SerializerImpl from "./serializer.ts";
+import SerializerImpl, { type SerializerTypeTable } from "./serializer.ts";
 
 var {
   //id_type,
@@ -50,11 +50,11 @@ export { operation };
 // For module.exports
 type SerializerCtor = new (
   operation_name: string,
-  serilization_types_object?: any
+  serilization_types_object?: SerializerTypeTable
 ) => SerializerImpl;
 var Serializer: SerializerCtor = function (
   operation_name: string,
-  serilization_types_object?: any
+  serilization_types_object?: SerializerTypeTable
 ) {
   return new SerializerImpl(operation_name, serilization_types_object);
 } as unknown as SerializerCtor;

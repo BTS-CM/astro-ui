@@ -103,23 +103,99 @@ import {
 } from "@/lib/common";
 
 import { getAccountBalances } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { getObjects } from "@/nanoeffects/src/common.ts";
+import type { LimitOrder } from "@/types/chain";
 
 import { Avatar } from "./Avatar.tsx";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import ExternalLink from "./common/ExternalLink.tsx";
 
+/** Asset summary entry from the asset snapshot collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Fee-schedule entry (`fees` content collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: Record<string, number>;
+}
+
+/** On-fill (BSIP-42) parameters attached to a limit order. */
+interface OnFillParams {
+  fee_asset_id?: string;
+  spread_percent: number;
+  size_percent: number;
+  expiration_seconds: number;
+  repeat: boolean;
+}
+
+/** `1.7.x` limit order object as returned by `get_objects`. */
+interface LimitOrderObject extends LimitOrder {
+  on_fill: [number, OnFillParams][];
+}
+
+/** Fields registered in this form. */
+interface MarketOrderFormValues {
+  account: string;
+  price: number;
+  amount: number;
+  total: number;
+  expiryType: string;
+  expiry: Date | null;
+  osoEnabled: boolean;
+  spreadPercent: number;
+  sizePercent: number;
+  repeat: boolean;
+}
+
+/** `limit_order_update` operation built from the form. */
+interface LimitOrderUpdateOperation {
+  fee: { amount: number; asset_id: string };
+  seller: string;
+  order: string;
+  new_price?: {
+    base: { amount: number; asset_id: string };
+    quote: { amount: number; asset_id: string };
+  };
+  new_expiration?: Date;
+  on_fill?: [number, Omit<OnFillParams, "fee_asset_id"> & { fee_asset_id: string }][];
+  extensions: unknown[];
+  delta_amount_to_sell?: { amount: number; asset_id: string };
+}
+
+interface MarketOrderProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _poolsBTS: unknown[];
+  _poolsTEST: unknown[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+  /** Declared for call-site compatibility; not read here. */
+  id?: unknown;
+  filter?: unknown;
+  precision?: unknown;
+  delta_amount_to_sell?: unknown;
+  seller?: unknown;
+  symbol?: unknown;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
 // @lat: [[ui-components#Trading and market components]]
-function displayPrice(value: any) {
+function displayPrice(value: number | string | null | undefined): number | string | null | undefined {
   if (value == null || isNaN(Number(value))) return value;
   return parseFloat(Number(value).toFixed(8));
 }
 
 // @lat: [[ui-components#Trading and market components]]
-export default function MarketOrder(properties: any & { id?: any; filter?: any; precision?: any; delta_amount_to_sell?: any; seller?: any; symbol?: any }) {
+export default function MarketOrder(properties: MarketOrderProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<MarketOrderFormValues>({
     defaultValues: {
       account: "",
       price: 0,
@@ -135,12 +211,12 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
   });
   const currentNodeUrl = useStore($currentNodeUrl);
 
-  const [quoteAsset, setQuoteAsset] = useState<any>();
-  const [baseAsset, setBaseAsset] = useState<any>();
+  const [quoteAsset, setQuoteAsset] = useState<AssetSummary>();
+  const [baseAsset, setBaseAsset] = useState<AssetSummary>();
   const [existingQuoteAmount, setExistingQuoteAmount] = useState(0);
   const [existingBaseAmount, setExistingBaseAmount] = useState(0);
   const [existingPrice, setExistingPrice] = useState(0);
-  const [existingExpiry, setExistingExpiry] = useState<any>();
+  const [existingExpiry, setExistingExpiry] = useState<string>();
 
   const [priceLock, setPriceLock] = useState("locked");
   const [amountLock, setAmountLock] = useState("locked");
@@ -155,7 +231,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
   const [total, setTotal] = useState(0);
 
   const [expiryType, setExpiryType] = useState("1hr");
-  const [expiry, setExpiry] = useState(() => {
+  const [expiry, setExpiry] = useState<Date | string | undefined>(() => {
     const now = new Date();
     const oneHour = 60 * 60 * 1000;
     return new Date(now.getTime() + oneHour);
@@ -181,7 +257,8 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const {
@@ -220,18 +297,18 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
   const [cancelFee, setCancelFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 77);
+      const foundFee = globalParams.find((x) => x.id === 77);
       if (foundFee && foundFee.data && foundFee.data.fee) {
         setFee(humanReadableFloat(foundFee.data.fee, 5));
       }
-      const foundCancelFee = globalParams.find((x: any) => x.id === 2);
+      const foundCancelFee = globalParams.find((x) => x.id === 2);
       if (foundCancelFee && foundCancelFee.data && foundCancelFee.data.fee) {
         setCancelFee(humanReadableFloat(foundCancelFee.data.fee, 5));
       }
     }
   }, [globalParams]);
 
-  const [limitOrderID, setLimitOrderID] = useState<any>();
+  const [limitOrderID, setLimitOrderID] = useState<string>();
   useEffect(() => {
     async function parseUrlAssets() {
       const urlSearchParams = new URLSearchParams(window.location.search);
@@ -246,13 +323,13 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
     }
 
     if (usr && usr.chain && window.location.search) {
-      parseUrlAssets().then(({ id }: any) => {
+      (parseUrlAssets() as Promise<{ id: string }>).then(({ id }) => {
         setLimitOrderID(id);
       });
     }
   }, [usr]);
 
-  const [currentLimitOrder, setCurrentLimitOrder] = useState<any>();
+  const [currentLimitOrder, setCurrentLimitOrder] = useState<LimitOrderObject>();
   useEffect(() => {
     let cancelled = false;
 
@@ -260,7 +337,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
       if (!(limitOrderID && usr && usr.chain)) return;
 
       try {
-        const res = await getObjects(
+        const res = await getObjects<LimitOrderObject>(
           usr.chain,
           [limitOrderID],
           currentNodeUrl || null
@@ -273,10 +350,10 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
         setCurrentLimitOrder(_data);
 
         const foundQuoteAsset = assets.find(
-          (x: any) => x.id === _data.sell_price.quote.asset_id
+          (x) => x.id === _data.sell_price.quote.asset_id
         );
         const foundBaseAsset = assets.find(
-          (x: any) => x.id === _data.sell_price.base.asset_id
+          (x) => x.id === _data.sell_price.base.asset_id
         );
         setQuoteAsset(foundQuoteAsset);
         setBaseAsset(foundBaseAsset);
@@ -284,11 +361,11 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
         if (!(foundQuoteAsset && foundBaseAsset)) return;
 
         const _quoteAmount = humanReadableFloat(
-          _data.sell_price.quote.amount,
+          _data.sell_price.quote.amount as number,
           foundQuoteAsset.precision
         );
         const _baseAmount = humanReadableFloat(
-          _data.sell_price.base.amount,
+          _data.sell_price.base.amount as number,
           foundBaseAsset.precision
         );
         setExistingQuoteAmount(_quoteAmount);
@@ -325,7 +402,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
             : 1,
           sizePercent: onFillContents ? onFillContents.size_percent / 100 : 100,
           repeat: onFillContents ? onFillContents.repeat : false,
-        } as any);
+        });
 
         if (onFillContents) {
           setOSOEnabled(true);
@@ -346,7 +423,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
     };
   }, [limitOrderID, usr, assets, currentNodeUrl]);
 
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   const [quoteBalance, setQuoteBalance] = useState(0);
   const [baseBalance, setBaseBalance] = useState(0);
   useEffect(() => {
@@ -358,7 +435,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
       }
 
       try {
-        const data: any = await getAccountBalances(
+        const data = await getAccountBalances(
           usr.chain,
           usr.id,
           currentNodeUrl || null
@@ -366,25 +443,25 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
 
         if (cancelled || !data) return;
 
-        const filteredData = data.filter((balance: any) =>
-          assets.find((x: any) => x.id === balance.asset_id)
+        const filteredData = data.filter((balance) =>
+          assets.find((x) => x.id === balance.asset_id)
         );
 
         setBalances(filteredData);
 
-        const foundBase = filteredData.find((x: any & { id?: any }) => x.asset_id === baseAsset.id);
+        const foundBase = filteredData.find((x) => x.asset_id === baseAsset.id);
         const foundQuote = filteredData.find(
-          (x: any & { id?: any }) => x.asset_id === quoteAsset.id
+          (x) => x.asset_id === quoteAsset.id
         );
 
         setBaseBalance(
           foundBase
-            ? humanReadableFloat(foundBase.amount, baseAsset.precision)
+            ? humanReadableFloat(foundBase.amount as unknown as number, baseAsset.precision)
             : 0
         );
         setQuoteBalance(
           foundQuote
-            ? humanReadableFloat(foundQuote.amount, quoteAsset.precision)
+            ? humanReadableFloat(foundQuote.amount as unknown as number, quoteAsset.precision)
             : 0
         );
       } catch (error) {
@@ -400,11 +477,11 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
   }, [usr, currentLimitOrder, baseAsset, quoteAsset, assets, currentNodeUrl]);
 
   const debouncedSetSpreadPercent = useCallback(
-    debounce((input: any, mcr: any) => {
+    debounce((input: string | number, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
-      if (regex.test(input)) {
-        if ((input as any) >= 0 && (input as any) <= 100) {
-          setSpreadPercent(input as any);
+      if (regex.test(input as string)) {
+        if ((input as number) >= 0 && (input as number) <= 100) {
+          setSpreadPercent(input as number);
           setInputChars(inputChars + 1);
         }
       }
@@ -413,11 +490,11 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
   );
 
   const debouncedSetSizePercent = useCallback(
-    debounce((input: any, mcr: any) => {
+    debounce((input: string | number, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
-      if (regex.test(input)) {
-        if ((input as any) >= 0 && (input as any) <= 100) {
-          setSizePercent(input as any);
+      if (regex.test(input as string)) {
+        if ((input as number) >= 0 && (input as number) <= 100) {
+          setSizePercent(input as number);
           setInputChars(inputChars + 1);
         }
       }
@@ -427,7 +504,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
 
   const operationContents = useMemo(() => {
     if (usr && usr.id && limitOrderID && baseAsset && quoteAsset) {
-      const baseOperation: any = {
+      const baseOperation: LimitOrderUpdateOperation = {
         fee: {
           amount: 0,
           asset_id: "1.3.0",
@@ -466,7 +543,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
       };
 
       if (amountLock === "editable") {
-        const deltaAmount = parseFloat((amount - existingBaseAmount) as any);
+        const deltaAmount = parseFloat(amount - existingBaseAmount as unknown as string);
         if (
           (deltaAmount && deltaAmount < 0) ||
           (deltaAmount && deltaAmount > 0)
@@ -701,7 +778,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                         <span className="col-span-1"></span>
                         <span className="col-span-7">
                           <Input
-                            {...({ label: t("MarketOrder:priceLabel") } as any)}
+                            {...({ label: t("MarketOrder:priceLabel") } as { label: string })}
                             placeholder={`${displayPrice(price)} ${baseAsset.symbol}/${quoteAsset.symbol}`}
                             disabled
                             readOnly
@@ -727,7 +804,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                 name="price"
                                 render={({ field }) => (
                                   <Input
-                                    placeholder={displayPrice(price)}
+                                    placeholder={displayPrice(price) as string | undefined}
                                     className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                     onChange={(event) => {
                                       const input = event.target.value;
@@ -854,7 +931,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                           <span className="col-span-1"></span>
                           <span className="col-span-7">
                             <Input
-                              {...({ label: t("MarketOrder:amountLabel") } as any)}
+                              {...({ label: t("MarketOrder:amountLabel") } as { label: string })}
                               placeholder={`${amount} ${
                                 baseAsset ? baseAsset.symbol : "?"
                               }`}
@@ -882,7 +959,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                   name="amount"
                                   render={({ field }) => (
                                     <Input
-                                    placeholder={amount as any}
+                                    placeholder={amount as unknown as string}
                                     className="mb-2 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                       onChange={(event) => {
                                         const input = event.target.value;
@@ -898,7 +975,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                           if (!isNaN(parsedInput)) {
                                             const fixed = parseFloat(
                                               parsedInput.toFixed(
-                                                baseAsset.precision
+                                                baseAsset!.precision
                                               )
                                             );
                                             setAmount(fixed);
@@ -908,7 +985,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                                 const newTotal = parseFloat(
                                                   (
                                                     parsedInput / price
-                                                  ).toFixed(quoteAsset.precision)
+                                                  ).toFixed(quoteAsset!.precision)
                                                 );
                                                 setTotal(newTotal);
                                                 form.setValue("total", newTotal);
@@ -1018,7 +1095,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                           <span className="col-span-1"></span>
                           <span className="col-span-7">
                             <Input
-                              {...({ label: t("MarketOrder:totalLabel") } as any)}
+                              {...({ label: t("MarketOrder:totalLabel") } as { label: string })}
                               placeholder={`${total} ${
                                 quoteAsset ? quoteAsset.symbol : "?"
                               }`}
@@ -1046,7 +1123,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                   name="total"
                                   render={({ field }) => (
                                     <Input
-                                      placeholder={total as any}
+                                      placeholder={total as unknown as string}
                                       className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                       onChange={(event) => {
                                         const input = event.target.value;
@@ -1120,7 +1197,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                   onClick={() => {
                                     if (expirationLock === "editable") {
                                       setExpirationLock("locked");
-                                      setDate(new Date(existingExpiry));
+                                      setDate(new Date(existingExpiry as string));
                                     } else {
                                       setExpirationLock("editable");
                                     }
@@ -1151,7 +1228,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                             {expirationLock === "editable"
                               ? t("MarketOrder:existingExpiration", {
                                   existingExpiration:
-                                    currentLimitOrder.expiration.replace(
+                                    currentLimitOrder!.expiration.replace(
                                       "T",
                                       " "
                                     ),
@@ -1204,12 +1281,12 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
 
                                     if (expiryDate) {
                                       setDate(expiryDate);
-                                      form.setValue("expiry", expiryDate as any);
+                                      form.setValue("expiry", expiryDate as Date);
                                     }
-                                    setExpiry(selectedExpiry as any);
+                                    setExpiry(selectedExpiry);
                                   } else if (selectedExpiry === "specific") {
                                     // Setting a default date expiry
-                                    setExpiry(undefined as any);
+                                    setExpiry(undefined);
                                     form.setValue("expiry", null);
                                   }
                                   setInputChars(inputChars + 1);
@@ -1267,7 +1344,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                       mode="single"
                                       selected={date}
                                       onSelect={(e) => {
-                                        const parsedDate = new Date(e as any);
+                                        const parsedDate = new Date(e as Date);
                                         const now = new Date();
                                         if (parsedDate < now) {
                                           //console.log("Not a valid date");
@@ -1280,8 +1357,8 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                           return;
                                         }
                                         //console.log("Setting expiry date");
-                                        setDate(e as any);
-                                        form.setValue("expiry", new Date(e as any) as any);
+                                        setDate(e as Date);
+                                        form.setValue("expiry", new Date(e as Date));
                                       }}
                                       initialFocus
                                     />
@@ -1332,7 +1409,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                           }}
                           className="mt-1 shrink-0 data-[state=checked]:bg-[hsl(var(--accent-3))] data-[state=unchecked]:bg-input dark:data-[state=unchecked]:bg-white/[0.12] [&>span]:bg-white"
                         />
-                      } as any)}
+                      } as React.ComponentProps<typeof SectionHeader>)}
                     />
                     {osoEnabled ? (
                       <CardContent className="space-y-5 p-6">
@@ -1351,8 +1428,8 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                           <span className="grid grid-cols-12">
                             <span className="col-span-9">
                               <Input
-                                {...({ label: t("MarketOrder:spreadPercentInput") } as any)}
-                                placeholder={spreadPercent as any}
+                                {...({ label: t("MarketOrder:spreadPercentInput") } as { label: string })}
+                                placeholder={spreadPercent as unknown as string}
                                 disabled
                                 readOnly
                                 className="bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
@@ -1391,7 +1468,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                     )}
                                   </Label>
                                   <Input
-                                    placeholder={spreadPercent as any}
+                                    placeholder={spreadPercent as unknown as string}
                                     className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                     onChange={(event) => {
                                       const input = event.target.value;
@@ -1401,8 +1478,8 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                         input.length &&
                                         regex.test(input)
                                       ) {
-                                        if ((input as any) >= 1 && (input as any) <= 100) {
-                                          setSpreadPercent(input as any);
+                                        if ((input as unknown as number) >= 1 && (input as unknown as number) <= 100) {
+                                          setSpreadPercent(input as unknown as number);
                                           setInputChars(inputChars + 1);
                                           form.setValue(
                                             "spreadPercent",
@@ -1429,8 +1506,8 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                           <span className="grid grid-cols-12">
                             <span className="col-span-9">
                               <Input
-                                {...({ label: t("MarketOrder:sizePercentLabel") } as any)}
-                                placeholder={sizePercent as any}
+                                {...({ label: t("MarketOrder:sizePercentLabel") } as { label: string })}
+                                placeholder={sizePercent as unknown as string}
                                 disabled
                                 readOnly
                                 className="bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
@@ -1469,7 +1546,7 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                     )}
                                   </Label>
                                   <Input
-                                    placeholder={sizePercent as any}
+                                    placeholder={sizePercent as unknown as string}
                                     className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                     onChange={(event) => {
                                       const input = event.target.value;
@@ -1479,8 +1556,8 @@ export default function MarketOrder(properties: any & { id?: any; filter?: any; 
                                         input.length &&
                                         regex.test(input)
                                       ) {
-                                        if ((input as any) >= 0 && (input as any) <= 100) {
-                                          setSizePercent(input as any);
+                                        if ((input as unknown as number) >= 0 && (input as unknown as number) <= 100) {
+                                          setSizePercent(input as unknown as number);
                                           setInputChars(inputChars + 1);
                                           form.setValue(
                                             "sizePercent",

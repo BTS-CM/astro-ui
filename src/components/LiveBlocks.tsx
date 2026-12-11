@@ -4,6 +4,11 @@ import React, {
   useMemo,
   useSyncExternalStore,
 } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { Timestamp } from "@/types/chain";
+import type { BlockResponse } from "@/types/electron";
+import type { ChainConfigMap } from "@/nanoeffects/src/common";
 import { useStore } from "@nanostores/react";
 import { List } from "react-window";
 import { Bar, BarChart, XAxis, CartesianGrid } from "recharts";
@@ -54,7 +59,79 @@ import { humanReadableFloat } from "@/lib/common";
 
 // react-window v2 dropped the height/width props from its List types;
 // they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** Row props for the lists whose rows only read the injected index/style. */
+type EmptyRowProps = Record<string, never>;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** One `[operationId, operationData]` tuple as broadcast in a transaction. */
+type OperationEntry = [number, OperationData];
+
+/** Operation payload: the fields this page reads plus anything else the chain sends. */
+interface OperationData {
+  fee?: { amount: number; asset_id?: string };
+  [key: string]: unknown;
+}
+
+/** A transaction inside a block. */
+interface BlockTransaction {
+  operations?: OperationEntry[];
+  [key: string]: unknown;
+}
+
+/** A transaction flattened with its parent block number. */
+interface LiveActivity extends BlockTransaction {
+  block: number;
+}
+
+/** A block pushed by the live subscription or the testnet poller. */
+interface LiveBlock {
+  block: number;
+  timestamp?: Timestamp | number;
+  witness?: string;
+  transactions?: BlockTransaction[];
+  [key: string]: unknown;
+}
+
+/** One operation row of the per-operation viewer. */
+interface OpsViewerEntry {
+  op: OperationEntry;
+  opType: number;
+  txIndex: number;
+  opIndex: number;
+  transactionData: BlockTransaction | LiveActivity;
+}
+
+/** State backing the per-operation viewer dialog. */
+interface OpsViewerState {
+  blockNumber: number;
+  blockData: LiveBlock | undefined;
+  scope: "block" | "transaction";
+  transactionData?: LiveActivity;
+  ops: OpsViewerEntry[];
+}
+
+/** Payload shown in the raw JSON dialog. */
+interface OperationJSONPayload {
+  operationData: unknown;
+  transactionData: BlockTransaction | LiveActivity;
+  blockData: LiveBlock | undefined;
+}
 
 const chartConfig = {
   trxQuantity: {
@@ -68,13 +145,13 @@ const chartConfig = {
 const ROLE_KEYS = ["1", "2", "3", "success", "info", "warning", "danger"];
 const MAX_VISIBLE_OPS = 4;
 // @lat: [[ui-components#Blockchain overview components]]
-function opRole(opType: any) {
+function opRole(opType: number | string): string {
   const n = typeof opType === "number" ? opType : parseInt(opType, 10);
   if (isNaN(n)) return "1";
   return ROLE_KEYS[n % ROLE_KEYS.length];
 }
 // @lat: [[ui-components#Blockchain overview components]]
-function opBadgeClass(role: any) {
+function opBadgeClass(role: string): string {
   return cn(
     "cursor-pointer border transition-colors",
     `bg-[hsl(var(--accent-${role})/0.15)]`,
@@ -90,7 +167,7 @@ function opBadgeClass(role: any) {
 // `new Date(...)` would otherwise parse them as LOCAL time, shifting every
 // instant by the machine's UTC offset (a block "seconds ago" would read
 // "1h ago" in UTC+1). Normalize to UTC, and accept unix-seconds numbers.
-function parseBtsTime(ts: any) {
+function parseBtsTime(ts: Timestamp | number | Date | undefined): Date {
   if (ts instanceof Date) return ts;
   if (typeof ts === "number") return new Date(ts * 1000);
   if (
@@ -99,11 +176,17 @@ function parseBtsTime(ts: any) {
   ) {
     return new Date(ts + "Z");
   }
-  return new Date(ts);
+  return new Date(ts as string | number | Date);
+}
+
+/** One bar of the recent-blocks chart. */
+interface BlockBarDatum {
+  block: number;
+  trxQuantity: number;
 }
 
 // @lat: [[ui-components#Blockchain overview components]]
-const RecentBlocksBarChart = ({ data }: any) => {
+const RecentBlocksBarChart = ({ data }: { data: BlockBarDatum[] }) => {
   return (
     <ChartContainer config={chartConfig} className="aspect-auto h-full w-full mt-auto">
         <BarChart
@@ -140,7 +223,7 @@ const RecentBlocksBarChart = ({ data }: any) => {
           {...({
             className: "bg-card border border-border",
             content: <ChartTooltipContent />,
-          } as any)}
+          } as React.ComponentProps<typeof ChartTooltip>)}
         />
         <Bar
           dataKey="trxQuantity"
@@ -153,6 +236,15 @@ const RecentBlocksBarChart = ({ data }: any) => {
   );
 };
 
+interface BlockStatTileProps {
+  icon: ComponentType<{ className?: string }>;
+  accent: string;
+  label: string;
+  value: ReactNode;
+  infoHeader: ReactNode;
+  infoContent: ReactNode;
+}
+
 // @lat: [[ui-components#Blockchain overview components]]
 // A single metric tile rendered in the accent palette.
 const BlockStatTile = ({
@@ -162,7 +254,7 @@ const BlockStatTile = ({
   value,
   infoHeader,
   infoContent,
-}: any) => (
+}: BlockStatTileProps) => (
   <Card
     className={cn(
       "relative overflow-hidden",
@@ -213,24 +305,29 @@ const BlockStatTile = ({
   and in a plain browser, no Electron required.
 // @lat: [[ui-components#Blockchain overview components]]
 */
-export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: any }) {
+interface LiveBlocksProps {
+  blockNumber?: number;
+  ops?: unknown;
+}
+
+export default function LiveBlocks(properties: LiveBlocksProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const [viewJSON, setViewJSON] = useState(false);
-  const [json, setJSON] = useState<any>();
+  const [json, setJSON] = useState<OperationJSONPayload>();
   // Virtualized per-operation viewer opened by clicking a block number
   // (or a "+x ops" overflow badge). Holds the flattened ops to render.
-  const [opsViewer, setOpsViewer] = useState<any>(null);
+  const [opsViewer, setOpsViewer] = useState<OpsViewerState | null>(null);
 
-  const isTestnet = (chains as any)[usr && usr.chain ? usr.chain : "bitshares"]?.testnet;
+  const isTestnet = (chains as ChainConfigMap)[usr && usr.chain ? usr.chain : "bitshares"]?.testnet;
 
   // Mainnet: renderer-side subscription via set_block_applied_callback
   // (BlocksLive.ts). Testnet: background.js polling via window.electron
@@ -243,37 +340,39 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
   });
 
   // Testnet poll blocks via Electron background (REFERENCE_CODE/src/background.js)
-  const [pollBlocks, setPollBlocks] = useState<any[]>([]);
+  const [pollBlocks, setPollBlocks] = useState<LiveBlock[]>([]);
   useEffect(() => {
     if (!isTestnet || !currentNodeUrl) return;
-    if (!window.electron || !window.electron!.requestBlocks) return;
+    if (!window.electron || !window.electron.requestBlocks) return;
 
-    window.electron!.requestBlocks({
+    window.electron.requestBlocks({
       url: currentNodeUrl,
       chain: usr && usr.chain ? usr.chain : "bitshares",
     });
 
-    const handleBlockResponse = (data: any & { block?: any }) => {
+    const handleBlockResponse = (data: BlockResponse) => {
       setPollBlocks((prev) => {
         if (prev.find((x) => x.block === data.block)) return prev;
-        return [...prev, data];
+        return [...prev, data as LiveBlock];
       });
     };
 
-    window.electron!.onBlockResponse(handleBlockResponse);
+    window.electron.onBlockResponse(handleBlockResponse);
 
     return () => {
       try { window.electron!.stopBlocks(); } catch {}
     };
   }, [currentNodeUrl, isTestnet, usr && usr.chain]);
 
-  const recentBlocks = isTestnet ? pollBlocks : (liveBlocksMainnet.recentBlocks ?? []);
+  const recentBlocks: LiveBlock[] = isTestnet
+    ? pollBlocks
+    : ((liveBlocksMainnet.recentBlocks ?? []) as LiveBlock[]);
   // Keep hook-compatible shape for footer (footer hidden on testnet anyway)
   const liveBlocks = isTestnet
     ? { recentBlocks: pollBlocks, lastFetchAt: null, isSubscribed: false, blockNumber: null, loading: false, error: null }
     : liveBlocksMainnet;
 
-  const activities = useMemo(() => {
+  const activities = useMemo((): LiveActivity[] => {
     if (!recentBlocks || !recentBlocks.length) return [];
     return [...recentBlocks]
       .sort(
@@ -283,7 +382,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
       )
       .flatMap((block) => {
         if (!block.transactions) return []; // Check if transactions is defined
-        return block.transactions.map((transaction: any) => {
+        return block.transactions.map((transaction) => {
           return { ...transaction, block: block.block };
         });
       });
@@ -294,9 +393,9 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
     return activities.reduce((acc, cur) => {
       return (
         acc +
-        cur.operations.reduce((acc: any, cur: any) => {
+        cur.operations!.reduce((acc: number, cur: OperationEntry) => {
           const fee =
-            cur[1] && cur[1].hasOwnProperty("fee") ? cur[1].fee.amount : 0;
+            cur[1] && cur[1].hasOwnProperty("fee") ? cur[1].fee!.amount : 0;
           return acc + fee;
         }, 0)
       );
@@ -336,7 +435,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
 
   // Relative "x seconds ago" label for block timestamps.
   const relativeTime = useMemo(
-    () => (iso: any) => {
+    () => (iso: Timestamp | number | Date | undefined) => {
       const diff = (Date.now() - parseBtsTime(iso).getTime()) / 1000;
       if (diff < 1) return t("LiveBlocks:time.now");
       if (diff < 60) {
@@ -354,16 +453,20 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
     [t]
   );
 
-  const openJSON = (payload: any) => {
+  const openJSON = (payload: OperationJSONPayload) => {
     setViewJSON(true);
     setJSON(payload);
   };
 
-  const openOperationJSON = (entry: any, blockData: any, transactionData: any) => {
-    const foundBlock = blockData ? { ...blockData } : undefined;
+  const openOperationJSON = (
+    entry: OperationEntry | OpsViewerEntry,
+    blockData: LiveBlock | undefined,
+    transactionData: BlockTransaction | LiveActivity
+  ) => {
+    const foundBlock: LiveBlock | undefined = blockData ? { ...blockData } : undefined;
     if (foundBlock) delete foundBlock.transactions; // duplicate data
     openJSON({
-      operationData: entry.op,
+      operationData: (entry as OpsViewerEntry).op,
       transactionData,
       blockData: foundBlock,
     });
@@ -371,10 +474,10 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
 
   // Flatten a block's transactions into a single per-operation list so a
   // block with hundreds of ops can be scrolled individually.
-  const buildBlockOps = (block: any) => {
+  const buildBlockOps = (block: LiveBlock): OpsViewerEntry[] => {
     if (!block || !block.transactions) return [];
-    return block.transactions.flatMap((tx: any, txIndex: any) =>
-      (tx.operations ?? []).map((op: any, opIndex: any) => ({
+    return block.transactions.flatMap((tx, txIndex) =>
+      (tx.operations ?? []).map((op, opIndex) => ({
         op,
         opType: op[0],
         txIndex,
@@ -384,7 +487,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
     );
   };
 
-  const openBlockOpsViewer = (blockNumber: any) => {
+  const openBlockOpsViewer = (blockNumber: number) => {
     const block = recentBlocks.find((x) => x.block === blockNumber);
     if (!block) return;
     const blockData = { ...block };
@@ -397,7 +500,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
     });
   };
 
-  const openTransactionOpsViewer = (activity: any) => {
+  const openTransactionOpsViewer = (activity: LiveActivity) => {
     const block = recentBlocks.find((x) => x.block === activity.block);
     const blockData = block ? { ...block } : undefined;
     if (blockData) delete blockData.transactions; // duplicate data
@@ -406,7 +509,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
       blockData,
       scope: "transaction",
       transactionData: activity,
-      ops: (activity.operations ?? []).map((op: any, opIndex: any) => ({
+      ops: (activity.operations ?? []).map((op, opIndex) => ({
         op,
         opType: op[0],
         txIndex: 0,
@@ -416,7 +519,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
     });
   };
 
-  const ActivityRow = ({ index, style }: any) => {
+  const ActivityRow = ({ index, style }: RowComponentProps<EmptyRowProps>) => {
     const activity = activities[index];
     if (!activity) return null;
     const ops = activity.operations ?? [];
@@ -436,9 +539,9 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
           #{activity.block}
         </button>
         <div className="flex flex-wrap justify-start gap-1">
-          {visibleOps.map((x: any, i: any) => {
+          {visibleOps.map((x, i) => {
             const opType = x[0];
-            const opName = (opTypes as any)[opType] ?? `#${opType}`;
+            const opName = (opTypes as Record<number, string>)[opType] ?? `#${opType}`;
             const role = opRole(opType);
             return (
               <Badge
@@ -472,10 +575,10 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
 
   // One row of the per-operation viewer dialog: a single operation rendered
   // individually so hundreds of ops stay scrollable via react-window.
-  const OpsViewerRow = ({ index, style }: any & { ops?: any; blockData?: any }) => {
+  const OpsViewerRow = ({ index, style }: RowComponentProps<EmptyRowProps>) => {
     const entry = opsViewer?.ops?.[index];
     if (!entry) return null;
-    const opName = (opTypes as any)[entry.opType] ?? `#${entry.opType}`;
+    const opName = (opTypes as Record<number, string>)[entry.opType] ?? `#${entry.opType}`;
     const role = opRole(entry.opType);
     return (
       <div style={style}>
@@ -501,7 +604,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
     );
   };
 
-  const BlockRow = ({ index, style }: any) => {
+  const BlockRow = ({ index, style }: RowComponentProps<EmptyRowProps>) => {
     const block = recentBlocks[index];
     if (!block) return null;
     const _ts = parseBtsTime(block.timestamp).toLocaleTimeString("en-US", {
@@ -598,7 +701,7 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
                     infoContent={t("LiveBlocks:currentBlock.content")}
                     value={
                       stats
-                        ? parseFloat(stats.currentBlock).toLocaleString("en-US")
+                        ? parseFloat(stats.currentBlock as unknown as string).toLocaleString("en-US")
                         : 0
                     }
                   />
@@ -719,8 +822,8 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
                         </div>
                       ) : (
                         <div className="w-full h-[360px] mt-1">
-                          <ListAny
-                            rowComponent={BlockRow}
+                          <ListAny<EmptyRowProps>
+                            rowComponent={BlockRow as unknown as RowComponent<EmptyRowProps>}
                             rowCount={recentBlocks.length}
                             rowHeight={42}
                             height={360}
@@ -755,8 +858,8 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
                       </div>
                     ) : (
                       <div className="w-full h-[360px] mt-1">
-                        <ListAny
-                          rowComponent={ActivityRow}
+                        <ListAny<EmptyRowProps>
+                          rowComponent={ActivityRow as unknown as RowComponent<EmptyRowProps>}
                           rowCount={activities.length}
                           rowHeight={42}
                           height={360}
@@ -791,8 +894,8 @@ export default function LiveBlocks(properties: any & { blockNumber?: any; ops?: 
               </DialogHeader>
               {opsViewer.ops.length ? (
                 <div className="w-full h-[400px] mt-1">
-                  <ListAny
-                    rowComponent={OpsViewerRow}
+                  <ListAny<EmptyRowProps>
+                    rowComponent={OpsViewerRow as unknown as RowComponent<EmptyRowProps>}
                     rowCount={opsViewer.ops.length}
                     rowHeight={44}
                     height={400}

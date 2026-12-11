@@ -85,14 +85,10 @@ async function getAsset(chain: string, id: string) {
   let foundAsset;
   if (chain === "bitshares") {
     const btsAllAssets = await getCollection("btsAllAssets");
-    foundAsset = btsAllAssets.find(
-      (asset: any) => asset.id === id || asset.symbol === id
-    );
+    foundAsset = btsAllAssets.find((asset) => asset.id === id || (asset as unknown as { symbol?: string }).symbol === id);
   } else if (chain === "bitshares_testnet") {
     const testAllAssets = await getCollection("testAllAssets");
-    foundAsset = testAllAssets.find(
-      (asset: any) => asset.id === id || asset.symbol === id
-    );
+    foundAsset = testAllAssets.find((asset) => asset.id === id || (asset as unknown as { symbol?: string }).symbol === id);
   }
 
   if (foundAsset) {
@@ -109,12 +105,12 @@ async function getDynamicData(chain: string, id: string) {
   if (chain === "bitshares") {
     const btsAllDynamicData = await getCollection("btsAllDynamicData");
     foundDynamicData = btsAllDynamicData.find(
-      (dynamicData: any) => dynamicData.id === id
+      (dynamicData) => dynamicData.id === id
     );
   } else if (chain === "bitshares_testnet") {
     const testAllDynamicData = await getCollection("testAllDynamicData");
     foundDynamicData = testAllDynamicData.find(
-      (dynamicData: any) => dynamicData.id === id
+      (dynamicData) => dynamicData.id === id
     );
   }
 
@@ -133,10 +129,10 @@ async function getPool(chain: string, id: string) {
   let foundPool;
   if (chain === "bitshares") {
     const btsAllPools = await getCollection("btsAllPools");
-    foundPool = btsAllPools.find((asset: any) => asset.id === id);
+    foundPool = btsAllPools.find((asset) => asset.id === id);
   } else if (chain === "bitshares_testnet") {
     const testAllPools = await getCollection("testAllPools");
-    foundPool = testAllPools.find((asset: any) => asset.id === id);
+    foundPool = testAllPools.find((asset) => asset.id === id);
   }
 
   if (!foundPool) {

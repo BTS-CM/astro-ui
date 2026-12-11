@@ -1,19 +1,41 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type {
+  AssetAmount,
+  ChainObject,
+  Int64,
+  ObjectId,
+  Timestamp,
+} from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/** `1.18.x` governance ticket object. */
+export interface Ticket extends ChainObject {
+  account: ObjectId;
+  target_type: number;
+  amount: AssetAmount;
+  current_type: number;
+  status: number;
+  value: Int64;
+  next_auto_update_time: Timestamp;
+  next_type_downgrade_time: Timestamp;
+}
 
 // @lat: [[data-layer#Governance data]]
 async function getTickets(
   chain: string,
   lastID: number = 0,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<Ticket[]> {
+  return new Promise<Ticket[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI: any;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -29,14 +51,14 @@ async function getTickets(
     }
 
     const ids: string[] = [];
-    const updatedTickets: any[] = [];
+    const updatedTickets: Ticket[] = [];
 
     // Determine the maximum existing ticket id using get_next_object_id for space 1, type 18
     let nextIdStr: string | null = null;
     try {
       nextIdStr = await currentAPI
         .db_api()
-        .exec("get_next_object_id", [1, 18, false]);
+        .exec<string>("get_next_object_id", [1, 18, false]);
     } catch (error) {
       console.log({ error });
       // Fallback: at least fetch a few pages starting from lastID
@@ -58,11 +80,11 @@ async function getTickets(
     }
 
     for (let i = 0; i < pageCount; i++) {
-      let response: any[] | undefined;
+      let response: Ticket[] | undefined;
       try {
         response = await currentAPI
           .db_api()
-          .exec("list_tickets", [100, `1.18.${lastID + i * 100}`]);
+          .exec<Ticket[]>("list_tickets", [100, `1.18.${lastID + i * 100}`]);
       } catch (error) {
         console.log({ error });
         break;
@@ -101,7 +123,7 @@ const [createTicketsStore] = nanoquery({
       return [];
     }
 
-    let tickets;
+    let tickets: Ticket[] | undefined;
     try {
       tickets = await getTickets(chain, lastID, specificNode);
     } catch (error) {

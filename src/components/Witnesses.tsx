@@ -6,11 +6,11 @@ import React, {
   useCallback,
 } from "react";
 
+import type { CSSProperties } from "react";
 import { useChainObjectsLive } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { TFunction } from "i18next";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -53,9 +53,82 @@ import {
 import { humanReadableFloat, debounce } from "@/lib/common";
 import ExternalLink from "./common/ExternalLink.tsx";
 
+import type {
+  Account,
+  ChainParameters,
+  DynamicGlobalProperties,
+  GlobalProperties,
+  Witness,
+} from "@/types/chain";
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Witness object as returned by the chain (core names the key `signing_key`). */
+interface WitnessObject extends Witness {
+  signing_key: string;
+}
+
+/** Witness fields prepared for display in the list. */
+interface ProcessedWitness {
+  id: string;
+  account_id: string;
+  name: string;
+  total_votes: number;
+  last_block_num: number;
+  last_aslot_time: Date | null;
+  total_missed: number;
+  active: boolean;
+  signingKey: string;
+}
+
+type WitnessAccounts = Record<string, Account>;
+
+interface LightWitnessRowProps {
+  index: number;
+  style: CSSProperties;
+  filteredVotes: string[];
+  witnessAccounts: WitnessAccounts;
+  voteIdToWitnessMap: Map<string, WitnessObject>;
+  isActive: boolean;
+}
+
+interface WitnessRowProps {
+  index: number;
+  style: CSSProperties;
+  sortedWitnesses: ProcessedWitness[];
+  witnessAccounts: WitnessAccounts;
+  voteIdToWitnessMap: Map<string, WitnessObject>;
+  t: TFunction;
+  _chain: string;
+}
+
+interface WitnessesProps {
+  _assetsBTS?: unknown;
+  _assetsTEST?: unknown;
+}
+
+type SortKey = "rank" | "name" | "votes" | "missed";
+type SortDirection = "asc" | "desc";
+
 // @lat: [[ui-components#Governance components]]
 // Helper function to format time difference (replace TimeAgo if not available/desired)
-function formatTimeAgo(dateString: any, t: any) {
+function formatTimeAgo(dateString: Date | string, t: TFunction) {
   const date = new Date(dateString);
   const now = new Date();
   const diffInSeconds = Math.round((now.getTime() - date.getTime()) / 1000);
@@ -78,7 +151,7 @@ const LightWitnessRow = React.memo(function LightWitnessRow({
   witnessAccounts,
   voteIdToWitnessMap,
   isActive,
-}: any) {
+}: LightWitnessRowProps) {
   const currentVote = filteredVotes[index];
   if (!currentVote) return null;
 
@@ -125,7 +198,7 @@ const WitnessRow = React.memo(function WitnessRow({
   voteIdToWitnessMap,
   t,
   _chain,
-}: any) {
+}: WitnessRowProps) {
   const witness = sortedWitnesses[index];
   if (!witness) return null;
 
@@ -139,7 +212,7 @@ const WitnessRow = React.memo(function WitnessRow({
   }
 
   const votes = witnessAccounts[witness.account_id]?.options.votes || [];
-  const filteredVotes = votes.filter((x: any) => parseInt(x.split(":")[0]) === 1);
+  const filteredVotes = votes.filter((x) => parseInt(x.split(":")[0]) === 1);
 
   const innerRowProps = useMemo(
     () => ({
@@ -257,18 +330,18 @@ const WitnessRow = React.memo(function WitnessRow({
 });
 
 // @lat: [[ui-components#Governance components]]
-export default function Witnesses(properties: any) {
+export default function Witnesses(properties: WitnessesProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const _chain = useMemo(() => {
@@ -280,17 +353,17 @@ export default function Witnesses(properties: any) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [globalParameters, setGlobalParameters] = useState<any>(null);
-  const [dynamicGlobalParameters, setDynamicGlobalParameters] = useState<any>(null);
-  const [allWitnesses, setAllWitnesses] = useState<any[]>([]);
-  const [witnessAccounts, setWitnessAccounts] = useState<any>({});
-  const [witnessCoreBalances, setWitnessCoreBalances] = useState<any[]>([]);
-  const [activeWitnessIds, setActiveWitnessIds] = useState<any[]>([]);
+  const [globalParameters, setGlobalParameters] = useState<ChainParameters | null>(null);
+  const [dynamicGlobalParameters, setDynamicGlobalParameters] = useState<DynamicGlobalProperties | null>(null);
+  const [allWitnesses, setAllWitnesses] = useState<WitnessObject[]>([]);
+  const [witnessAccounts, setWitnessAccounts] = useState<WitnessAccounts>({});
+  const [witnessCoreBalances, setWitnessCoreBalances] = useState<unknown[]>([]);
+  const [activeWitnessIds, setActiveWitnessIds] = useState<string[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
-  const [sortKey, setSortKey] = useState("rank"); // rank, name, votes, missed
-  const [sortDirection, setSortDirection] = useState("asc"); // asc, desc
+  const [sortKey, setSortKey] = useState<SortKey>("rank"); // rank, name, votes, missed
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc"); // asc, desc
 
   // 1. Fetch Global and Dynamic Global Parameters
   useEffect(() => {
@@ -298,13 +371,13 @@ export default function Witnesses(properties: any) {
     setLoading(true); // Start loading when fetching begins
 
     let cancelled = false;
-    const globalParamsStore = createObjectStore([
+    const globalParamsStore = createObjectStore<[GlobalProperties, DynamicGlobalProperties]>([
       usr.chain,
       JSON.stringify(["2.0.0", "2.1.0"]), // Fetch both objects
       currentNodeUrl,
     ]);
 
-    const unsub = globalParamsStore.subscribe(({data, error, loading: gpLoading}: any) => {
+    const unsub = globalParamsStore.subscribe(({data, error, loading: gpLoading}) => {
       if (cancelled) return;
       if (data && !error && !gpLoading && data.length === 2) {
         setActiveWitnessIds(data[0].active_witnesses);
@@ -326,7 +399,7 @@ export default function Witnesses(properties: any) {
     if (!(usr && usr.chain && currentNodeUrl && globalParameters)) return;
     // Ensure globalParameters are loaded first
     let cancelled = false;
-    const allWitnessStore = createEveryObjectStore([
+    const allWitnessStore = createEveryObjectStore<WitnessObject[]>([
       usr.chain,
       1, // space_id
       6, // type_id for witness
@@ -334,14 +407,14 @@ export default function Witnesses(properties: any) {
       currentNodeUrl,
     ]);
 
-    const unsub = allWitnessStore.subscribe(({data, error, loading: wLoading}: any) => {
+    const unsub = allWitnessStore.subscribe(({data, error, loading: wLoading}) => {
       if (cancelled) return;
       if (data && !error && !wLoading) {
-        let filteredData = data.filter((x: any) => x); // Filter out null/undefined entries
+        let filteredData = data.filter((x) => x); // Filter out null/undefined entries
         if (_chain === "bitshares") {
           // Apply blocklist filter
           filteredData = filteredData.filter(
-            (witness: any) =>
+            (witness) =>
               !blocklist.users.includes(
                 toHex(sha256(utf8ToBytes(witness.witness_account)))
               )
@@ -376,16 +449,16 @@ export default function Witnesses(properties: any) {
     const accountIds = allWitnesses.map((w) => w.witness_account);
     const uniqueAccountIds = [...new Set(accountIds)];
 
-    const accountsStore = createObjectStore([
+    const accountsStore = createObjectStore<Account[]>([
       usr.chain,
       JSON.stringify(uniqueAccountIds),
       currentNodeUrl,
     ]);
 
-    const unsub = accountsStore.subscribe(({data, error, loading: accLoading}: any) => {
+    const unsub = accountsStore.subscribe(({data, error, loading: accLoading}) => {
       if (cancelled) return;
       if (data && !error && !accLoading) {
-        const accountsMap = data.reduce((acc: any, account: any) => {
+        const accountsMap = data.reduce<WitnessAccounts>((acc, account) => {
           if (account) {
             acc[account.id] = account;
           }
@@ -443,7 +516,7 @@ export default function Witnesses(properties: any) {
   // keep dynamic global parameters fresh from the live 2.1.0 push
   useEffect(() => {
     if (liveWitnessData.objects && liveWitnessData.objects["2.1.0"]) {
-      setDynamicGlobalParameters(liveWitnessData.objects["2.1.0"]);
+      setDynamicGlobalParameters(liveWitnessData.objects["2.1.0"] as unknown as DynamicGlobalProperties);
     }
   }, [liveWitnessData.objects]);
 
@@ -467,7 +540,7 @@ export default function Witnesses(properties: any) {
               lastAslotTime = new Date(Date.now() - timeDiffSeconds * 1000);
             }
           }
-        } catch (e: any) {
+        } catch (e) {
           console.error(
             "Error calculating last block time for witness",
             w.id,
@@ -479,7 +552,7 @@ export default function Witnesses(properties: any) {
           id: w.id,
           account_id: w.witness_account,
           name: account.name,
-          total_votes: parseInt(w.total_votes, 10),
+          total_votes: parseInt(w.total_votes as unknown as string, 10),
           last_block_num: w.last_confirmed_block_num,
           last_aslot_time: lastAslotTime, // Store as Date object or null
           total_missed: w.total_missed,
@@ -488,9 +561,9 @@ export default function Witnesses(properties: any) {
         };
       })
       .filter(Boolean) // Remove null entries
-      .filter((witness: any) =>
-        witness.name.toLowerCase().includes(filter.toLowerCase())
-      ); // Apply filter
+      .filter((witness) =>
+        witness!.name.toLowerCase().includes(filter.toLowerCase())
+      ) as ProcessedWitness[]; // Apply filter
   }, [
     mergedAllWitnesses,
     witnessAccounts,
@@ -501,7 +574,7 @@ export default function Witnesses(properties: any) {
   ]);
 
   const sortedWitnesses = useMemo(() => {
-    const sorted = [...processedWitnesses].sort((a: any, b: any) => {
+    const sorted = [...processedWitnesses].sort((a, b) => {
       if (sortKey === "name") return a.name.localeCompare(b.name);
       if (sortKey === "votes") return a.total_votes - b.total_votes;
       if (sortKey === "rank") return b.total_votes - a.total_votes;
@@ -514,7 +587,7 @@ export default function Witnesses(properties: any) {
     return sorted;
   }, [processedWitnesses, sortKey, sortDirection]);
 
-  const handleSort = (key: any) => {
+  const handleSort = (key: SortKey) => {
     if (sortKey === key) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -524,7 +597,7 @@ export default function Witnesses(properties: any) {
   };
 
   const debouncedFilterChange = useCallback(
-    debounce((value: any) => {
+    debounce((value: string) => {
       setFilter(value);
     }, 300),
     []

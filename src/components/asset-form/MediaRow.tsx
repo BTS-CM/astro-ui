@@ -7,9 +7,19 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import type { RowComponentProps } from "react-window";
+import type { NftMediaEntry } from "./useDescriptionSerializer.ts";
+
+/** Extra row props handed to the list via `rowProps`. */
+interface MediaRowRowProps {
+  nftMedia: NftMediaEntry[];
+  setNFTMedia: React.Dispatch<React.SetStateAction<NftMediaEntry[]>>;
+}
+
+type MediaRowProps = RowComponentProps<MediaRowRowProps>;
 
 // @lat: [[ui-components#Asset creation forms]]
-const MediaRow = ({ index, style, nftMedia, setNFTMedia }: any) => {
+const MediaRow = ({ index, style, nftMedia, setNFTMedia }: MediaRowProps) => {
   if (!nftMedia || !nftMedia.length || !nftMedia[index]) {
     return null;
   }
@@ -44,7 +54,7 @@ const MediaRow = ({ index, style, nftMedia, setNFTMedia }: any) => {
           variant="outline"
           className="w-5 h-5"
           onClick={() => {
-            setNFTMedia(nftMedia.filter((x: any) => x.url !== res.url));
+            setNFTMedia(nftMedia.filter((x) => x.url !== res.url));
           }}
         >
           ❌
@@ -54,4 +64,9 @@ const MediaRow = ({ index, style, nftMedia, setNFTMedia }: any) => {
   );
 };
 
-export default React.memo(MediaRow);
+// react-window's `rowComponent` requires a `ReactElement | null` return, but
+// `React.memo` widens the return type to `ReactNode`; the runtime value is the
+// memoized component, so only the exported type is narrowed here.
+export default React.memo(MediaRow) as unknown as (
+  props: MediaRowProps
+) => React.ReactElement | null;

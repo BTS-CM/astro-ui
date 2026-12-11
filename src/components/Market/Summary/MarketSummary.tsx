@@ -6,8 +6,26 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { getTimeSince, trimPrice } from "@/lib/common";
 import { cn } from "@/lib/utils";
 
+import type { Asset } from "@/types/chain";
+
+/** One `get_trade_history` row (core's `market_trade`). */
+interface MarketTradeRow {
+  date: string;
+  price: string;
+  amount: string;
+  value: string;
+  type: string;
+}
+
+interface MarketSummaryProps {
+  type: "buy" | "sell";
+  publicMarketHistory: MarketTradeRow[];
+  assetAData: Asset;
+  assetBData: Asset;
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MarketSummary(properties: any) {
+export default function MarketSummary(properties: MarketSummaryProps) {
   const { type, publicMarketHistory, assetAData, assetBData } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
 
@@ -15,11 +33,11 @@ export default function MarketSummary(properties: any) {
   const accent = isBuy ? "text-[hsl(var(--accent-success-fg))]" : "text-[hsl(var(--accent-danger-fg))]";
 
   const filteredMarketHistory = useMemo(() => {
-    return publicMarketHistory.filter((x: any) => x.type === type);
+    return publicMarketHistory.filter((x: MarketTradeRow) => x.type === type);
   }, [publicMarketHistory, type]);
 
   const marketHistoryElements = useMemo(() => {
-    return filteredMarketHistory.map((res: any, index: any) => {
+    return filteredMarketHistory.map((res: MarketTradeRow, index: number) => {
       const splitValue = res.price.split(".");
       const parsedValue =
         assetAData && assetBData && splitValue.length > 1

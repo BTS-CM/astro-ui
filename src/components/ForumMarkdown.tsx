@@ -8,6 +8,12 @@ import {
   stripForumHtmlAttrs,
 } from "@/lib/forumMarkdown.ts";
 
+/** Props react-markdown hands to a custom component. */
+interface MarkdownComponentProps {
+  node?: unknown;
+  children?: React.ReactNode;
+}
+
 // @lat: [[ui-components#Social components]]
 /**
  * Component overrides: links render as inert text (href never reaches the
@@ -16,7 +22,7 @@ import {
  * overflow-x scroll wrapper. `node` is destructured out so hast props are
  * never spread onto DOM elements.
  */
-function ForumLink({ node, children }: any) {
+function ForumLink({ node, children }: MarkdownComponentProps) {
   void node;
   return <span>{children}</span>;
 }
@@ -27,7 +33,7 @@ function ForumNull() {
 }
 
 // @lat: [[ui-components#Social components]]
-function ForumH4({ node, children }: any) {
+function ForumH4({ node, children }: MarkdownComponentProps) {
   void node;
   return <h4>{children}</h4>;
 }
@@ -38,7 +44,7 @@ function ForumTaskBox() {
 }
 
 // @lat: [[ui-components#Social components]]
-function ForumTable({ node, children }: any) {
+function ForumTable({ node, children }: MarkdownComponentProps) {
   void node;
   return (
     <div className="forum-md-tablewrap">
@@ -63,7 +69,12 @@ const FORUM_COMPONENTS = {
  * stored markdown source (untrusted, permanent). Renders the shared
  * pipeline: skipHtml parse → component neutering → sanitize allowlist.
  */
-function ForumMarkdown({ text, dark }: any) {
+interface ForumMarkdownProps {
+  text?: string;
+  dark?: boolean;
+}
+
+function ForumMarkdown({ text, dark }: ForumMarkdownProps) {
   return (
     <div className="forum-md" data-color-mode={dark ? "dark" : "light"}>
       <MDEditor.Markdown

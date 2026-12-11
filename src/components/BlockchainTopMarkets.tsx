@@ -33,13 +33,32 @@ import btsAllAssets from "@/data/bitshares/allAssets.json";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopActiveMarketsStore } from "@/nanoeffects/TopActiveMarkets.ts";
 
+/** Raw market pair returned by the Elasticsearch aggregation. */
+interface TopActiveMarket {
+  base: string;
+  quote: string;
+  count: number;
+}
+
+/** A ranked market pair row rendered in the table and the detail dialog. */
+interface TopMarket {
+  base: string;
+  quote: string;
+  baseSymbol: string;
+  quoteSymbol: string;
+  count: number;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
 // @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopMarkets() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const _chain = useMemo(
@@ -53,21 +72,22 @@ export default function BlockchainTopMarkets() {
   useInitCache(_chain ?? "bitshares", []);
 
   const [refreshCounter, setRefreshCounter] = useState(0);
-  const [markets, setMarkets] = useState<any[]>([]);
+  const [markets, setMarkets] = useState<TopMarket[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [selected, setSelected] = useState<any>(null);
+  const [selected, setSelected] = useState<TopMarket | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const openMarket = (m: any) => {
+  const openMarket = (m: TopMarket) => {
     setSelected(m);
     setDialogOpen(true);
   };
 
   // Asset id -> symbol lookup (mainnet catalog only).
   const assetSymbolById = useMemo(() => {
-    const map = new Map();
-    for (const a of btsAllAssets || []) {
+    const map = new Map<string, string>();
+    // btsAllAssets is raw JSON (typed `any` in global.d.ts), narrowed by the guard below.
+    for (const a of (btsAllAssets as { id: string; symbol: string }[] | undefined) || []) {
       if (a && a.id && a.symbol) map.set(a.id, a.symbol);
     }
     return map;
@@ -75,12 +95,12 @@ export default function BlockchainTopMarkets() {
 
   useEffect(() => {
     if (isTestnet) return;
-    const store = createTopActiveMarketsStore([20, 30]);
-    const unsub = store.subscribe(({ data, error, loading }: any) => {
+    const store = createTopActiveMarketsStore<TopActiveMarket[]>([20, 30]);
+    const unsub = store.subscribe(({ data, error, loading }) => {
       setLoading(Boolean(loading));
       if (data && !error && !loading) {
         setMarkets(
-          (data || []).map((m: any) => ({
+          (data || []).map((m) => ({
             base: m.base,
             quote: m.quote,
             baseSymbol: assetSymbolById.get(m.base) ?? m.base,

@@ -42,7 +42,7 @@ export default function AssetPermission({
 }: Props) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
 
-  const MakeHover: React.FC<MakeHoverProps> = ({ children }: any) => {
+  const MakeHover: React.FC<MakeHoverProps> = ({ children }) => {
     return (
       <HoverCard>
         <HoverCardTrigger>{children}</HoverCardTrigger>

@@ -28,7 +28,7 @@ function SidebarBackdrop() {
 }
 
 // @lat: [[ui-components#Shared widgets]]
-export default function SidebarRoot({ children }: any) {
+export default function SidebarRoot({ children }: { children?: React.ReactNode }) {
   return (
     <SidebarProvider>
       <div className="lg:hidden">

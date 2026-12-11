@@ -9,6 +9,24 @@ import {
   maxMessageBytes,
 } from "@/bts/serializer/customOperations";
 import { attachmentObjectIds } from "@/lib/trollboxAttach.ts";
+import type { AttachmentShape } from "@/lib/trollboxAttach.ts";
+import type { Account, ChainObject, GlobalProperties, Timestamp } from "@/types/chain";
+import type { ChainApi, ChainConfigMap, ChainNode } from "./src/common";
+
+/** One `account_storage_object` row from `custom_operations.get_storage_info`. */
+export interface StorageObject {
+  id: string;
+  account?: string;
+  catalog?: string;
+  key?: string;
+  value?: unknown;
+}
+
+/** JSON-RPC error payload (plain object, not an `Error` instance). */
+interface RpcErrorLike {
+  message?: string;
+  data?: { message?: string };
+}
 
 export const TROLLBOX_CHANNELS = [
   { id: "general" },
@@ -243,13 +261,13 @@ export async function fetchRoleAccountIds(
   const empty: TrollboxRoles = { witnesses: [], committee: [] };
   try {
     const roles = await withApi(node, async (api) => {
-      const props = await api.db_api().exec("get_global_properties", []);
+      const props = await api.db_api().exec<GlobalProperties>("get_global_properties", []);
       const witnessIds: string[] = props?.active_witnesses ?? [];
       const committeeIds: string[] = props?.active_committee_members ?? [];
-      const objs: any[] =
+      const objs: ChainObject[] =
         (await api
           .db_api()
-          .exec("get_objects", [[...witnessIds, ...committeeIds]])) ?? [];
+          .exec<ChainObject[]>("get_objects", [[...witnessIds, ...committeeIds]])) ?? [];
       const witnesses: string[] = [];
       const committee: string[] = [];
       for (const o of objs) {
@@ -285,7 +303,7 @@ export type TrollboxMessage = {
   channel: string | null;
   text: string;
   isLtm: boolean;
-  attach: { t: string; [k: string]: string | number } | null;
+  attach: AttachmentShape | null;
 };
 
 // @lat: [[data-layer#Social data]]
@@ -299,7 +317,7 @@ export async function verifyAttachmentOnChain(
   node: string,
   attach: unknown
 ): Promise<boolean> {
-  const ids = attachmentObjectIds(attach as any);
+  const ids = attachmentObjectIds(attach as AttachmentShape);
   if (ids.length === 0) {
     return false;
   }
@@ -331,7 +349,9 @@ export function storageIdNum(id: string): number {
 
 // @lat: [[data-layer#Social data]]
 /** Lifetime members have a future membership_expiration_date. */
-function isLifetimeMember(account: any): boolean {
+function isLifetimeMember(
+  account: { membership_expiration_date?: Timestamp } | null | undefined
+): boolean {
   const expiry = account?.membership_expiration_date;
   return !!expiry && new Date(`${expiry}Z`).getTime() > Date.now();
 }
@@ -350,7 +370,7 @@ function isLifetimeMember(account: any): boolean {
  */
 export function isPluginMissingError(error: unknown): boolean {
   const msg = String(
-    (error as any)?.message ?? (error as any)?.data?.message ?? error ?? ""
+    (error as RpcErrorLike)?.message ?? (error as RpcErrorLike)?.data?.message ?? error ?? ""
   );
   return (
     /custom_operations API not available/i.test(msg) ||
@@ -365,7 +385,7 @@ export function isPluginMissingError(error: unknown): boolean {
 }
 
 // @lat: [[data-layer#Social data]]
-async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T> {
+async function withApi<T>(node: string, fn: (api: ChainApi) => Promise<T>): Promise<T> {
   const currentAPI = await Apis.instance(node, true, 4000, {
     enableCrypto: false,
     enableOrders: false,
@@ -383,7 +403,7 @@ async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T
 
 // @lat: [[data-layer#Social data]]
 function defaultNode(chain: string): string {
-  return (chains as any)[chain].nodeList[0].url;
+  return (chains as ChainConfigMap)[chain].nodeList[0].url;
 }
 
 // @lat: [[data-layer#Social data]]
@@ -436,8 +456,8 @@ export async function fetchMaxMessageBytes(
 
 // @lat: [[data-layer#Social data]]
 function nodeListFor(chain: string): string[] {
-  const list = (chains as any)[chain]?.nodeList ?? [];
-  return list.map((n: any) => (typeof n === "string" ? n : n.url)).filter(Boolean);
+  const list = (chains as ChainConfigMap)[chain]?.nodeList ?? [];
+  return list.map((n: ChainNode) => (typeof n === "string" ? n : n.url)).filter(Boolean);
 }
 
 // @lat: [[data-layer#Social data]]
@@ -518,11 +538,11 @@ export async function fetchChannelMessages(
     let startId: string | null = null;
     let pages = 0;
     for (;;) {
-      const params: any[] =
+      const params: Array<string | number | null> =
         startId !== null
           ? [null, catalog, null, TROLLBOX_STORAGE_PAGE_LIMIT, startId]
           : [null, catalog, null, TROLLBOX_STORAGE_PAGE_LIMIT];
-      const res: any = await api.custom_operations_api().exec("get_storage_info", params);
+      const res = await api.custom_operations_api().exec<StorageObject[]>("get_storage_info", params);
       if (!Array.isArray(res) || res.length === 0) {
         break;
       }
@@ -566,7 +586,7 @@ export async function fetchChannelMessages(
     const ids = [...new Set(out.map((m) => m.account).filter(Boolean))].slice(0, 100);
     if (ids.length > 0) {
       try {
-        const accounts = await api.db_api().exec("get_accounts", [ids]);
+        const accounts = await api.db_api().exec<Account[]>("get_accounts", [ids]);
         const names: Record<string, string> = {};
         const ltm: Record<string, boolean> = {};
         for (const a of accounts ?? []) {

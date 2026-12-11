@@ -1,6 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { LiquidityPool } from "@/types/chain";
+import type { ChainApi, ChainConfigMap, Ticker } from "./src/common";
 
 const MAXIMUM_DEALS = 1000;
 const BTS_LIMIT = 50;
@@ -12,14 +14,14 @@ const MAX_TEST_ITERATIONS = MAXIMUM_DEALS / TEST_LIMIT;
 function fetchLiquidityPools(
   chain: string,
   specificNode?: string | null,
-  existingAPI?: any,
-) {
-  return new Promise<any[]>(async (resolve, reject) => {
+  existingAPI?: ChainApi,
+): Promise<LiquidityPool[]> {
+  return new Promise<LiquidityPool[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -40,11 +42,11 @@ function fetchLiquidityPools(
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
     const limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
 
-    let pools: any[] = [];
+    let pools: LiquidityPool[] = [];
     try {
       pools = await currentAPI
         .db_api()
-        .exec("list_liquidity_pools", [limit, "1.19.0", true]);
+        .exec<LiquidityPool[]>("list_liquidity_pools", [limit, "1.19.0", true]);
     } catch (error) {
       console.log({ error });
       if (!existingAPI) {
@@ -61,7 +63,7 @@ function fetchLiquidityPools(
 
     if (pools.length === limit) {
       for (let i = 1; i < iterations; i++) {
-        let nextPage;
+        let nextPage: LiquidityPool[] | undefined;
         try {
           // Compute a start id that is one higher than the last fetched id's numeric suffix.
           // The DB API treats the start id as inclusive, so passing the last id returns it again.
@@ -79,7 +81,7 @@ function fetchLiquidityPools(
 
           nextPage = await currentAPI
             .db_api()
-            .exec("list_liquidity_pools", [limit, startId, true]);
+            .exec<LiquidityPool[]>("list_liquidity_pools", [limit, startId, true]);
         } catch (error) {
           console.log({ error });
           if (!existingAPI) {
@@ -113,14 +115,14 @@ function fetchLPTradingVolume(
   chain: string,
   pools: string[],
   specificNode?: string | null,
-  existingAPI?: any,
-) {
-  return new Promise<Record<string, any>>(async (resolve, reject) => {
+  existingAPI?: ChainApi,
+): Promise<Record<string, Ticker | 0>> {
+  return new Promise<Record<string, Ticker | 0>>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -137,7 +139,7 @@ function fetchLPTradingVolume(
       return;
     }
 
-    let results;
+    let results: Array<Record<string, Ticker | 0>>;
     try {
       results = await Promise.all(
         pools.map(async (pool) => {
@@ -145,13 +147,13 @@ function fetchLPTradingVolume(
           const _base = pool.split("_")[1];
           const _quote = pool.split("_")[2];
 
-          let _output: Record<string, any> = {};
+          let _output: Record<string, Ticker | 0> = {};
 
-          let _res;
+          let _res: Ticker | undefined;
           try {
             _res = await currentAPI
               .db_api()
-              .exec("get_ticker", [_base, _quote]);
+              .exec<Ticker>("get_ticker", [_base, _quote]);
           } catch (error) {
             console.log({ error });
           }
@@ -180,7 +182,7 @@ function fetchLPTradingVolume(
 
     let finalResult = results.reduce((acc, curr) => {
       return { ...acc, ...curr };
-    }, {});
+    }, {} as Record<string, Ticker | 0>);
 
     return resolve(finalResult);
   });

@@ -5,7 +5,20 @@ import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { utf8ToBytes, randomBytes } from "@noble/ciphers/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 
-const chains = {
+interface ChainConfig {
+  nodeList: { url: string }[];
+}
+
+/**
+ * Operation payload for deep links. Memo messages are UTF-8 strings in the
+ * transaction JSON and become byte buffers once encoded for the builder.
+ */
+interface DeepLinkOperation {
+  memo?: { message?: string | Uint8Array };
+  [key: string]: unknown;
+}
+
+const chains: Record<string, ChainConfig> = {
   bitshares: {
     nodeList: [
       {
@@ -55,17 +68,17 @@ function encryptForBeetVault(plaintext: string, totpCode: string): string {
 // @lat: [[lib#Deep links]]
 async function generateTotpDeepLink(
   chain: string,
-  nodeURL: any,
-  opTypes: any,
-  operations: any,
+  nodeURL: string | null | undefined,
+  opTypes: string[],
+  operations: DeepLinkOperation[],
   totpCode: string
 ): Promise<string> {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<string>(async (resolve, reject) => {
     if (!totpCode || typeof totpCode !== "string" || !totpCode.trim().length) {
       return reject(new Error("TOTP code is required"));
     }
     const _node =
-      nodeURL && nodeURL.length ? nodeURL : (chains as any)[chain].nodeList[0].url;
+      nodeURL && nodeURL.length ? nodeURL : chains[chain].nodeList[0].url;
 
     try {
       await Apis.instance(
@@ -73,7 +86,7 @@ async function generateTotpDeepLink(
         true,
         4000,
         { enableCrypto: false, enableOrders: true },
-        (error: any) => console.log({ error }),
+        (error: unknown) => console.log({ error }),
       ).init_promise;
     } catch (error) {
       console.log({ error, location: "api instance failed (TOTP)" });
@@ -94,10 +107,13 @@ async function generateTotpDeepLink(
         includesMemos = true;
         // keep mutated copy for the builder; also update original reference
         // to stay consistent with generateDeepLink side-effects
-        operations[i].memo.message = opCopy.memo.message;
+        operations[i].memo!.message = opCopy.memo.message;
       }
       const payload = opCopy.memo ? opCopy : operations[i];
-      tr.add_type_operation(opTypes[i], payload);
+      tr.add_type_operation(
+        opTypes[i],
+        payload as Parameters<TransactionBuilder["add_type_operation"]>[1]
+      );
     }
 
     try {
@@ -132,7 +148,7 @@ async function generateTotpDeepLink(
       return;
     }
 
-    let id;
+    let id: string;
     try {
       id = await uuidv4();
     } catch (error) {
@@ -155,7 +171,7 @@ async function generateTotpDeepLink(
       },
     };
 
-    let wire;
+    let wire: string;
     try {
       const encrypted = encryptForBeetVault(
         JSON.stringify(request),
@@ -176,13 +192,13 @@ async function generateTotpDeepLink(
 // @lat: [[lib#Deep links]]
 async function generateDeepLink(
   chain: string,
-  nodeURL: any,
-  opTypes: any,
-  operations: any
+  nodeURL: string | null | undefined,
+  opTypes: string[],
+  operations: DeepLinkOperation[]
 ): Promise<string> {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<string>(async (resolve, reject) => {
     const _node =
-      nodeURL && nodeURL.length ? nodeURL : (chains as any)[chain].nodeList[0].url;
+      nodeURL && nodeURL.length ? nodeURL : chains[chain].nodeList[0].url;
 
     try {
       await Apis.instance(
@@ -190,7 +206,7 @@ async function generateDeepLink(
         true,
         4000,
         { enableCrypto: false, enableOrders: true },
-        (error: any) => console.log({ error }),
+        (error: unknown) => console.log({ error }),
       ).init_promise;
     } catch (error) {
       console.log({ error, location: "api instance failed" });
@@ -201,18 +217,24 @@ async function generateDeepLink(
     const tr = new TransactionBuilder();
     for (let i = 0; i < operations.length; i++) {
       // Convert the memo message to bytes
-      if (operations[i].memo && operations[i].memo.message) {
+      if (operations[i].memo && operations[i].memo!.message) {
         let encodedMessage;
         try {
-          encodedMessage = Buffer.from(operations[i].memo.message, "utf-8");
+          encodedMessage = Buffer.from(
+            operations[i].memo!.message as string,
+            "utf-8"
+          );
         } catch (error) {
           console.log({ error, location: "encode memo failed" });
           return reject(error);
         }
         includesMemos = true;
-        operations[i].memo.message = encodedMessage;
+        operations[i].memo!.message = encodedMessage;
       }
-      tr.add_type_operation(opTypes[i], operations[i]);
+      tr.add_type_operation(
+        opTypes[i],
+        operations[i] as Parameters<TransactionBuilder["add_type_operation"]>[1]
+      );
     }
 
     try {
@@ -247,7 +269,7 @@ async function generateDeepLink(
       return;
     }
 
-    let id;
+    let id: string;
     try {
       id = await uuidv4();
     } catch (error) {
@@ -270,7 +292,7 @@ async function generateDeepLink(
       },
     };
 
-    let encodedPayload;
+    let encodedPayload: string;
     try {
       encodedPayload = encodeURIComponent(JSON.stringify(request));
     } catch (error) {

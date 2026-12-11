@@ -1,14 +1,43 @@
 import fs from "fs";
 import { getObjects } from "@/nanoeffects/src/common.ts";
 import { getMaxObjectIDs } from "@/nanoeffects/MaxObjectID.ts";
+import type { Asset, Int64 } from "@/types/chain";
 
 const chains = ["bitshares", "bitshares_testnet"];
 
+/** Compacted asset record persisted to `allAssets.json`. */
+interface AssetSnapshot {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  market_fee_percent: number;
+  max_market_fee: Int64;
+  max_supply: Int64;
+  options: {
+    flags: number;
+    issuer_permissions: number;
+  };
+  bitasset_data_id?: string;
+}
+
+/** Entry of `minAssets.json` (field names shortened to keep the file small). */
+interface MinAssetInfo {
+  id: string;
+  s: string;
+  p: number;
+  i: string;
+  mfp: number;
+  mmf: Int64;
+  ms: Int64;
+  bdi?: string;
+}
+
 // @lat: [[data-pipeline#Asset snapshots]]
 const getAllAssetData = async (chain: string) => {
-  const allData = [];
+  const allData: AssetSnapshot[] = [];
 
-  let maxObjectID;
+  let maxObjectID: number;
   try {
     maxObjectID = await getMaxObjectIDs(chain, 1, 3);
   } catch (error) {
@@ -18,16 +47,18 @@ const getAllAssetData = async (chain: string) => {
 
   let objectIds = Array.from({ length: maxObjectID + 1 }, (_, i) => `1.3.${i}`);
 
-  let existingAssetFile: any;
+  let existingAssetFile: AssetSnapshot[] | undefined;
   try {
-    existingAssetFile = JSON.parse(fs.readFileSync(`./src/data/${chain}/allAssets.json`, "utf8"));
+    existingAssetFile = JSON.parse(
+      fs.readFileSync(`./src/data/${chain}/allAssets.json`, "utf8")
+    ) as AssetSnapshot[];
   } catch (error) {
-    console.log(`Error reading file: ${(error as any).message}`);
+    console.log(`Error reading file: ${(error as Error).message}`);
   }
 
   if (existingAssetFile) {
     // avoid trying to fetch the same assets again
-    const existingAssets = existingAssetFile.map((asset: any) => asset.id);
+    const existingAssets = existingAssetFile.map((asset) => asset.id);
     objectIds = objectIds.filter((id) => !existingAssets.includes(id));
     objectIds = objectIds.filter((id) => {
       // Filtering out dead assets
@@ -46,9 +77,9 @@ const getAllAssetData = async (chain: string) => {
 
   console.log(`Fetching ${chain} asset data for ${objectIds.length} remaining assets`);
 
-  let assetData;
+  let assetData: Asset[];
   try {
-    assetData = await getObjects(chain, objectIds);
+    assetData = await getObjects<Asset>(chain, objectIds);
   } catch (error) {
     console.log(error);
     console.log(`Check you're not fetching ${chain} assets which don't exist.`);
@@ -57,7 +88,7 @@ const getAllAssetData = async (chain: string) => {
 
   allData.push(
     ...assetData.map((asset) => {
-      const mappedResponse: any = {
+      const mappedResponse: AssetSnapshot = {
         id: asset.id,
         symbol: asset.symbol,
         precision: asset.precision,
@@ -83,7 +114,7 @@ const getAllAssetData = async (chain: string) => {
 };
 
 // @lat: [[data-pipeline#Asset snapshots]]
-function writeToFile(data: any, chain: string, fileName: string, prettyPrint = true) {
+function writeToFile(data: unknown, chain: string, fileName: string, prettyPrint = true) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
     `./src/data/${chain}/${fileName}.json`,
@@ -98,7 +129,7 @@ const main = async () => {
     if (allData) {
       writeToFile(allData, chain, "allAssets");
       const minimumAssetInfo = allData.map((asset) => {
-        const _data: any = {
+        const _data: MinAssetInfo = {
           id: asset.id.replace("1.3.", ""),
           s: asset.symbol,
           p: asset.precision,

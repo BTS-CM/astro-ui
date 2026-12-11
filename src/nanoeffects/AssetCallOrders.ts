@@ -1,22 +1,25 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { CallOrder } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
 
 // @lat: [[data-layer#DeFi data]]
 function getAssetCallOrders(
   chain: string,
   ids: string[],
   specificNode?: string | null,
-  existingAPI?: any
+  existingAPI?: BtsApi
 ) {
-  return new Promise(async (resolve, reject) => {
-    let currentAPI;
+  return new Promise<Record<string, CallOrder[]>[]>(async (resolve, reject) => {
+    let currentAPI: BtsApi;
     if (existingAPI) {
       currentAPI = existingAPI;
     } else {
       let node = specificNode
         ? specificNode
-        : (chains as any)[chain].nodeList[0].url;
+        : chains[chain as keyof typeof chains].nodeList[0].url;
       try {
         currentAPI = await Apis.instance(
           node,
@@ -37,7 +40,7 @@ function getAssetCallOrders(
         ids.map(async (id) => {
           const result = await currentAPI
             .db_api()
-            .exec("get_call_orders", [id, 300]);
+            .exec<CallOrder[]>("get_call_orders", [id, 300]);
           return { [id]: result };
         })
       );
@@ -60,11 +63,11 @@ function getAssetCallOrders(
 const [createAssetCallOrdersStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;
-    const ids = JSON.parse(args[1] as string);
+    const ids: string[] = JSON.parse(args[1] as string);
 
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: Record<string, CallOrder[]>[] | undefined;
     try {
       response = await getAssetCallOrders(chain, ids, specificNode);
     } catch (error) {

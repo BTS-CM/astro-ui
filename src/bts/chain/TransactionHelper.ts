@@ -12,11 +12,29 @@
 import { randomBytes } from "node:crypto";
 
 import { Signature } from "../ecc";
+import type PrivateKey from "../ecc/PrivateKey.ts";
 import { ops } from "../serializer";
+import type SerializerImpl from "../serializer/serializer.ts";
+import type { DebugOptions } from "../serializer/types.ts";
 import { Apis } from "../ws";
 
+interface TransactionHelper {
+  unique_nonce_entropy: number | null;
+  unique_nonce_uint64(): string;
+  to_json(tr: Record<string, unknown>, broadcast?: boolean): unknown;
+  signed_tr_json(
+    tr: Record<string, unknown>,
+    private_keys: PrivateKey[]
+  ): Record<string, unknown>;
+  expire_in_min(min: number): number;
+  seconds_from_now(timeout_sec: number): number;
+  template(serializer_operation_type_name: string, debug?: DebugOptions): unknown;
+  new_operation(serializer_operation_type_name: string): unknown;
+  instance(ObjectId: string): string;
+}
+
 // @lat: [[bts-chain#TransactionHelper]]
-const helper: any = {};
+const helper: TransactionHelper = {} as TransactionHelper;
 
 helper.unique_nonce_entropy = null;
 helper.unique_nonce_uint64 = function () {
@@ -34,8 +52,8 @@ helper.unique_nonce_uint64 = function () {
 };
 
 /* Todo, set fees */
-helper.to_json = function (tr: any, broadcast = false) {
-  return (function (tr: any, broadcast: boolean) {
+helper.to_json = function (tr: Record<string, unknown>, broadcast = false) {
+  return (function (tr: Record<string, unknown>, broadcast: boolean) {
     var tr_object = ops.signed_transaction.toObject(tr);
     if (broadcast) {
       var net = Apis.instance().network_api();
@@ -47,11 +65,14 @@ helper.to_json = function (tr: any, broadcast = false) {
   })(tr, broadcast);
 };
 
-helper.signed_tr_json = function (tr: any, private_keys: any) {
+helper.signed_tr_json = function (
+  tr: Record<string, unknown>,
+  private_keys: PrivateKey[]
+) {
   var tr_buffer = ops.transaction.toBuffer(tr);
   tr = ops.transaction.toObject(tr);
   tr.signatures = (() => {
-    var result = [];
+    var result: string[] = [];
     for (
       var i = 0;
       0 < private_keys.length
@@ -81,9 +102,11 @@ helper.seconds_from_now = function (timeout_sec: number) {
  */
 helper.template = function (
   serializer_operation_type_name: string,
-  debug: any = { use_default: true, annotate: true }
+  debug: DebugOptions = { use_default: true, annotate: true }
 ) {
-  var so = (ops as any)[serializer_operation_type_name];
+  var so = (ops as unknown as Record<string, SerializerImpl | undefined>)[
+    serializer_operation_type_name
+  ];
   if (!so) {
     throw new Error(
       `unknown serializer_operation_type ${serializer_operation_type_name}`
@@ -93,7 +116,9 @@ helper.template = function (
 };
 
 helper.new_operation = function (serializer_operation_type_name: string) {
-  var so = (ops as any)[serializer_operation_type_name];
+  var so = (ops as unknown as Record<string, SerializerImpl | undefined>)[
+    serializer_operation_type_name
+  ];
   if (!so) {
     throw new Error(
       `unknown serializer_operation_type ${serializer_operation_type_name}`
@@ -103,7 +128,7 @@ helper.new_operation = function (serializer_operation_type_name: string) {
   return so.fromObject(object);
 };
 
-helper.instance = function (ObjectId: any) {
+helper.instance = function (ObjectId: string) {
   return ObjectId.substring("0.0.".length);
 };
 

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { List } from "react-window";
+import type { ListProps, RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -23,6 +24,7 @@ import { Info, ReceiptText } from "lucide-react";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type { Int64 } from "@/types/chain";
 
 import { createFeesStore } from "@/nanoeffects/Fees.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
@@ -33,13 +35,50 @@ import { opDescriptions } from "@/lib/opDescriptions.ts";
 
 // react-window v2 dropped the height/width props from its List types;
 // they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** One operation fee row rendered by the list rows. */
+interface FeeRow {
+  opId: number;
+  title: string;
+  tooltip: boolean;
+  description: string;
+  feeSat: number | null;
+  perKbyteSat: number | null;
+  extras: [string, number][];
+}
+
+/** Row props shared by the desktop and mobile list rows. */
+interface FeeRowProps {
+  rows: FeeRow[];
+  symbol: string;
+  ltmFactor: number;
+}
+
+/** Fee schedule payload resolved by `createFeesStore`. */
+interface FeeScheduleData {
+  fees: [number, unknown][];
+  scale: number;
+  networkPercentOfFee: number;
+}
+
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
 
 // Fee parameter names that get dedicated columns instead of being listed
 // underneath the operation's main fee.
 const MAIN_FEE_PARAMS = ["fee", "price_per_kbyte"];
 
-const EXTRA_PARAM_LABELS = {
+const EXTRA_PARAM_LABELS: Record<string, string> = {
   basic_fee: "Basic fee",
   premium_fee: "Premium name fee",
   price_per_output: "Price per output",
@@ -53,8 +92,8 @@ const EXTRA_PARAM_LABELS = {
 };
 
 // @lat: [[ui-components#Blockchain overview components]]
-function extraParamLabel(key: any) {
-  return (EXTRA_PARAM_LABELS as any)[key] || key.replace(/_/g, " ");
+function extraParamLabel(key: string) {
+  return EXTRA_PARAM_LABELS[key] || key.replace(/_/g, " ");
 }
 
 // Operation family tints for the op-ID badges (protocol-stable ID sets).
@@ -80,15 +119,15 @@ const OP_FAMILY_TINT = {
 };
 
 // @lat: [[ui-components#Blockchain overview components]]
-function opFamilyTint(opId: any) {
+function opFamilyTint(opId: number) {
   for (const [family, ids] of Object.entries(OP_FAMILY_IDS)) {
-    if (ids.has(opId)) return (OP_FAMILY_TINT as any)[family];
+    if (ids.has(opId)) return OP_FAMILY_TINT[family as keyof typeof OP_FAMILY_TINT];
   }
   return null;
 }
 
 // @lat: [[ui-components#Blockchain overview components]]
-function formatFee(satoshis: any, symbol: any) {
+function formatFee(satoshis: number, symbol: string) {
   return `${humanReadableFloat(Number(satoshis), 5).toFixed(5)} ${symbol}`;
 }
 
@@ -96,7 +135,7 @@ const DESKTOP_GRID =
   "grid grid-cols-[56px_minmax(0,1fr)_repeat(4,minmax(130px,1fr))] gap-3 items-center";
 
 // @lat: [[ui-components#Blockchain overview components]]
-function DesktopRow({ index, style, rows, symbol, ltmFactor }: any) {
+function DesktopRow({ index, style, rows, symbol, ltmFactor }: RowComponentProps<FeeRowProps>) {
   const row = rows[index];
   if (!row) return null;
 
@@ -150,7 +189,7 @@ function DesktopRow({ index, style, rows, symbol, ltmFactor }: any) {
         </div>
         {row.extras.length ? (
           <div className="flex flex-wrap gap-x-5 gap-y-0.5 mt-1 pl-[68px] text-xs text-muted-foreground">
-            {row.extras.map(([key, satoshis]: any) => (
+            {row.extras.map(([key, satoshis]) => (
               <span key={key}>
                 <span className="text-[hsl(var(--accent-2-fg))]">
                   {extraParamLabel(key)}
@@ -170,7 +209,7 @@ function DesktopRow({ index, style, rows, symbol, ltmFactor }: any) {
 }
 
 // @lat: [[ui-components#Blockchain overview components]]
-function MobileRow({ index, style, rows, symbol, ltmFactor }: any) {
+function MobileRow({ index, style, rows, symbol, ltmFactor }: RowComponentProps<FeeRowProps>) {
   const row = rows[index];
   if (!row) return null;
 
@@ -238,7 +277,7 @@ function MobileRow({ index, style, rows, symbol, ltmFactor }: any) {
         </div>
         {row.extras.length ? (
           <div className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
-            {row.extras.map(([key, satoshis]: any) => (
+            {row.extras.map(([key, satoshis]) => (
               <div
                 key={key}
                 className="flex items-center justify-between gap-2 min-w-0"
@@ -268,7 +307,8 @@ export default function NetworkFees() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -280,7 +320,7 @@ export default function NetworkFees() {
   const symbol = chain === "bitshares" ? "BTS" : "TEST";
   const nodeUrl = currentNodeUrl || "";
 
-  const [feeSchedule, setFeeSchedule] = useState<any>(null);
+  const [feeSchedule, setFeeSchedule] = useState<FeeScheduleData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
@@ -291,7 +331,7 @@ export default function NetworkFees() {
     setLoading(true);
     setError(false);
 
-    const store = createFeesStore([chain, nodeUrl]);
+    const store = createFeesStore<FeeScheduleData>([chain, nodeUrl]);
 
     const sub = store.subscribe(({ data, error: storeError }) => {
       if (!active || !data || storeError) return;
@@ -304,7 +344,7 @@ export default function NetworkFees() {
     // request fails, so settle the loading/error state via fetch().
     store
       .fetch()
-      .then((result: any) => {
+      .then((result: { data?: FeeScheduleData; error?: Error } | undefined) => {
         if (!active) return;
         setLoading(false);
         if (!result || !result.data || !result.data.fees) {
@@ -335,17 +375,17 @@ export default function NetworkFees() {
     if (!feeSchedule || !feeSchedule.fees) return [];
 
     return feeSchedule.fees
-      .map(([opId, params]: any) => {
-        const safeParams = params || {};
+      .map(([opId, params]) => {
+        const safeParams = params as Record<string, Int64> || {};
         const extras = Object.entries(safeParams)
           .filter(([key]) => !MAIN_FEE_PARAMS.includes(key))
-          .map(([key, value]) => [key, Number(value)]);
+          .map(([key, value]) => [key, Number(value)] as [string, number]);
 
         return {
           opId,
-          title: (opTypes as any)[opId] || `Operation ${opId}`,
-          tooltip: Boolean((opDescriptions as any)[opId]),
-          description: (opDescriptions as any)[opId] || "",
+          title: opTypes[opId as keyof typeof opTypes] || `Operation ${opId}`,
+          tooltip: Boolean(opDescriptions[opId as keyof typeof opDescriptions]),
+          description: opDescriptions[opId as keyof typeof opDescriptions] || "",
           feeSat:
             safeParams.fee !== undefined && safeParams.fee !== null
               ? Number(safeParams.fee)
@@ -358,19 +398,19 @@ export default function NetworkFees() {
           extras,
         };
       })
-      .sort((a: any, b: any) => a.opId - b.opId);
+      .sort((a, b) => a.opId - b.opId);
   }, [feeSchedule]);
   const desktopRowProps = useMemo(() => ({ rows, symbol, ltmFactor }), [rows, symbol, ltmFactor]);
   const mobileRowProps = useMemo(() => ({ rows, symbol, ltmFactor }), [rows, symbol, ltmFactor]);
 
   // Variable row heights: rows with extra fee parameters are taller.
-  const desktopRowHeight = (index: any) => {
+  const desktopRowHeight = (index: number) => {
     const row = rows[index];
     if (!row || !row.extras.length) return 84;
     return row.extras.length > 2 ? 132 : 116;
   };
 
-  const mobileRowHeight = (index: any) => {
+  const mobileRowHeight = (index: number) => {
     const row = rows[index];
     if (!row) return 110;
     return 104 + row.extras.length * 17;

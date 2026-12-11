@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
+import type { ComponentProps } from "react";
 
 import Layout from '../layouts/Layout.astro';
 import PageHeader from '../components/PageHeader';
@@ -23,8 +24,8 @@ const marketSearchTEST = testMarketData.map(collection => collection.data);
 		<PageHeader client:only="react" page="create_smartcoin" backURL="" />
 		<SmartcoinCreator
 			client:only="react"
-			_assetsBTS={btsAssets}
-			_assetsTEST={testAssets}
+			_assetsBTS={btsAssets as unknown as ComponentProps<typeof SmartcoinCreator>["_assetsBTS"]}
+			_assetsTEST={testAssets as unknown as ComponentProps<typeof SmartcoinCreator>["_assetsTEST"]}
 			_marketSearchBTS={marketSearchBTS}
 			_marketSearchTEST={marketSearchTEST}
 		/>

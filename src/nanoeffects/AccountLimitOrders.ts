@@ -1,6 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { LimitOrder } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 const MAX_LIMIT_ORDERS = 1000;
 const BTS_LIMIT = 50;
@@ -14,13 +16,13 @@ function getAccountLimitOrders(
   chain: string,
   accountID: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<LimitOrder[]> {
+  return new Promise<LimitOrder[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -39,12 +41,12 @@ function getAccountLimitOrders(
     const API_ITERATIONS =
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
 
-    let limitOrders: any[];
+    let limitOrders: LimitOrder[];
     try {
       limitOrders = await currentAPI
         .db_api()
-        .exec("get_limit_orders_by_account", [accountID, API_LIMIT])
-        .then((results: Object[]) => {
+        .exec<LimitOrder[]>("get_limit_orders_by_account", [accountID, API_LIMIT])
+        .then((results) => {
           return Array.isArray(results) ? results : [];
         });
     } catch (error) {
@@ -63,7 +65,7 @@ function getAccountLimitOrders(
 
     if (limitOrders && limitOrders.length === API_LIMIT) {
       for (let i = 1; i < API_ITERATIONS; i++) {
-        let nextLimitOrders;
+        let nextLimitOrders: LimitOrder[] | undefined;
         try {
           // Compute a start id one higher than the last fetched id's numeric suffix.
           // The DB API treats the start id as inclusive, so passing the last id
@@ -82,12 +84,12 @@ function getAccountLimitOrders(
 
           nextLimitOrders = await currentAPI
             .db_api()
-            .exec("get_limit_orders_by_account", [
+            .exec<LimitOrder[]>("get_limit_orders_by_account", [
               accountID,
               API_LIMIT,
               startId,
             ])
-            .then((results: Object[]) => {
+            .then((results) => {
               return Array.isArray(results) ? results : [];
             });
         } catch (error) {
@@ -111,7 +113,7 @@ function getAccountLimitOrders(
     // Defense in depth: drop any duplicate ids (e.g. from inclusive-cursor
     // overlap) so callers never receive the same order twice.
     limitOrders = [
-      ...new Map(limitOrders.map((order: any) => [order.id, order])).values(),
+      ...new Map(limitOrders.map((order): [string, LimitOrder] => [order.id, order])).values(),
     ];
 
     currentAPI.close();
@@ -145,7 +147,7 @@ const [createAccountLimitOrderStore, , nanoqueryHelpers] = nanoquery({
 function revalidateAccountLimitOrders(chain: string, accountID: string) {
   try {
     nanoqueryHelpers.revalidateKeys((key: unknown) =>
-      Array.isArray(key) && key.length >= 2 && (key as any)[0] === chain && (key as any)[1] === accountID
+      Array.isArray(key) && key.length >= 2 && (key as unknown[])[0] === chain && (key as unknown[])[1] === accountID
     );
   } catch (error) {
     console.log({ error });

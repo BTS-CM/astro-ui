@@ -21,6 +21,7 @@
  */
 
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import type { Root, RootContent } from "hast";
 
 export { rehypeSanitize };
 
@@ -72,7 +73,7 @@ export const FORUM_SANITIZE_SCHEMA = {
  * wipe every element's properties so no attribute survives to the tree,
  * whatever the schema version does.
  */
-export function stripForumHtmlAttrs(node: any): void {
+export function stripForumHtmlAttrs(node: Root | RootContent): void {
   if (node && node.type === "element") {
     node.properties = {};
   }

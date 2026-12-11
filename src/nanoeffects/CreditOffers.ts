@@ -1,17 +1,22 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Account, CreditOffer } from "@/types/chain";
 import { getObjects } from "./src/common";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 // @lat: [[data-layer#DeFi data]]
 // Retrieve all active credit offers from the blockchain
-function getCreditOffers(chain: string, specificNode?: string | null) {
-  return new Promise(async (resolve, reject) => {
+function getCreditOffers(
+  chain: string,
+  specificNode?: string | null
+): Promise<(CreditOffer & { owner_name: string })[]> {
+  return new Promise<(CreditOffer & { owner_name: string })[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -30,7 +35,7 @@ function getCreditOffers(chain: string, specificNode?: string | null) {
     try {
       latestObjectID = await currentAPI
         .db_api()
-        .exec("get_next_object_id", [1, 21, false]);
+        .exec<string>("get_next_object_id", [1, 21, false]);
     } catch (error) {
       console.log({ error });
       currentAPI.close();
@@ -45,14 +50,14 @@ function getCreditOffers(chain: string, specificNode?: string | null) {
       (_, i) => `1.21.${i}`
     );
 
-    let allOffers: any[];
+    let allOffers: CreditOffer[];
     try {
-      allOffers = (await getObjects(
+      allOffers = (await getObjects<CreditOffer>(
         chain,
         objectIds,
         node,
         currentAPI
-      )) as any[];
+      ));
     } catch (error) {
       console.log(error);
       currentAPI.close();
@@ -66,14 +71,14 @@ function getCreditOffers(chain: string, specificNode?: string | null) {
       return;
     }
 
-    let fetchedAccounts: any[];
+    let fetchedAccounts: Account[];
     try {
-      fetchedAccounts = (await getObjects(
+      fetchedAccounts = (await getObjects<Account>(
         chain,
         [...new Set(allOffers.map((x) => x.owner_account))],
         node,
         currentAPI
-      )) as any[];
+      ));
     } catch (error) {
       console.log(error);
       currentAPI.close();

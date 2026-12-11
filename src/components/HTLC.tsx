@@ -7,8 +7,24 @@ import React, {
 } from "react";
 import { useStore } from "@nanostores/react";
 import { List } from "react-window";
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ripemd160 } from "@noble/hashes/legacy.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -41,16 +57,41 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { Account } from "@/types/chain";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { createHTLCStore } from "@/nanoeffects/HTLC.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 
 import { humanReadableFloat, blockchainFloat } from "@/lib/common";
+import type { Int64, ObjectId, Timestamp } from "@/types/chain";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HtlcCreateDialog from "./HtlcCreateDialog.tsx";
 
 import { Lock, Unlock, Key, Shield, Clock, Hash, Send, CheckCircle2, XCircle, LockKeyhole } from "lucide-react";
+
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+interface HtlcRow {
+  id: ObjectId;
+  transfer: { from: ObjectId; to: ObjectId; amount: Int64; asset_id: ObjectId };
+  conditions: {
+    hash_lock: { preimage_hash: [number, string]; preimage_size: number };
+    time_lock: { expiration: Timestamp };
+  };
+}
+
+interface HtlcPair {
+  sender?: HtlcRow[];
+  receiver?: HtlcRow[];
+}
 
 const claimPeriods = {
   "1hour": 3600,
@@ -62,7 +103,7 @@ const claimPeriods = {
 
 // @lat: [[ui-components#Account and wallet components]]
 // Helper function to get the hash algorithm name
-const getHashAlgorithmName = (hashType: any) => {
+const getHashAlgorithmName = (hashType: number): string | null => {
   switch (hashType) {
     case 2:
       return "sha256";
@@ -74,7 +115,7 @@ const getHashAlgorithmName = (hashType: any) => {
 };
 
 // @lat: [[ui-components#Account and wallet components]]
-function calculateHash(algorithm: any, preimage: any) {
+function calculateHash(algorithm: string | null, preimage: string): string | null {
   try {
     if (algorithm === "sha256") {
       return toHex(sha256(new TextEncoder().encode(preimage)));
@@ -90,7 +131,7 @@ function calculateHash(algorithm: any, preimage: any) {
 
 // @lat: [[ui-components#Account and wallet components]]
 // Helper function to format expiration date
-const formatExpiration = (expiration: any) => {
+const formatExpiration = (expiration: string) => {
   try {
     return new Date(expiration).toLocaleString();
   } catch {
@@ -100,7 +141,18 @@ const formatExpiration = (expiration: any) => {
 
 
 // @lat: [[ui-components#Account and wallet components]]
-function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr, chain }: any) {
+interface SenderHtlcRowProps {
+  index: number;
+  style: React.CSSProperties;
+  senderHtlcs: HtlcRow[];
+  htlcAccounts: Record<string, string>;
+  assets: AssetSummary[];
+  t: Translator;
+  usr: User;
+  chain: string;
+}
+
+function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr, chain }: SenderHtlcRowProps) {
     const htlc = senderHtlcs[index];
     const {
       id,
@@ -112,9 +164,9 @@ function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr
     } = htlc;
 
     const toAccountName = htlcAccounts[to] || to;
-    const asset = assets.find((a: any) => a.id === asset_id);
+    const asset = assets.find((a) => a.id === asset_id);
     const formattedAmount = asset
-      ? humanReadableFloat(amount, asset.precision)
+      ? humanReadableFloat(amount as unknown as number, asset.precision)
       : amount;
     const hashAlgorithm = getHashAlgorithmName(preimage_hash[0]);
     const hashValue = preimage_hash[1];
@@ -241,7 +293,18 @@ function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr
 const MemoSenderHtlcRow = React.memo(SenderHtlcRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t, usr, chain }: any) {
+interface ReceiverHtlcRowProps {
+  index: number;
+  style: React.CSSProperties;
+  receiverHtlcs: HtlcRow[];
+  htlcAccounts: Record<string, string>;
+  assets: AssetSummary[];
+  t: Translator;
+  usr: User;
+  chain: string;
+}
+
+function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t, usr, chain }: ReceiverHtlcRowProps) {
     const htlc = receiverHtlcs[index];
     const {
       id,
@@ -257,9 +320,9 @@ function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t,
     const [showRedeemDeeplink, setShowRedeemDeeplink] = useState(false);
 
     const fromAccountName = htlcAccounts[from] || from;
-    const asset = assets.find((a: any) => a.id === asset_id);
+    const asset = assets.find((a) => a.id === asset_id);
     const formattedAmount = asset
-      ? humanReadableFloat(amount, asset.precision)
+      ? humanReadableFloat(amount as unknown as number, asset.precision)
       : amount;
     const hashAlgorithm = getHashAlgorithmName(preimage_hash[0]);
     const hashValue = preimage_hash[1];
@@ -301,7 +364,7 @@ function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t,
 
       let _hash;
       try {
-        _hash = calculateHash(hashAlgorithm, _initialHash);
+        _hash = calculateHash(hashAlgorithm, _initialHash as string);
       } catch (error) {
         console.log({ error });
       }
@@ -456,17 +519,26 @@ function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t,
 const MemoReceiverHtlcRow = React.memo(ReceiverHtlcRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function Htlc(properties: any & { id?: any; name?: any }) {
+interface HtlcProps {
+  _marketSearchBTS?: unknown;
+  _marketSearchTEST?: unknown;
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _globalParamsBTS?: unknown;
+  _globalParamsTEST?: unknown;
+}
+
+export default function Htlc(properties: HtlcProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    () => true as unknown as User,
   );
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
-  const [prefillTarget, setPrefillTarget] = useState<any>(null);
+  const [prefillTarget, setPrefillTarget] = useState<{ id: string; name: string } | null>(null);
 
   // Prefill HTLC recipient from URL query (?to=<name>) and open the create dialog
   useEffect(() => {
@@ -476,7 +548,7 @@ export default function Htlc(properties: any & { id?: any; name?: any }) {
     const toName = params.get("to");
     if (toName && /^[a-zA-Z0-9.-]+$/.test(toName)) {
       accountSearch(usr.chain, toName, currentNodeUrl || null)
-        .then((acct: any) => {
+        .then((acct) => {
           if (acct && acct.id && acct.name) {
             setPrefillTarget({ id: acct.id, name: acct.name });
             setShowCreateDialog(true);
@@ -526,8 +598,8 @@ export default function Htlc(properties: any & { id?: any; name?: any }) {
   }, [_globalParamsBTS, _globalParamsTEST, _chain]);
 
   // Fetching HTLC data
-  const [senderHtlcs, setSenderHtlcs] = useState<any[]>([]);
-  const [receiverHtlcs, setReceiverHtlcs] = useState<any[]>([]);
+  const [senderHtlcs, setSenderHtlcs] = useState<HtlcRow[]>([]);
+  const [receiverHtlcs, setReceiverHtlcs] = useState<HtlcRow[]>([]);
   useEffect(() => {
     async function fetchHtlcs() {
       if (!(usr && usr.chain && usr.id && currentNodeUrl)) {
@@ -536,8 +608,8 @@ export default function Htlc(properties: any & { id?: any; name?: any }) {
         return;
       }
 
-      const htlcStore = createHTLCStore([usr.chain, usr.id, currentNodeUrl]);
-      htlcStore.subscribe(({data, error, loading}: any) => {
+      const htlcStore = createHTLCStore<HtlcPair>([usr.chain, usr.id, currentNodeUrl]);
+      htlcStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setSenderHtlcs(data.sender || []);
           setReceiverHtlcs(data.receiver || []);
@@ -553,7 +625,7 @@ export default function Htlc(properties: any & { id?: any; name?: any }) {
   }, [usr, currentNodeUrl]);
 
   // Fetching account names for HTLC participants
-  const [htlcAccounts, setHtlcAccounts] = useState({});
+  const [htlcAccounts, setHtlcAccounts] = useState<Record<string, string>>({});
   useEffect(() => {
     async function fetchHtlcAccounts() {
       const allAccountIds = new Set([
@@ -575,19 +647,19 @@ export default function Htlc(properties: any & { id?: any; name?: any }) {
         return;
       }
 
-      const neededIds = uniqueAccountIds.filter((id: any) => !(htlcAccounts as any)[id]);
+      const neededIds = uniqueAccountIds.filter((id) => !htlcAccounts[id]);
       if (neededIds.length === 0) return;
 
-      const objectStore = createObjectStore([
+      const objectStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify(neededIds),
         currentNodeUrl,
       ]);
 
-      objectStore.subscribe(({data, error, loading}: any) => {
+      objectStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          const newAccounts: any = {};
-          data.forEach((acc: any) => {
+          const newAccounts: Record<string, string> = {};
+          data.forEach((acc) => {
             if (acc) {
               newAccounts[acc.id] = acc.name;
             }
@@ -602,8 +674,8 @@ export default function Htlc(properties: any & { id?: any; name?: any }) {
     fetchHtlcAccounts();
   }, [usr, senderHtlcs, receiverHtlcs, currentNodeUrl, htlcAccounts]); // Added htlcAccounts dependency
 
-  const senderHtlcRowProps = useMemo(() => ({ senderHtlcs, htlcAccounts, assets, t, usr, chain: _chain }), [senderHtlcs, htlcAccounts, assets, t, usr, _chain]);
-  const receiverHtlcRowProps = useMemo(() => ({ receiverHtlcs, htlcAccounts, assets, t, usr, chain: _chain }), [receiverHtlcs, htlcAccounts, assets, t, usr, _chain]);
+  const senderHtlcRowProps = useMemo(() => ({ senderHtlcs, htlcAccounts, assets: assets as AssetSummary[], t, usr, chain: _chain }), [senderHtlcs, htlcAccounts, assets, t, usr, _chain]);
+  const receiverHtlcRowProps = useMemo(() => ({ receiverHtlcs, htlcAccounts, assets: assets as AssetSummary[], t, usr, chain: _chain }), [receiverHtlcs, htlcAccounts, assets, t, usr, _chain]);
 
   return (
     <>

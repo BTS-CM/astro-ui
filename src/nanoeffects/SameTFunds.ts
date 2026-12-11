@@ -1,6 +1,16 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainObject, Int64, ObjectId } from "@/types/chain";
+
+/** A SameT fund object (core `samet_fund_object`, id `1.20.x`). */
+export interface SameTFund extends ChainObject {
+  owner_account: ObjectId;
+  asset_type: ObjectId;
+  balance: Int64;
+  fee_rate: number;
+  unpaid_amount: Int64;
+}
 
 const MAXIMUM_CREDIT_OFFERS = 1000;
 const BTS_LIMIT = 50;
@@ -12,10 +22,10 @@ const MAX_TEST_ITERATIONS = MAXIMUM_CREDIT_OFFERS / TEST_LIMIT;
 // @lat: [[data-layer#DeFi data]]
 // Retrieve all same t funds from the blockchain
 function getSameTFunds(chain: string, specificNode?: string | null) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<SameTFund[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0].url;
 
     let currentAPI;
     try {
@@ -35,13 +45,13 @@ function getSameTFunds(chain: string, specificNode?: string | null) {
     let limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
     const maxIterations =
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
-    let allSameTFunds: any[] = [];
+    let allSameTFunds: SameTFund[] = [];
 
-    let firstPageOffers;
+    let firstPageOffers: SameTFund[];
     try {
       firstPageOffers = await currentAPI
         .db_api()
-        .exec("list_samet_funds", [limit]);
+        .exec<SameTFund[]>("list_samet_funds", [limit]);
     } catch (error) {
       console.log({ error });
       reject(error);
@@ -74,11 +84,11 @@ function getSameTFunds(chain: string, specificNode?: string | null) {
 
         for (let i = 1; i < maxIterations; i++) {
           let options = [limit, start_id];
-          let pageOffers;
+          let pageOffers: SameTFund[];
           try {
             pageOffers = await currentAPI
               .db_api()
-              .exec("list_samet_funds", options);
+              .exec<SameTFund[]>("list_samet_funds", options);
           } catch (error) {
             console.log({ error });
             reject(error);
@@ -98,7 +108,9 @@ function getSameTFunds(chain: string, specificNode?: string | null) {
 
     // Defense in depth: drop any duplicate ids from inclusive-cursor overlap.
     allSameTFunds = [
-      ...new Map(allSameTFunds.map((fund: any) => [fund.id, fund])).values(),
+      ...new Map(
+        allSameTFunds.map((fund): [string, SameTFund] => [fund.id, fund])
+      ).values(),
     ];
 
     currentAPI.close();
@@ -111,7 +123,7 @@ const [createEverySameTFundStore] = nanoquery({
     const chain = args[0] as string;
     let specificNode = args[1] ? (args[1] as string) : null;
 
-    let response;
+    let response: SameTFund[] | undefined;
     try {
       response = await getSameTFunds(chain, specificNode);
     } catch (error) {

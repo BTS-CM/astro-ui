@@ -1,9 +1,22 @@
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  // react-window v2 types the row component as returning `ReactElement | null`,
+  // while `React.memo` components are typed as returning `ReactNode`.
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -37,6 +50,38 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import ExternalLink from "@/components/common/ExternalLink.tsx";
 import MediaRow from "./MediaRow.tsx";
 
+type NFTMediaItem = { url: string; type: string };
+
+interface NFTSectionProps {
+  enabledNFT: boolean;
+  setEnabledNFT: React.Dispatch<React.SetStateAction<boolean>>;
+  nftMedia: NFTMediaItem[];
+  setNFTMedia: React.Dispatch<React.SetStateAction<NFTMediaItem[]>>;
+  newMediaType: string;
+  setNewMediaType: React.Dispatch<React.SetStateAction<string>>;
+  newMediaUrl: string;
+  setNewMediaUrl: React.Dispatch<React.SetStateAction<string>>;
+  title: string;
+  setTitle: React.Dispatch<React.SetStateAction<string>>;
+  artist: string;
+  setArtist: React.Dispatch<React.SetStateAction<string>>;
+  narrative: string;
+  setNarrative: React.Dispatch<React.SetStateAction<string>>;
+  tags: string;
+  setTags: React.Dispatch<React.SetStateAction<string>>;
+  type: string;
+  setType: React.Dispatch<React.SetStateAction<string>>;
+  attestation: string;
+  setAttestation: React.Dispatch<React.SetStateAction<string>>;
+  acknowledgements: string;
+  setAcknowledgements: React.Dispatch<React.SetStateAction<string>>;
+  holderLicense: string;
+  setHolderLicense: React.Dispatch<React.SetStateAction<string>>;
+  license: string;
+  setLicense: React.Dispatch<React.SetStateAction<string>>;
+  hideToggle?: boolean;
+}
+
 // @lat: [[ui-components#Asset creation forms]]
 export default function NFTSection({
   enabledNFT,
@@ -66,7 +111,7 @@ export default function NFTSection({
   license,
   setLicense,
   hideToggle,
-}: any) {
+}: NFTSectionProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const mediaRowProps = useMemo(() => ({ nftMedia, setNFTMedia }), [nftMedia, setNFTMedia]);
@@ -200,7 +245,7 @@ export default function NFTSection({
                               newMediaType
                             ) {
                               const temp_urls = nftMedia.map(
-                                (x: any) => x.url
+                                (x) => x.url
                               );
                               if (temp_urls.includes(newMediaUrl)) {
                                 setNewMediaUrl("");
@@ -305,7 +350,7 @@ export default function NFTSection({
                             className="mt-3"
                             onClick={() => {
                               const temp_urls = nftMedia.map(
-                                (x: any) => x.url
+                                (x) => x.url
                               );
                               if (temp_urls.includes(newMediaUrl)) {
                                 setNewMediaUrl("");

@@ -36,7 +36,7 @@ const $poolTrackers = persistentMap<storedTrackers>(
 
 // @lat: [[stores#Pool tracker]]
 function updateTrackers(chain: string, trackers: Configuration[]) {
-  if (!(chains as any)[chain]) {
+  if (!chains[chain as keyof typeof chains]) {
     return; // block invalid chains
   }
   $poolTrackers.set({ ...$poolTrackers.get(), [chain]: trackers });

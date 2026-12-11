@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useStore } from "@nanostores/react";
-import { $waveSettings } from "@/stores/visuals.ts";
+import { $waveSettings, type WaveSettings } from "@/stores/visuals.ts";
 
 const VIEWBOX_WIDTH = 2000;
 const VIEWBOX_HEIGHT = 600;
@@ -44,24 +44,24 @@ export const PRESET_PALETTES = {
 };
 
 // @lat: [[ui-components#Settings and theming components]]
-function hexToRgb(hex: any) {
+function hexToRgb(hex: string): [number, number, number] {
   const m = hex.replace("#", "");
   const v =
     m.length === 3
-      ? m.split("").map((c: any) => c + c).join("")
+      ? m.split("").map((c) => c + c).join("")
       : m;
   const n = parseInt(v, 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function rgbToHex(r: any, g: any, b: any) {
-  const c = (n: any) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
+function rgbToHex(r: number, g: number, b: number) {
+  const c = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
   return `#${c(r)}${c(g)}${c(b)}`;
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function interpolateColor(c1: any, c2: any, t: any) {
+function interpolateColor(c1: string, c2: string, t: number): string {
   const a = hexToRgb(c1);
   const b = hexToRgb(c2);
   return rgbToHex(
@@ -72,7 +72,7 @@ function interpolateColor(c1: any, c2: any, t: any) {
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function getActiveColors(palette: any, customColor1: any, customColor2: any) {
+function getActiveColors(palette: string, customColor1: string, customColor2: string): string[][] {
   if (palette === "custom") {
     return [
       [customColor1, customColor2],
@@ -82,15 +82,15 @@ function getActiveColors(palette: any, customColor1: any, customColor2: any) {
       [customColor2, customColor1],
     ];
   }
-  return (PRESET_PALETTES as any)[palette] || PRESET_PALETTES.rainbow;
+  return PRESET_PALETTES[palette as keyof typeof PRESET_PALETTES] || PRESET_PALETTES.rainbow;
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function sinePath(baselineY: any, amplitude: any, period: any, phase: any) {
+function sinePath(baselineY: number, amplitude: number, period: number, phase: number): string {
   const stepX = VIEWBOX_WIDTH / SEGMENTS;
   const k = (2 * Math.PI) / period;
 
-  const points = [];
+  const points: { x: number; y: number; slope: number }[] = [];
   for (let i = 0; i <= SEGMENTS; i++) {
     const x = i * stepX;
     const y = baselineY + amplitude * Math.sin(k * x + phase);
@@ -114,8 +114,16 @@ function sinePath(baselineY: any, amplitude: any, period: any, phase: any) {
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function buildWaves(waveCount: any, waveSpeed: any, waveThickness: any) {
-  const waves = [];
+interface Wave {
+  keyframes: string[];
+  duration: number;
+  strokeWidth: number;
+  opacity: number;
+  index: number;
+}
+
+function buildWaves(waveCount: number, waveSpeed: number, waveThickness: number): Wave[] {
+  const waves: Wave[] = [];
   for (let i = 0; i < waveCount; i++) {
     const baselineY = ((i + 1) / (waveCount + 1)) * VIEWBOX_HEIGHT;
     const amplitude = 22 + ((i * 7) % 20);
@@ -126,7 +134,7 @@ function buildWaves(waveCount: any, waveSpeed: any, waveThickness: any) {
     const strokeWidth = (12 + ((i * 2) % 8)) * waveThickness;
     const opacity = 0.4 + ((waveCount - i) / waveCount) * 0.4;
 
-    const keyframes = [];
+    const keyframes: string[] = [];
     for (let k = 0; k < KEYFRAME_COUNT; k++) {
       keyframes.push(
         sinePath(baselineY, amplitude, period, phaseOffset + k * PHASE_STEP),
@@ -158,7 +166,12 @@ const PARTICLES = [
 ];
 
 // @lat: [[ui-components#Settings and theming components]]
-export default function WaveBackground({ className = "", overrideSettings = null }: any) {
+interface WaveBackgroundProps {
+  className?: string;
+  overrideSettings?: WaveSettings | null;
+}
+
+export default function WaveBackground({ className = "", overrideSettings = null }: WaveBackgroundProps) {
   // Derived $waveSettings atom (with custom eq): re-renders only when one
   // of the 9 wave fields changes, not on unrelated keys (e.g. ipfsGateway).
   // Mounted on every page via PageHeader, so this saves a full SVG rebuild.
@@ -214,7 +227,7 @@ export default function WaveBackground({ className = "", overrideSettings = null
       aria-hidden="true"
     >
       <defs>
-        {colors.map(([c1, c2]: any, i: any) => (
+        {colors.map(([c1, c2], i) => (
           <linearGradient key={`waveGrad-${i}`} id={`waveGrad${i}`} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0%" stopColor={c1} stopOpacity="0.95" />
             <stop offset="100%" stopColor={c2} stopOpacity="0.95" />

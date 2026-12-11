@@ -1,6 +1,7 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { CreditDeal } from "@/types/chain";
 
 const MAXIMUM_CREDIT_OFFERS = 1000;
 const BTS_LIMIT = 50;
@@ -16,10 +17,10 @@ function getCreditDealsByOfferId(
   offerId: string,
   specificNode?: string | null
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<CreditDeal[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0].url;
 
     let currentAPI;
     try {
@@ -39,13 +40,13 @@ function getCreditDealsByOfferId(
     let limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
     const maxIterations =
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
-    let allOffers: any[] = [];
+    let allOffers: CreditDeal[] = [];
 
-    let firstPage;
+    let firstPage: CreditDeal[];
     try {
       firstPage = await currentAPI
         .db_api()
-        .exec("get_credit_deals_by_offer_id", [offerId, limit]);
+        .exec<CreditDeal[]>("get_credit_deals_by_offer_id", [offerId, limit]);
     } catch (error) {
       console.log({ error });
       reject(error);
@@ -77,11 +78,11 @@ function getCreditDealsByOfferId(
         for (let i = 1; i < maxIterations; i++) {
           let options = [offerId, limit, start_id];
 
-          let pageOffers;
+          let pageOffers: CreditDeal[];
           try {
             pageOffers = await currentAPI
               .db_api()
-              .exec("get_credit_deals_by_offer_id", options);
+              .exec<CreditDeal[]>("get_credit_deals_by_offer_id", options);
           } catch (error) {
             console.log({ error });
             reject(error);
@@ -101,7 +102,9 @@ function getCreditDealsByOfferId(
 
     // Defense in depth: drop any duplicate ids from inclusive-cursor overlap.
     allOffers = [
-      ...new Map(allOffers.map((offer: any) => [offer.id, offer])).values(),
+      ...new Map(
+        allOffers.map((offer): [string, CreditDeal] => [offer.id, offer])
+      ).values(),
     ];
 
     currentAPI.close();
@@ -115,7 +118,7 @@ const [createCreditOfferDealsStore] = nanoquery({
     const offerId = args[1] as string;
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: CreditDeal[] | undefined;
     try {
       response = await getCreditDealsByOfferId(chain, offerId, specificNode);
     } catch (error) {

@@ -46,6 +46,13 @@ import {
   removeFavouriteAsset,
 } from "@/stores/favourites.ts";
 
+import type {
+  Asset,
+  AssetAmount,
+  AssetBitassetData,
+  AssetDynamicData,
+} from "@/types/chain";
+
 const TYPE_ACCENTS = {
   buy: {
     bar: "from-[hsl(var(--accent-success)/0.7)]",
@@ -91,8 +98,60 @@ const TYPE_ACCENTS = {
 const DIALOG_CLASS =
   "!bg-card border border-border text-foreground/85";
 
+/** One accent palette entry of {@link TYPE_ACCENTS}. */
+type TypeAccent = (typeof TYPE_ACCENTS)[keyof typeof TYPE_ACCENTS];
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/**
+ * A chain asset plus the legacy top-level fields this card reads. The node
+ * only returns `market_fee_percent` under `options`, so the top-level copy is
+ * usually absent (kept for parity with the pre-migration code).
+ */
+type MarketAssetData = Asset & { market_fee_percent?: number };
+
+/** Bitasset option extensions the card reads (core `extensions_type`). */
+interface BitassetExtensions {
+  margin_call_fee_ratio?: number;
+  force_settle_fee_percent?: number;
+  black_swan_response_method?: number;
+  maintenance_collateral_ratio?: number;
+  initial_collateral_ratio?: number;
+  maximum_short_squeeze_ratio?: number;
+}
+
+/**
+ * `2.4.x` bitasset data with the extension fields the card consumes. The
+ * node actually returns `extensions` as an array, so every extension field
+ * reads as undefined at runtime; the shape documents the intended fields.
+ */
+type MarketBitassetData = AssetBitassetData & {
+  options: AssetBitassetData["options"] & { extensions: BitassetExtensions };
+  individual_settlement_debt?: number;
+  individual_settlement_fund?: number;
+};
+
+interface MarketAssetCardProps {
+  asset: string;
+  assetData: MarketAssetData;
+  assetDetails: AssetDynamicData;
+  bitassetData: MarketBitassetData | null;
+  marketSearch: MarketSearchAsset[];
+  chain: string;
+  usrBalances: AssetAmount[] | null;
+  type: string;
+  otherAsset?: string;
+  storeCallback?: (asset: string) => void;
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MarketAssetCard(properties: any & { s?: any; p?: any }) {
+export default function MarketAssetCard(properties: MarketAssetCardProps) {
   const {
     asset,
     assetData,
@@ -118,10 +177,10 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
     if (assetData) {
       if (usrBalances) {
         const id = assetData.id;
-        const foundBalance = usrBalances.find((x: any) => x.asset_id === id);
+        const foundBalance = usrBalances.find((x: AssetAmount) => x.asset_id === id);
         if (foundBalance) {
           const balance = humanReadableFloat(
-            foundBalance.amount,
+            foundBalance.amount as number,
             assetData.precision,
           ).toLocaleString(undefined, {
             minimumFractionDigits: assetData.precision,
@@ -136,27 +195,27 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
     }
   }, [assetData, usrBalances]);
 
-  const [baseAsset, setBaseAsset] = useState<any>();
-  const [quoteAsset, setQuoteAsset] = useState<any>();
-  const [backingAsset, setBackingAsset] = useState<any>();
+  const [baseAsset, setBaseAsset] = useState<MarketSearchAsset>();
+  const [quoteAsset, setQuoteAsset] = useState<MarketSearchAsset>();
+  const [backingAsset, setBackingAsset] = useState<MarketSearchAsset>();
 
   useEffect(() => {
     if (marketSearch && bitassetData) {
       setBaseAsset(
         marketSearch.find(
-          (x: any) =>
+          (x: MarketSearchAsset) =>
             x.id === bitassetData.current_feed.settlement_price.base.asset_id,
         ),
       );
       setQuoteAsset(
         marketSearch.find(
-          (x: any) =>
+          (x: MarketSearchAsset) =>
             x.id === bitassetData.current_feed.settlement_price.quote.asset_id,
         ),
       );
       setBackingAsset(
         marketSearch.find(
-          (x: any) => x.id === bitassetData.options.short_backing_asset,
+          (x: MarketSearchAsset) => x.id === bitassetData.options.short_backing_asset,
         ),
       );
     }
@@ -168,7 +227,8 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
       : assetData.max_supply;
   }, [assetData]);
 
-  const typeAccent = (TYPE_ACCENTS as any)[type] || (TYPE_ACCENTS as any).buy;
+  const typeAccent: TypeAccent =
+    (TYPE_ACCENTS as Record<string, TypeAccent>)[type] || TYPE_ACCENTS.buy;
 
   const isSmartcoin = !!bitassetData && !bitassetData.is_prediction_market;
   const isPredictionMarket = !!bitassetData && bitassetData.is_prediction_market;
@@ -183,7 +243,7 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
   const totalSupply = useMemo(() => {
     if (!assetDetails || !assetData) return null;
     return humanReadableFloat(
-      assetDetails.current_supply,
+      assetDetails.current_supply as number,
       assetData.precision,
     ).toLocaleString(undefined, {
       minimumFractionDigits: assetData.precision,
@@ -193,7 +253,7 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
   const formattedMaxSupply = useMemo(() => {
     if (!assetData) return "???";
     return humanReadableFloat(
-      max_supply,
+      max_supply as number,
       assetData.precision,
     ).toLocaleString(undefined, {
       minimumFractionDigits: assetData.precision,
@@ -317,7 +377,7 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
               <AssetDropDown
                 assetSymbol={assetData.symbol}
                 assetData={assetData}
-                storeCallback={storeCallback}
+                storeCallback={storeCallback as (asset: string) => void}
                 otherAsset={otherAsset}
                 marketSearch={marketSearch}
                 type={"base"}
@@ -356,7 +416,7 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
               <span className="text-[11px] text-muted-foreground">{t("MarketAssetCard:issuer")}</span>
               <span className="text-xs font-mono font-semibold text-foreground/85 truncate ml-4">
                 {marketSearch
-                  ? marketSearch.find((x: any) => x.id === assetData.id)?.u ?? "?"
+                  ? marketSearch.find((x: MarketSearchAsset) => x.id === assetData.id)?.u ?? "?"
                   : "?"}
               </span>
             </div>
@@ -395,11 +455,11 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
                   <span className="text-xs font-mono font-semibold text-foreground/85">
                     {(
                       humanReadableFloat(
-                        bitassetData.current_feed.settlement_price.base.amount,
+                        bitassetData.current_feed.settlement_price.base.amount as number,
                         baseAsset.p,
                       ) /
                       humanReadableFloat(
-                        bitassetData.current_feed.settlement_price.quote.amount,
+                        bitassetData.current_feed.settlement_price.quote.amount as number,
                         quoteAsset.p,
                       )
                     ).toFixed(backingAsset.p)}
@@ -458,7 +518,7 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
                   <span className="text-[11px] text-muted-foreground">{t("MarketAssetCard:settlementFund")}</span>
                   <span className="text-xs font-mono font-semibold text-foreground/85">
                     {humanReadableFloat(
-                      bitassetData.settlement_fund,
+                      bitassetData.settlement_fund as number,
                       backingAsset.p,
                     ).toLocaleString(undefined, {
                       minimumFractionDigits: backingAsset.p,
@@ -503,7 +563,7 @@ export default function MarketAssetCard(properties: any & { s?: any; p?: any }) 
                     ) : null}
                     {formattedMaxSupply} {t("MarketAssetCard:maximumSupply")}<br />
                     {assetDetails?.confidential_supply && assetData ? (
-                      <>{humanReadableFloat(assetDetails.confidential_supply, assetData.precision).toLocaleString(undefined, { minimumFractionDigits: assetData.precision })} {t("MarketAssetCard:confidentialSupply", { asset })}</>
+                      <>{humanReadableFloat(assetDetails.confidential_supply as number, assetData.precision).toLocaleString(undefined, { minimumFractionDigits: assetData.precision })} {t("MarketAssetCard:confidentialSupply", { asset })}</>
                     ) : null}
                   </DialogDescription>
                 </DialogHeader>

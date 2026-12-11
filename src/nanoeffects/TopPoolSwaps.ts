@@ -1,6 +1,34 @@
 import { nanoquery } from "@nanostores/query";
 import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
+/** Elasticsearch range filter for `block_data.block_time`. */
+interface TimeRange {
+  gte: number | string;
+  lte: number | string;
+  format?: string;
+}
+
+/** One terms-aggregation bucket for a liquidity pool. */
+interface PoolSwapBucket {
+  key: string;
+  doc_count: number;
+}
+
+/** Subset of the Elasticsearch response used here. */
+interface EsPoolSwapAggResponse {
+  aggregations?: {
+    by_pool?: {
+      buckets?: PoolSwapBucket[];
+    };
+  };
+}
+
+/** One ranked liquidity pool: pool id and swap count. */
+export interface TopPoolSwap {
+  pool: string;
+  count: number;
+}
+
 /**
  * Most active liquidity pools, ranked by number of `liquidity_pool_exchange`
  * operations (swaps) over a rolling lookback window.
@@ -27,7 +55,7 @@ const OP_LIQUIDITY_POOL_EXCHANGE = 63;
  * @returns {{ gte: number|string, lte: string|number, format?: string }}
  *   Elasticsearch range object.
  */
-function timeRange(lookbackDays: number, fromTimestamp?: number) {
+function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
   if (fromTimestamp) {
     return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
   }
@@ -51,7 +79,7 @@ async function getTopPoolSwaps(
   limit: number = 20,
   lookbackDays: number = 30,
   fromTimestamp?: number,
-) {
+): Promise<TopPoolSwap[]> {
   const body = {
     size: 0,
     query: {
@@ -73,12 +101,12 @@ async function getTopPoolSwaps(
     },
   };
 
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: EsPoolSwapAggResponse = await esSearch(ES_OPS_INDEX, body);
   const buckets = json?.aggregations?.by_pool?.buckets;
   if (!Array.isArray(buckets)) return [];
   return buckets
-    .map((b: any) => ({ pool: b.key, count: b.doc_count }))
-    .filter((x: any) => x.pool);
+    .map((b) => ({ pool: b.key, count: b.doc_count }))
+    .filter((x) => x.pool);
 }
 
 /**

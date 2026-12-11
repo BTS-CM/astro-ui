@@ -5,9 +5,9 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { useStore } from "@nanostores/react";
+import type { CSSProperties } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { TFunction } from "i18next";
 
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -89,8 +89,138 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { cn } from "@/lib/utils";
 
+import type {
+  Account,
+  Asset,
+  AssetBitassetData,
+  AssetDynamicData,
+} from "@/types/chain";
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Liquidity pool entry from the `pools` content collection. */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type CurrentNode = ReturnType<typeof $currentNode.get>;
+type FavouriteAssetEntry = ReturnType<typeof $favouriteAssets.get>[string][number];
+type FavouriteUsers = ReturnType<typeof $favouriteUsers.get>;
+
+interface FavouritesProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+}
+
+interface RemoveButtonProps {
+  onClick: () => void;
+  label: string;
+}
+
+interface UserActionsSelectProps {
+  userName: string;
+  t: TFunction;
+}
+
+interface AssetActionsSelectProps {
+  item: FavouriteAssetEntry;
+  isSmartCoin: boolean;
+  t: TFunction;
+}
+
+interface PairActionsSelectProps {
+  pair: string;
+  poolId: string | null;
+  t: TFunction;
+}
+
+interface FavouriteAssetRowProps {
+  index: number;
+  style: CSSProperties;
+  chainFavourites: FavouriteAssetEntry[];
+  fullFavouriteAssetData: Asset[];
+  marketSearch: MarketSearchAsset[];
+  favouriteAssets: AssetSummary[];
+  dynamicData: AssetDynamicData[];
+  bitassetData: AssetBitassetData[];
+  priceFeederAccounts: Account[];
+  poolSymbols: Set<string>;
+  currentUser: CurrentUser;
+  _chain: string;
+  currentNode: CurrentNode;
+  assets: AssetSummary[] | undefined;
+  t: TFunction;
+}
+
+interface FavouritePairRowProps {
+  index: number;
+  style: CSSProperties;
+  chainPairs: string[];
+  _chain: string;
+  t: TFunction;
+  poolByPair: Map<string, string>;
+}
+
+interface FavouriteUserRowProps {
+  index: number;
+  style: CSSProperties;
+  favouriteUsers: FavouriteUsers;
+  _chain: string;
+  t: TFunction;
+  currentUser: CurrentUser;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function RemoveButton({ onClick, label }: any) {
+function RemoveButton({ onClick, label }: RemoveButtonProps) {
   return (
     <TooltipProvider delayDuration={300}>
       <Tooltip>
@@ -115,7 +245,7 @@ function RemoveButton({ onClick, label }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function UserActionsSelect({ userName, t }: any) {
+function UserActionsSelect({ userName, t }: UserActionsSelectProps) {
   const encodedName = encodeURIComponent(userName);
   // Radix drives mouse hover via data-highlighted (the base SelectItem only
   // styles focus:), so style it explicitly for hover/keyboard highlight.
@@ -172,7 +302,7 @@ function UserActionsSelect({ userName, t }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function AssetActionsSelect({ item, isSmartCoin, t }: any) {
+function AssetActionsSelect({ item, isSmartCoin, t }: AssetActionsSelectProps) {
   const encodedSymbol = encodeURIComponent(item.symbol);
   const tradeHref = `/dex.html?market=${item.symbol}_${item.symbol === "BTS" ? "HONEST.USD" : "BTS"}`;
   const assetActionItemCls =
@@ -229,7 +359,7 @@ function AssetActionsSelect({ item, isSmartCoin, t }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function PairActionsSelect({ pair, poolId, t }: any) {
+function PairActionsSelect({ pair, poolId, t }: PairActionsSelectProps) {
   const pairActionItemCls =
     "cursor-pointer transition-colors data-[highlighted]:bg-[hsl(var(--accent-success)/0.12)] data-[highlighted]:text-[hsl(var(--accent-success-fg))]";
   return (
@@ -288,16 +418,16 @@ const FavouriteAssetRow = React.memo(function FavouriteAssetRow({
   currentNode,
   assets,
   t,
-}: any) {
+}: FavouriteAssetRowProps) {
   const item = chainFavourites[index];
 
   if (!item) {
     return null;
   }
 
-  const assetDetails = fullFavouriteAssetData.find((a: any) => a.id === item.id);
+  const assetDetails = fullFavouriteAssetData.find((a) => a.id === item.id);
 
-  const issuerLookup = marketSearch.find((x: any) => x.u && x.u.includes(`(${item.issuer})`));
+  const issuerLookup = marketSearch.find((x) => x.u && x.u.includes(`(${item.issuer})`));
   const issuerName = issuerLookup ? issuerLookup.u.split(" (")[0] : null;
 
   const showIssuerActions = !!(
@@ -307,22 +437,22 @@ const FavouriteAssetRow = React.memo(function FavouriteAssetRow({
     (!currentUser.chain || currentUser.chain === _chain)
   );
 
-  const fullAsset = favouriteAssets.find((a: any) => a.id === item.id) ?? null;
+  const fullAsset = favouriteAssets.find((a) => a.id === item.id) ?? null;
 
   const relevantDynamicData = fullAsset
-    ? dynamicData.find((data: any) => data.id === fullAsset.id.replace("1.3.", "2.3."))
+    ? dynamicData.find((data) => data.id === fullAsset.id.replace("1.3.", "2.3."))
     : null;
 
   const relevantBitassetData =
     fullAsset && fullAsset.bitasset_data_id
-      ? bitassetData.find((data: any) => data.id === fullAsset.bitasset_data_id)
+      ? bitassetData.find((data) => data.id === fullAsset.bitasset_data_id)
       : null;
 
   const isPredictionMarket = !!relevantBitassetData?.is_prediction_market;
   const isSmartCoin = !!relevantBitassetData || !!fullAsset?.bitasset_data_id;
   const inPool = poolSymbols?.has(item.symbol) ?? false;
 
-  const renderCard = (layout: any) => {
+  const renderCard = (layout: "stacked" | "row") => {
     const isStacked = layout === "stacked";
     const cardCls = isStacked
       ? "mb-0 h-full overflow-hidden group justify-center bg-card/60 border border-[hsl(var(--accent-1)/0.15)] border-l-2 border-l-transparent hover:border-[hsl(var(--accent-1)/0.3)] hover:border-l-[hsl(var(--accent-1)/0.6)] hover:bg-[hsl(var(--accent-1)/0.03)] hover:shadow-md hover:shadow-[color:hsl(var(--accent-1)/0.05)] transition-all rounded-xl flex md:hidden py-0 gap-0"
@@ -389,7 +519,7 @@ const FavouriteAssetRow = React.memo(function FavouriteAssetRow({
             {showIssuerActions && assetDetails ? (
               <AssetIssuerActions
                 asset={assetDetails}
-                assets={assets}
+                assets={assets!}
                 chain={_chain}
                 currentUser={currentUser}
                 node={currentNode}
@@ -429,7 +559,7 @@ const FavouritePairRowMobile = React.memo(function FavouritePairRowMobile({
   _chain,
   t,
   poolByPair,
-}: any) {
+}: FavouritePairRowProps) {
   const pair = chainPairs[index];
   if (!pair) return null;
   const poolId = poolByPair?.get(pair) ?? null;
@@ -465,7 +595,7 @@ const FavouritePairRowDesktop = React.memo(function FavouritePairRowDesktop({
   _chain,
   t,
   poolByPair,
-}: any) {
+}: FavouritePairRowProps) {
   const pair = chainPairs[index];
   if (!pair) return null;
   const poolId = poolByPair?.get(pair) ?? null;
@@ -501,7 +631,7 @@ const FavouriteUserRowMobile = React.memo(function FavouriteUserRowMobile({
   _chain,
   t,
   currentUser,
-}: any) {
+}: FavouriteUserRowProps) {
   const user = favouriteUsers[_chain][index];
   if (!user) return null;
   return (
@@ -541,7 +671,7 @@ const FavouriteUserRowDesktop = React.memo(function FavouriteUserRowDesktop({
   _chain,
   t,
   currentUser,
-}: any) {
+}: FavouriteUserRowProps) {
   const user = favouriteUsers[_chain][index];
   if (!user) return null;
   return (
@@ -575,7 +705,7 @@ const FavouriteUserRowDesktop = React.memo(function FavouriteUserRowDesktop({
 });
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function Favourites(properties: any) {
+export default function Favourites(properties: FavouritesProps) {
   const {
     _assetsBTS,
     _assetsTEST,
@@ -595,7 +725,7 @@ export default function Favourites(properties: any) {
   const currentUser = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const _chain = useMemo(() => {
@@ -626,22 +756,22 @@ export default function Favourites(properties: any) {
 
   const favouriteAssets = useMemo(() => {
     if (!chainFavourites) return [];
-    return assets.filter((asset: any) =>
+    return assets!.filter((asset) =>
       chainFavourites.some((fav) => fav.id === asset.id)
     );
   }, [chainFavourites, assets]);
 
-  const [fullFavouriteAssetData, setFullFavouriteAssetData] = useState<any[]>([]);
+  const [fullFavouriteAssetData, setFullFavouriteAssetData] = useState<Asset[]>([]);
   const [fullFavouriteLoading, setFullFavouriteLoading] = useState(false);
   useEffect(() => {
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<Asset[]>([
         _chain,
-        JSON.stringify(favouriteAssets.map((asset: any) => asset.id)),
-        currentNode ? currentNode.url : null,
+        JSON.stringify(favouriteAssets.map((asset) => asset.id)),
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setFullFavouriteAssetData(data);
           setFullFavouriteLoading(false);
@@ -657,19 +787,19 @@ export default function Favourites(properties: any) {
     }
   }, [favouriteAssets]);
 
-  const [dynamicData, setDynamicData] = useState<any[]>([]);
+  const [dynamicData, setDynamicData] = useState<AssetDynamicData[]>([]);
   const [dynamicLoading, setDynamicLoading] = useState(false);
   useEffect(() => {
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<AssetDynamicData[]>([
         _chain,
         JSON.stringify(
-          favouriteAssets.map((asset: any) => asset.id.replace("1.3.", "2.3."))
+          favouriteAssets.map((asset) => asset.id.replace("1.3.", "2.3."))
         ),
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setDynamicData(data);
           setDynamicLoading(false);
@@ -685,21 +815,21 @@ export default function Favourites(properties: any) {
     }
   }, [favouriteAssets]);
 
-  const [bitassetData, setBitassetData] = useState<any[]>([]);
+  const [bitassetData, setBitassetData] = useState<AssetBitassetData[]>([]);
   const [bitassetLoading, setBitassetLoading] = useState(false);
   useEffect(() => {
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<AssetBitassetData[]>([
         _chain,
         JSON.stringify(
           favouriteAssets
-            .filter((asset: any) => asset.bitasset_data_id)
-            .map((asset: any) => asset.bitasset_data_id)
+            .filter((asset) => asset.bitasset_data_id)
+            .map((asset) => asset.bitasset_data_id)
         ),
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setBitassetData(data);
           setBitassetLoading(false);
@@ -709,8 +839,8 @@ export default function Favourites(properties: any) {
 
     if (_chain && favouriteAssets && favouriteAssets.length) {
       const ids = favouriteAssets
-        .filter((asset: any) => asset.bitasset_data_id)
-        .map((asset: any) => asset.bitasset_data_id);
+        .filter((asset) => asset.bitasset_data_id)
+        .map((asset) => asset.bitasset_data_id);
       if (ids && ids.length) {
         setBitassetLoading(true);
         fetching();
@@ -726,23 +856,23 @@ export default function Favourites(properties: any) {
     }
 
     const priceFeeders = Array.from(
-      new Set(bitassetData.flatMap((data) => data.feeds.map((feed: any) => feed[0])))
+      new Set(bitassetData.flatMap((data) => data.feeds.map((feed) => feed[0])))
     );
 
     return priceFeeders;
   }, [bitassetData]);
 
-  const [priceFeederAccounts, setPriceFeederAccounts] = useState<any[]>([]);
+  const [priceFeederAccounts, setPriceFeederAccounts] = useState<Account[]>([]);
   const [feederLoading, setFeederLoading] = useState(false);
   useEffect(() => {
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<Account[]>([
         _chain,
         JSON.stringify(priceFeederAccountIDs),
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setPriceFeederAccounts(data);
           setFeederLoading(false);
@@ -766,18 +896,18 @@ export default function Favourites(properties: any) {
     return favouritePairs[_chain] ?? [];
   }, [favouritePairs, _chain]);
 
-  const [addSelection, setAddSelection] = useState<any>();
+  const [addSelection, setAddSelection] = useState<string>();
   const [userDialogOpen, setUserDialogOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<any>();
+  const [selectedUser, setSelectedUser] = useState<{ id: string; name: string }>();
   const [pairDialogOpen, setPairDialogOpen] = useState(false);
-  const [pairBaseSelection, setPairBaseSelection] = useState<any>();
-  const [pairQuoteSelection, setPairQuoteSelection] = useState<any>();
+  const [pairBaseSelection, setPairBaseSelection] = useState<string>();
+  const [pairQuoteSelection, setPairQuoteSelection] = useState<string>();
 
   // When a new symbol is chosen from the AssetDropDown, look up its details and add to favourites
   useEffect(() => {
     if (!addSelection) return;
 
-    const found = assets.find((a: any) => a.symbol === addSelection);
+    const found = assets!.find((a) => a.symbol === addSelection);
     if (found) {
       addFavouriteAsset(_chain, {
         symbol: found.symbol,
@@ -807,7 +937,7 @@ export default function Favourites(properties: any) {
   // Symbols present in any liquidity pool on the current chain (for the LP badge).
   const poolSymbols = useMemo(() => {
     const pools = _chain !== "bitshares" ? _poolsTEST : _poolsBTS;
-    const set = new Set();
+    const set = new Set<string>();
     if (Array.isArray(pools)) {
       for (const pool of pools) {
         if (pool?.asset_a_symbol) set.add(pool.asset_a_symbol);
@@ -820,7 +950,7 @@ export default function Favourites(properties: any) {
   // Map "BASE_QUOTE" (either direction) to the liquidity pool id, if any.
   const poolByPair = useMemo(() => {
     const pools = _chain !== "bitshares" ? _poolsTEST : _poolsBTS;
-    const map = new Map();
+    const map = new Map<string, string>();
     if (Array.isArray(pools)) {
       for (const pool of pools) {
         if (!pool?.id || !pool?.asset_a_symbol || !pool?.asset_b_symbol) {

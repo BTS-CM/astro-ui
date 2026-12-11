@@ -33,6 +33,7 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 
 import { $currentUser } from "@/stores/users.ts";
@@ -46,13 +47,62 @@ import { humanReadableFloat, blockchainFloat } from "@/lib/common.ts";
 
 import { PiggyBank, User, Coins, Calendar, Clock, Shield, Timer, ArrowRight, Info, Zap } from "lucide-react";
 
+/** Asset summary entry from the asset snapshot collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Compressed market-search entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Fee-schedule entry (`fees` content collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: Record<string, number>;
+}
+
+/** One account-balance row (`get_account_balances`). */
+interface AssetBalance {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+/** Account identity chosen for the vesting target. */
+interface TargetAccount {
+  id: string;
+  name: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+interface CreateVestingBalanceProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+  /** Declared for call-site compatibility; not read here. */
+  id?: unknown;
+  name?: unknown;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-export default function CreateVestingBalance(properties: any & { id?: any; name?: any }) {
+export default function CreateVestingBalance(properties: CreateVestingBalanceProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -91,10 +141,10 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
     return [];
   }, [_globalParamsBTS, _globalParamsTEST, _chain]);
 
-  const [fee, setFee] = useState<any>();
+  const [fee, setFee] = useState<number>();
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 32); // operation: vesting_balance_create
+      const foundFee = globalParams.find((x) => x.id === 32); // operation: vesting_balance_create
       if (foundFee) {
         const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
         setFee(finalFee);
@@ -104,34 +154,34 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
 
   const [policy, setPolicy] = useState("ccd"); // Coin Days Destroyed || Linear Vesting with Cliff
 
-  const [targetUser, setTargetUser] = useState<any>();
+  const [targetUser, setTargetUser] = useState<TargetAccount>();
   const [targetUserDialogOpen, setTargetUserDialogOpen] = useState(false);
-  const [amount, setAmount] = useState(0);
-  const [asset, setAsset] = useState<any>();
+  const [amount, setAmount] = useState<number | string>(0);
+  const [asset, setAsset] = useState<string>();
 
   const assetData = useMemo(() => {
     if (assets && assets.length && asset) {
-      const found = assets.find((_asset: any) => _asset.symbol === asset);
+      const found = assets.find((_asset) => _asset.symbol === asset);
       return found;
     }
   }, [assets, asset]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AssetBalance[]>();
   useEffect(() => {
     async function fetchUsrBalances() {
       if (usr && usr.id) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
-            setUsrBalances(filteredData);
+            setUsrBalances(filteredData as AssetBalance[]);
           }
         });
       }
@@ -143,20 +193,20 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
   const chosenAssetBalance = useMemo(() => {
     if (usrBalances && assetData) {
       const found = usrBalances.find(
-        (_balance: any) => _balance.asset_id === assetData.id
+        (_balance) => _balance.asset_id === assetData.id
       );
       if (!found) {
         return 0;
       }
       const assetBalance = humanReadableFloat(
-        found.amount,
+        found.amount as number,
         assetData.precision
       );
       return assetBalance;
     }
   }, [usrBalances, assetData]);
   
-  const [beginDateTime, setBeginDateTime] = useState<any>();
+  const [beginDateTime, setBeginDateTime] = useState<Date>();
 
   // Start of today - used to block past dates in the calendar
   const today = useMemo(() => {
@@ -166,7 +216,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
   }, []);
 
   // Reject datetimes in the past (safety net alongside disabled calendar days)
-  const handleBeginDateTimeChange = (newDate: any) => {
+  const handleBeginDateTimeChange = (newDate: Date) => {
     if (!newDate) return;
     const now = new Date();
     if (newDate >= now) {
@@ -179,14 +229,16 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
   };
 
   // Block the minus key on non-negative duration fields (min="0" only stops the stepper)
-  const blockNegativeKeys = (e: any) => {
+  const blockNegativeKeys = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "-") {
       e.preventDefault();
     }
   };
 
   // Reject negative values (e.g. pasted) on non-negative duration fields
-  const handleNonNegativeChange = (setter: any) => (e: any) => {
+  const handleNonNegativeChange =
+    (setter: (value: string) => void) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
     if (val !== "" && parseFloat(val) < 0) return;
     setter(val);
@@ -196,7 +248,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
     // require target account, asset selection, positive amount, and a begin date
     if (!targetUser) return true;
     if (!asset || !assetData) return true;
-    const amt = parseFloat(amount as any);
+    const amt = parseFloat(amount as string);
     if (isNaN(amt) || amt <= 0) return true;
     if (!beginDateTime) return true;
     if (chosenAssetBalance !== undefined && amt > chosenAssetBalance) return true;
@@ -206,11 +258,11 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
   // Snap excessive amounts back to max balance after a short pause
   useEffect(() => {
     if (chosenAssetBalance === undefined) return;
-    const val = parseFloat(amount as any);
+    const val = parseFloat(amount as string);
     if (!isFinite(val) || val <= 0) return;
     if (val <= chosenAssetBalance) return;
     const timeout = setTimeout(() => {
-      setAmount(chosenAssetBalance as any);
+      setAmount(chosenAssetBalance as number);
     }, 800);
     return () => clearTimeout(timeout);
   }, [amount, chosenAssetBalance]);
@@ -218,11 +270,11 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
   // ccd & lvc
 
   // ccd policy
-  const [vestingSeconds, setVestingSeconds] = useState(0);
+  const [vestingSeconds, setVestingSeconds] = useState<number | string>(0);
 
   // lvc policy
-  const [vestingCliffSeconds, setVestingCliffSeconds] = useState(0);
-  const [vestingDurationSeconds, setVestingDurationSeconds] = useState(0);
+  const [vestingCliffSeconds, setVestingCliffSeconds] = useState<number | string>(0);
+  const [vestingDurationSeconds, setVestingDurationSeconds] = useState<number | string>(0);
 
   // Prefill target account from URL query (?to=<name>)
   useEffect(() => {
@@ -232,7 +284,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
     const toName = params.get("to");
     if (toName && /^[a-zA-Z0-9.-]+$/.test(toName)) {
       accountSearch(usr.chain, toName, currentNodeUrl || null)
-        .then((acct: any) => {
+        .then((acct) => {
           if (acct && acct.id && acct.name) {
             setTargetUser({ id: acct.id, name: acct.name });
           }
@@ -285,7 +337,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
                   <Button
                     onClick={() => setPolicy("ccd")}
                     variant="outline"
-                    size={"md" as any}
+                    size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
                     className={policy === "ccd"
                       ? "rounded-2xl border border-[hsl(var(--accent-1)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.07)] to-[hsl(var(--accent-1)/0.02)] text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.5)] h-auto py-3"
                       : "rounded-2xl border-border hover:border-[hsl(var(--accent-1)/0.3)] hover:bg-[hsl(var(--accent-1)/0.03)] h-auto py-3 transition-colors"}
@@ -296,7 +348,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
                   <Button
                     onClick={() => setPolicy("lvc")}
                     variant="outline"
-                    size={"md" as any}
+                    size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
                     className={policy === "lvc"
                       ? "rounded-2xl border border-[hsl(var(--accent-2)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-2)/0.07)] to-[hsl(var(--accent-2)/0.02)] text-[hsl(var(--accent-2-fg))] hover:border-[hsl(var(--accent-2)/0.5)] h-auto py-3"
                       : "rounded-2xl border-border hover:border-[hsl(var(--accent-2)/0.3)] hover:bg-[hsl(var(--accent-2)/0.03)] h-auto py-3 transition-colors"}
@@ -358,7 +410,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
                         <AccountSearch
                           chain={usr && usr.chain ? usr.chain : "bitshares"}
                           excludedUsers={[]}
-                          setChosenAccount={(_account: any) => {
+                          setChosenAccount={(_account) => {
                             if (_account) {
                               setTargetUser(_account);
                             }
@@ -488,7 +540,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
                     <Button
                       className="mt-2 ml-1 hover:shadow-md border-[hsl(var(--accent-2)/0.3)] hover:bg-[hsl(var(--accent-2)/0.1)] hover:text-[hsl(var(--accent-2-fg))] transition-colors"
                       onClick={() => {
-                        setAmount(chosenAssetBalance as any);
+                        setAmount(chosenAssetBalance as number);
                       }}
                       variant="outline"
                       disabled={!asset}
@@ -513,7 +565,7 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
                           return;
                         }
                       }
-                      setAmount(e.target.value as any);
+                      setAmount(e.target.value);
                     }}
                     className="mt-2 bg-[hsl(var(--accent-2)/0.05)] border-[hsl(var(--accent-2)/0.2)]"
                   />
@@ -686,10 +738,10 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
             trxJSON={[
               {
                 creator: usr.id,
-                owner: targetUser.id,
+                owner: targetUser!.id,
                 amount: {
-                  amount: blockchainFloat(amount, assetData.precision),
-                  asset_id: assetData.id,
+                  amount: blockchainFloat(amount as number, assetData!.precision),
+                  asset_id: assetData!.id,
                 },
                 policy:
                   policy === "ccd"
@@ -697,18 +749,18 @@ export default function CreateVestingBalance(properties: any & { id?: any; name?
                         1,
                         {
                           start_claim:
-                            Math.floor(beginDateTime.getTime()) / 1000,
-                          vesting_seconds: parseInt(vestingSeconds as any),
+                            Math.floor(beginDateTime!.getTime()) / 1000,
+                          vesting_seconds: parseInt(vestingSeconds as string),
                         },
                       ]
                     : [
                         0,
                         {
                           begin_timestamp:
-                            Math.floor(beginDateTime.getTime()) / 1000,
-                          vesting_cliff_seconds: parseInt(vestingCliffSeconds as any),
+                            Math.floor(beginDateTime!.getTime()) / 1000,
+                          vesting_cliff_seconds: parseInt(vestingCliffSeconds as string),
                           vesting_duration_seconds: parseInt(
-                            vestingDurationSeconds as any
+                            vestingDurationSeconds as string
                           ),
                         },
                       ],

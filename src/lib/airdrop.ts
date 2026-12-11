@@ -1,7 +1,164 @@
 import { humanReadableFloat } from "@/lib/common.ts";
 import { getFullAccountDetails } from "@/nanoeffects/FullAccountDetails.ts";
+import type { AccountBalance, Int64, ObjectId, Timestamp } from "@/types/chain";
 
 const ACCOUNT_ID_REGEX = /^1\.2\.\d+$/;
+
+/** A half-open ticket range `[from, to)` owned by one leaderboard entry. */
+interface TicketRange {
+  from: number;
+  to: number;
+}
+
+/** One balance condensed from an account's balance objects. */
+interface PoolBalance {
+  asset_id: ObjectId;
+  amount: Int64;
+}
+
+/** One weighted participant of the airdrop leaderboard. */
+interface LeaderboardEntry {
+  id: ObjectId;
+  name: string | undefined;
+  amount: number;
+  range: TicketRange;
+  votes: string[];
+  balances: PoolBalance[];
+  ltm: boolean;
+}
+
+/** Minimal entry shape accepted by {@link buildLeaderboardFromEntries}. */
+interface LeaderboardSourceEntry {
+  id: ObjectId;
+  name?: string;
+  weight: number;
+  ltm?: boolean;
+  votes?: string[];
+  balances?: PoolBalance[];
+}
+
+/**
+ * Loose shape of the `get_full_accounts` payload. Nodes nest the account
+ * object differently across versions (a `[account, extra]` pair, or one object
+ * carrying `account` plus balances), so every field is optional and unknown
+ * extras are preserved.
+ */
+interface FullAccountResponse {
+  id?: ObjectId;
+  name?: string;
+  membership_expiration_date?: Timestamp;
+  balances?: AccountBalance[];
+  options?: { votes?: string[] };
+  account?: FullAccountResponse;
+  [key: string]: unknown;
+}
+
+/** One element of the `get_full_accounts` result array. */
+type FullAccountPair = [FullAccountResponse, FullAccountResponse?] | FullAccountResponse;
+
+/** One account of the candidate pool, enriched from a full-account response. */
+interface EnrichedAccount {
+  id: ObjectId;
+  name: string | undefined;
+  ltm: boolean;
+  votes: string[];
+  balances: PoolBalance[];
+  raw: FullAccountResponse;
+}
+
+/** A 1.18.x ticket object (only the fields the weighting reads). */
+interface TicketLike {
+  account?: ObjectId;
+  target_type?: string;
+  current_type?: string;
+  /** Locked amount; a decimal string, since `parseInt` consumes it. */
+  amount?: { amount?: string };
+}
+
+/** A 1.8.x call order (only the fields the weighting reads). */
+interface CallOrderLike {
+  borrower?: ObjectId;
+  collateral?: { amount?: Int64 };
+}
+
+/** One recipient parsed from pasted text or an uploaded file. */
+interface AirdropRecipient {
+  account: string;
+  amount?: number;
+}
+
+/** Intermediate row produced while parsing a recipient list. */
+interface RawRecipientRow {
+  account: string | undefined;
+  amount?: number;
+}
+
+/**
+ * One non-array row of a pasted/uploaded JSON recipient list.  This is raw
+ * JSON, so the fields stay `unknown` until the parser coerces them.
+ */
+type RecipientJsonScalar =
+  | string
+  | { account?: unknown; amount?: unknown; [key: string]: unknown };
+
+/** One row of a pasted/uploaded JSON recipient list (a tuple or a scalar). */
+type RecipientJsonRow = unknown[] | RecipientJsonScalar;
+
+/** Result of {@link parseRecipients}. */
+interface ParsedRecipients {
+  recipients: AirdropRecipient[];
+  errors: string[];
+  warnings: string[];
+}
+
+/** A recipient amount after conversion to display units and satoshis. */
+interface ComputedAmount {
+  account: string;
+  humanAmount: number;
+  satoshis: number;
+}
+
+/** Distribution mode for {@link computeAmounts}. */
+type AirdropMode = "fixed" | "equal" | "custom";
+
+/** Options for {@link computeAmounts}. */
+interface ComputeAmountsOptions {
+  fixedAmount?: number;
+  totalAmount?: number;
+  precision: number;
+}
+
+/** Serialized size model of a transfer operation vs the transaction header. */
+interface ByteModel {
+  perOp: number;
+  header: number;
+}
+
+/** One entry of the offline fee schedule (`{ id, data }` pairs from fees.json). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: {
+    fee?: number;
+    price_per_kbyte?: number;
+    [key: string]: unknown;
+  } | null;
+  [key: string]: unknown;
+}
+
+/** Transfer base fee and per-kbyte price, in core-asset satoshis. */
+interface TransferFeeRates {
+  fee: number;
+  pricePerKbyte: number;
+}
+
+/** A transfer operation ready for serialization. */
+interface TransferOperation {
+  fee: { amount: number; asset_id: string };
+  from: string;
+  to: string;
+  amount: { amount: string; asset_id: string };
+  extensions: Record<string, never>;
+}
 
 // Maximum ticket number in the [0,1023]³ cube.  Coordinates are packed with a
 // 3-D Morton (Z-order) curve: 30 bits total, 10 bits per axis (x→bits 0,3,6…,
@@ -22,25 +179,25 @@ const CUBE_TICKETS = 1073741823;
  * @param {number[]} weights
  * @returns {number[]}
  */
-function apportion(total: any, weights: any) {
+function apportion(total: number, weights: readonly number[]): number[] {
   const N = weights.length;
   if (N === 0) return [];
-  const wsum = weights.reduce((s: any, w: any) => s + Math.max(0, w), 0);
+  const wsum = weights.reduce((s, w) => s + Math.max(0, w), 0);
   if (wsum <= 0) {
     // No meaningful weights: spread as evenly as possible.
     const base = Math.floor(total / N);
-    const parts = new Array(N).fill(base);
+    const parts: number[] = new Array(N).fill(base);
     let rem = total - base * N;
     for (let i = 0; i < rem; i++) parts[i] += 1;
     return parts;
   }
-  const quota = weights.map((w: any) => (Math.max(0, w) / wsum) * total);
-  const floorQ = quota.map((q: any) => Math.floor(q));
-  const allocated = floorQ.reduce((s: any, q: any) => s + q, 0);
+  const quota = weights.map((w) => (Math.max(0, w) / wsum) * total);
+  const floorQ = quota.map((q) => Math.floor(q));
+  const allocated = floorQ.reduce((s, q) => s + q, 0);
   const leftover = total - allocated;
   const order = quota
-    .map((q: any, i: any) => ({ i, frac: q - Math.floor(q) }))
-    .sort((a: any, b: any) => b.frac - a.frac);
+    .map((q, i) => ({ i, frac: q - Math.floor(q) }))
+    .sort((a, b) => b.frac - a.frac);
   for (let k = 0; k < leftover; k++) floorQ[order[k].i] += 1;
   return floorQ;
 }
@@ -57,11 +214,11 @@ function apportion(total: any, weights: any) {
  * @param {number} min
  * @returns {number[]}
  */
-function apportionWithMin(total: any, weights: any, min: any) {
+function apportionWithMin(total: number, weights: readonly number[], min: number): number[] {
   const N = weights.length;
   if (N === 0) return [];
   if (N * min > total) return apportion(total, weights);
-  const parts = new Array(N).fill(min);
+  const parts: number[] = new Array(N).fill(min);
   const extra = apportion(total - N * min, weights);
   for (let i = 0; i < N; i++) parts[i] += extra[i];
   return parts;
@@ -79,10 +236,10 @@ function apportionWithMin(total: any, weights: any, min: any) {
  *
  * @param {Array<{amount:number, range:{from:number,to:number}}>} leaderboard
  */
-function normalizeRangesToCube(leaderboard: any) {
+function normalizeRangesToCube(leaderboard: LeaderboardEntry[]): void {
   const N = leaderboard.length;
   if (N === 0) return;
-  const weights = leaderboard.map((a: any) => Math.max(0, Number(a.amount) || 0));
+  const weights = leaderboard.map((a) => Math.max(0, Number(a.amount) || 0));
   const parts = apportionWithMin(CUBE_TICKETS, weights, 1);
   let from = 0;
   for (let i = 0; i < N; i++) {
@@ -104,17 +261,23 @@ function normalizeRangesToCube(leaderboard: any) {
  * @param {string} [specificNode]
  * @returns {Promise<Array<{id:string,name:string,ltm:boolean,votes:string[],balances:Array<{asset_id:string,amount:string}>,raw:object}>>}
  */
-async function enrichPool(accountIDs: any, chain: any, specificNode: any) {
-  const enriched = [];
+async function enrichPool(
+  accountIDs: string[],
+  chain: string,
+  specificNode?: string | null,
+): Promise<EnrichedAccount[]> {
+  const enriched: EnrichedAccount[] = [];
   const batches = sliceIntoChunks(accountIDs, 20);
   for (const batch of batches) {
     const results = await Promise.all(
-      batch.map(async (id: any) => {
+      batch.map(async (id) => {
         try {
-          const resp = await getFullAccountDetails(chain, id, specificNode);
-          const pair = resp && (resp as any)[0];
-          let account;
-          let extra: any = {};
+          const resp = await getFullAccountDetails(chain, id, specificNode) as
+            | FullAccountPair[]
+            | undefined;
+          const pair = resp && resp[0];
+          let account: FullAccountResponse | undefined;
+          let extra: FullAccountResponse = {};
           if (Array.isArray(pair)) {
             account = pair[0];
             extra = pair[1] || {};
@@ -127,7 +290,7 @@ async function enrichPool(accountIDs: any, chain: any, specificNode: any) {
           if (!account || !account.id) return null;
 
           const balances = (extra.balances || account.balances || []).map(
-            (b: any) => ({
+            (b) => ({
               asset_id: b.asset_type,
               amount: b.balance,
             }),
@@ -152,7 +315,7 @@ async function enrichPool(accountIDs: any, chain: any, specificNode: any) {
         }
       }),
     );
-    enriched.push(...results.filter(Boolean));
+    enriched.push(...(results.filter(Boolean) as EnrichedAccount[]));
   }
   return enriched;
 }
@@ -168,12 +331,15 @@ async function enrichPool(accountIDs: any, chain: any, specificNode: any) {
  * @param {string|null} weightAssetId if set, weight = balance of this asset
  * @returns {Array<{id:string,name:string,amount:number,range:{from:number,to:number},votes:string[],balances:Array,ltm:boolean}>}
  */
-function buildLeaderboard(accounts: any, weightAssetId = null) {
-  const leaderboard = [];
+function buildLeaderboard(
+  accounts: EnrichedAccount[],
+  weightAssetId: ObjectId | null = null,
+): LeaderboardEntry[] {
+  const leaderboard: LeaderboardEntry[] = [];
   for (const acc of accounts) {
     let weight = 1;
     if (weightAssetId) {
-      const bal = acc.balances.find((b: any) => b.asset_id === weightAssetId);
+      const bal = acc.balances.find((b) => b.asset_id === weightAssetId);
       weight = bal ? Number(bal.amount) : 0;
       if (!Number.isFinite(weight) || weight < 0) weight = 0;
     }
@@ -201,8 +367,8 @@ function buildLeaderboard(accounts: any, weightAssetId = null) {
  * @param {Array<{id:string,name?:string,weight:number,ltm?:boolean,votes?:string[],balances?:Array}>} entries
  * @returns {Array}
  */
-function buildLeaderboardFromEntries(entries: any) {
-  const leaderboard = [];
+function buildLeaderboardFromEntries(entries: LeaderboardSourceEntry[]): LeaderboardEntry[] {
+  const leaderboard: LeaderboardEntry[] = [];
   for (const e of entries) {
     const w = Math.max(Number(e.weight) || 0, 0);
     leaderboard.push({
@@ -224,9 +390,9 @@ function buildLeaderboardFromEntries(entries: any) {
  * Effective (weighted) ticket amount, mirroring the reference app. Locks are
  * multiplied so longer locks count for more of the leaderboard range.
  */
-function effectiveTicketAmount(ticket: any) {
+function effectiveTicketAmount(ticket: TicketLike): number {
   const type = ticket.target_type || ticket.current_type;
-  let amt = parseInt(ticket.amount && ticket.amount.amount ? ticket.amount.amount : 0, 10);
+  let amt = parseInt(ticket.amount && ticket.amount.amount ? ticket.amount.amount : 0 as unknown as string, 10);
   if (type === "lock_180_days") amt *= 2;
   else if (type === "lock_360_days") amt *= 4;
   else if (type === "lock_720_days") amt *= 8;
@@ -240,7 +406,7 @@ function effectiveTicketAmount(ticket: any) {
  * Build a leaderboard weighted by Bitshares ticket locks.
  * @param {Array} tickets objects from list_tickets (1.18.x)
  */
-function buildTicketLeaderboard(tickets: any) {
+function buildTicketLeaderboard(tickets: readonly TicketLike[]): LeaderboardEntry[] {
   const byAccount: Record<string, number> = {};
   for (const tk of tickets) {
     if (!tk || !tk.account) continue;
@@ -261,7 +427,7 @@ function buildTicketLeaderboard(tickets: any) {
  * is a 1.8.x object with a `borrower` account and `collateral` amount.
  * @param {Array} callOrders call order objects
  */
-function buildCallOrderLeaderboard(callOrders: any) {
+function buildCallOrderLeaderboard(callOrders: readonly CallOrderLike[]): LeaderboardEntry[] {
   const byAccount: Record<string, number> = {};
   for (const co of callOrders) {
     if (!co || !co.borrower) continue;
@@ -289,10 +455,10 @@ function buildCallOrderLeaderboard(callOrders: any) {
  * @param {string} input raw text
  * @returns {{recipients: Array<{account:string, amount?:number}>, errors: string[], warnings: string[]}}
  */
-function parseRecipients(input: any) {
-  const recipients: any[] = [];
-  const errors: any[] = [];
-  const warnings: any[] = [];
+function parseRecipients(input: string): ParsedRecipients {
+  const recipients: AirdropRecipient[] = [];
+  const errors: string[] = [];
+  const warnings: string[] = [];
 
   if (!input || !input.trim()) {
     return { recipients, errors: ["Empty recipient list"], warnings };
@@ -301,10 +467,11 @@ function parseRecipients(input: any) {
   const trimmed = input.trim();
   const looksLikeJson = trimmed.startsWith("[") || trimmed.startsWith("{");
 
-  let rawRows = [];
+  let rawRows: RawRecipientRow[] = [];
   if (looksLikeJson) {
     try {
-      const parsed = JSON.parse(trimmed);
+      // Raw JSON: a row is a tuple, a bare account string or an object.
+      const parsed = JSON.parse(trimmed) as RecipientJsonRow[] | RecipientJsonScalar;
       const arr = Array.isArray(parsed) ? parsed : [parsed];
       rawRows = arr.map((row) => {
         if (Array.isArray(row)) return { account: String(row[0]), amount: row[1] !== undefined ? Number(row[1]) : undefined };
@@ -321,7 +488,7 @@ function parseRecipients(input: any) {
       const clean = line.trim();
       if (!clean || clean.startsWith("#")) continue;
       // split on comma, tab or whitespace
-      const parts = clean.split(/[\s,;\t]+/).filter((p: any) => p.length);
+      const parts = clean.split(/[\s,;\t]+/).filter((p) => p.length);
       if (!parts.length) continue;
       const account = parts[0];
       const amount = parts[1] !== undefined && parts[1] !== "" ? Number(parts[1]) : undefined;
@@ -329,7 +496,7 @@ function parseRecipients(input: any) {
     }
   }
 
-  const seen = new Map();
+  const seen = new Map<string, boolean>();
   for (const row of rawRows) {
     const account = (row.account || "").trim();
     if (!account) continue;
@@ -337,8 +504,8 @@ function parseRecipients(input: any) {
       errors.push(`Invalid account id: ${account}`);
       continue;
     }
-    let amount;
-    if (row.amount !== undefined && (row.amount as any) !== "" && !Number.isNaN(row.amount)) {
+    let amount: number | undefined;
+    if (row.amount !== undefined && (row.amount as number | string) !== "" && !Number.isNaN(row.amount)) {
       amount = Number(row.amount);
       if (amount <= 0) {
         errors.push(`Amount must be greater than 0 for ${account}`);
@@ -368,8 +535,8 @@ function parseRecipients(input: any) {
  * @param {number} size
  * @returns {Array<Array>}
  */
-function sliceIntoChunks(arr: any, size: any) {
-  const chunks = [];
+function sliceIntoChunks<T>(arr: readonly T[], size: number): T[][] {
+  const chunks: T[][] = [];
   const safeSize = Math.max(1, Math.floor(size));
   for (let i = 0; i < arr.length; i += safeSize) {
     chunks.push(arr.slice(i, i + safeSize));
@@ -383,9 +550,9 @@ function sliceIntoChunks(arr: any, size: any) {
  * network) so we can compute how many recipients fit per transaction.
  * @returns {Promise<{perOp: number, header: number}>}
  */
-let _byteModelCache: any = null;
+let _byteModelCache: ByteModel | null = null;
 // @lat: [[lib#Airdrop engine]]
-async function estimateTransferByteModel() {
+async function estimateTransferByteModel(): Promise<ByteModel> {
   if (_byteModelCache) return _byteModelCache;
   const { default: TransactionBuilder } = await import("../bts/chain/TransactionBuilder");
   const mk = () => ({
@@ -396,7 +563,7 @@ async function estimateTransferByteModel() {
     extensions: {},
   });
 
-  const build = async (count: any) => {
+  const build = async (count: number) => {
     const tr = new TransactionBuilder();
     for (let i = 0; i < count; i++) tr.add_type_operation("transfer", mk());
     tr.expiration = 1;
@@ -420,7 +587,7 @@ async function estimateTransferByteModel() {
  * @param {number} count
  * @returns {Promise<number>}
  */
-async function estimateBatchBytes(count: any) {
+async function estimateBatchBytes(count: number): Promise<number> {
   const model = await estimateTransferByteModel();
   return model.header + model.perOp * count;
 }
@@ -433,7 +600,7 @@ async function estimateBatchBytes(count: any) {
  * @param {number} [safety=0.95] fraction of maxBytes to actually use
  * @returns {number}
  */
-function maxRecipientsPerTx(maxBytes: any, model: any, safety = 0.95) {
+function maxRecipientsPerTx(maxBytes: number, model: ByteModel | null, safety = 0.95): number {
   if (!maxBytes || !model || model.perOp <= 0) return 1;
   const usable = Math.floor(maxBytes * safety) - model.header;
   if (usable <= 0) return 1;
@@ -446,8 +613,8 @@ function maxRecipientsPerTx(maxBytes: any, model: any, safety = 0.95) {
  * @param {Array<{id:number, data:{fee?:number, price_per_kbyte?:number}}>} globalParams
  * @returns {{fee:number, pricePerKbyte:number}}
  */
-function getTransferFeeSat(globalParams: any) {
-  const found = (globalParams || []).find((x: any) => x.id === 0);
+function getTransferFeeSat(globalParams: readonly FeeScheduleEntry[] | null | undefined): TransferFeeRates {
+  const found = (globalParams || []).find((x) => x.id === 0);
   if (!found || !found.data) return { fee: 0, pricePerKbyte: 0 };
   return {
     fee: found.data.fee || 0,
@@ -464,7 +631,7 @@ function getTransferFeeSat(globalParams: any) {
  * @param {number} bytes
  * @returns {number}
  */
-function estimateBatchFeeSat(batchSize: any, transferFeeSat: any, pricePerKbyteSat: any, bytes: any) {
+function estimateBatchFeeSat(batchSize: number, transferFeeSat: number, pricePerKbyteSat: number, bytes: number): number {
   const perOpFee = batchSize * transferFeeSat;
   const kbyteFee = pricePerKbyteSat * Math.ceil(bytes / 1000);
   return perOpFee + kbyteFee;
@@ -481,14 +648,14 @@ function estimateBatchFeeSat(batchSize: any, transferFeeSat: any, pricePerKbyteS
  * @param {{fixedAmount?:number, totalAmount?:number, precision:number}} opts
  * @returns {Array<{account:string, humanAmount:number, satoshis:number}>}
  */
-function computeAmounts(recipients: any, mode: any, opts: any) {
+function computeAmounts(recipients: readonly AirdropRecipient[], mode: AirdropMode, opts: ComputeAmountsOptions): ComputedAmount[] {
   const precision = opts.precision || 0;
   const factor = 10 ** precision;
-  const round = (v: any) => Math.round(v * factor) / factor;
+  const round = (v: number) => Math.round(v * factor) / factor;
 
   if (mode === "fixed") {
     const amt = Number(opts.fixedAmount) || 0;
-    return recipients.map((r: any) => ({
+    return recipients.map((r) => ({
       account: r.account,
       humanAmount: amt,
       satoshis: Math.round(amt * factor),
@@ -501,7 +668,7 @@ function computeAmounts(recipients: any, mode: any, opts: any) {
     if (n === 0) return [];
     const each = Math.floor((total / n) * factor) / factor;
     const remainder = round(total - each * n);
-    return recipients.map((r: any, i: any) => {
+    return recipients.map((r, i) => {
       const amt = i === 0 ? round(each + remainder) : each;
       return {
         account: r.account,
@@ -512,7 +679,7 @@ function computeAmounts(recipients: any, mode: any, opts: any) {
   }
 
   // custom
-  return recipients.map((r: any) => {
+  return recipients.map((r) => {
     const amt = Number(r.amount) || 0;
     return {
       account: r.account,
@@ -530,8 +697,8 @@ function computeAmounts(recipients: any, mode: any, opts: any) {
  * @param {Array<{account:string, satoshis:number}>} batch
  * @returns {Array<object>}
  */
-function buildTransferOps(senderId: any, assetId: any, batch: any) {
-  return batch.map((r: any) => ({
+function buildTransferOps(senderId: string, assetId: string, batch: readonly { account: string; satoshis: number }[]): TransferOperation[] {
+  return batch.map((r) => ({
     fee: { amount: 0, asset_id: "1.3.0" },
     from: senderId,
     to: r.account,

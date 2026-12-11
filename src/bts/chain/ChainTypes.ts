@@ -1,5 +1,15 @@
 // @lat: [[bts-chain#Object model helpers]]
-let ChainTypes: any = {};
+/** Protocol enums shared across chain, serializer and UI code. */
+interface ChainTypesRegistry {
+    reserved_spaces: Record<string, number>;
+    object_type: Record<string, number>;
+    impl_object_type: Record<string, number>;
+    vote_type: Record<string, number>;
+    operations: Record<string, number>;
+    ticket_type: Record<string, number>;
+}
+
+let ChainTypes = {} as ChainTypesRegistry;
 
 ChainTypes.reserved_spaces = {
     relative_protocol_ids: 0,

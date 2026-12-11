@@ -26,6 +26,8 @@ import {
   Percent,
   Receipt,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
+import type { TFunction } from "i18next";
 
 import {
   Card,
@@ -52,6 +54,100 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { humanReadableFloat } from "@/lib/common.ts";
 import { opTypes, operationTypes } from "@/lib/opTypes.ts";
+import type { CommitteeMember } from "@/types/chain";
+
+/** Scalar value as it arrives over JSON-RPC; 64-bit ints may be strings. */
+type ChainValue = string | number | boolean | null | undefined;
+
+/** Field type tag driving display/parse behavior. */
+type FieldType =
+  | "uint8"
+  | "uint16"
+  | "uint32"
+  | "int64"
+  | "bts"
+  | "percent"
+  | "bool";
+
+/** One scalar parameter row in the form. */
+interface ScalarField {
+  key: string;
+  section: string;
+  type: FieldType;
+  min?: number;
+  max?: number;
+}
+
+/** One extension-option row (HTLC / custom authority). */
+interface ExtensionField {
+  key: string;
+  type: FieldType;
+}
+
+/** One fee-schedule row: field name -> raw amount. */
+type FeeParams = Record<string, ChainValue>;
+
+/** `current_fees` container of the 2.0.0 object. */
+interface CurrentFees {
+  parameters?: [number, FeeParams | null][];
+  scale?: ChainValue;
+}
+
+/** Extension flags carried by `chain_parameters`. */
+interface ParameterExtensions {
+  [key: string]: unknown;
+  updatable_htlc_options?: Record<string, ChainValue>;
+  custom_authority_options?: Record<string, ChainValue>;
+  market_fee_network_percent?: ChainValue;
+  maker_fee_discount_percent?: ChainValue;
+}
+
+/**
+ * The 2.0.0 parameters object: known fields plus the open-ended scalars added
+ * across hardforks (kept as `unknown` until normalized).
+ */
+type ChainParams = Record<string, unknown> & {
+  current_fees?: CurrentFees;
+  extensions?: ParameterExtensions;
+};
+
+/** `2.0.0` global properties object as fetched here. */
+interface GlobalPropsObject {
+  [key: string]: unknown;
+  parameters?: ChainParams;
+  pending_parameters?: ChainParams;
+  active_committee_members?: string[];
+}
+
+/** Group enable switches for the extension sections. */
+interface ExtEnabled {
+  htlc: boolean;
+  customAuth: boolean;
+  marketFee: boolean;
+  makerDiscount: boolean;
+}
+
+/** One row of the proposed-changes diff. */
+interface DiffRow {
+  label: string;
+  oldV: string;
+  newV: string;
+}
+
+/** Parsed form value: number for numeric fields, boolean for bool fields. */
+type ParsedValue = number | boolean;
+
+/** Result of the parse/validate pass over the form. */
+interface ValidationState {
+  parsed: Record<string, ParsedValue>;
+  errors: Record<string, string[]>;
+  extParsed?: Record<string, number>;
+  feeParsed: Record<string, Record<string, number>>;
+  feeErrors: Record<string, string>;
+  valid: boolean;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // Operation ids the chain emits itself (fill_order, balance settlement
 // cancels, FBA payouts, bid executions, HTLC redeemed/refund, expired credit
@@ -68,7 +164,7 @@ const GRAPHENE_100_PERCENT = 10000;
 // type: uint8 | uint16 | uint32 | int64 | bts | percent | bool
 // bts: human BTS <-> blockchain int (precision 5)
 // percent: human % <-> uint16 (x100)
-const SCALAR_FIELDS = [
+const SCALAR_FIELDS: ScalarField[] = [
   { key: "block_interval", section: "timing", type: "uint8", min: 1, max: 30 },
   { key: "maintenance_interval", section: "timing", type: "uint32", min: 1 },
   { key: "maintenance_skip_slots", section: "timing", type: "uint8" },
@@ -122,7 +218,7 @@ const SCALAR_FIELDS = [
   { key: "allow_non_member_whitelists", section: "voting", type: "bool" },
 ];
 
-const SECTIONS = [
+const SECTIONS: string[] = [
   "timing",
   "sizes",
   "witness",
@@ -137,12 +233,12 @@ const SECTIONS = [
   "fees",
 ];
 
-const HTLC_FIELDS = [
+const HTLC_FIELDS: ExtensionField[] = [
   { key: "max_timeout_secs", type: "uint32" },
   { key: "max_preimage_size", type: "uint32" },
 ];
 
-const CUSTOM_AUTH_FIELDS = [
+const CUSTOM_AUTH_FIELDS: ExtensionField[] = [
   { key: "max_custom_authority_lifetime_seconds", type: "uint32" },
   { key: "max_custom_authorities_per_account", type: "uint32" },
   { key: "max_custom_authorities_per_account_op", type: "uint32" },
@@ -152,7 +248,7 @@ const CUSTOM_AUTH_FIELDS = [
 // Protocol defaults used to seed the custom-authority form when the group is
 // enabled but absent on chain (core struct initializers). HTLC / market /
 // maker groups have no core defaults, so those stay empty-and-required.
-const CUSTOM_AUTH_DEFAULTS = {
+const CUSTOM_AUTH_DEFAULTS: Record<string, number> = {
   max_custom_authority_lifetime_seconds: 2592000,
   max_custom_authorities_per_account: 10,
   max_custom_authorities_per_account_op: 10,
@@ -181,7 +277,7 @@ const INT_FEE_KEYS = new Set(["price_per_kbyte", "price_per_output"]);
 const KNOWN_FEE_KEYS = [...BTS_FEE_KEYS, ...INT_FEE_KEYS];
 
 // @lat: [[ui-components#Governance components]]
-function editableFeeKeys(params: any) {
+function editableFeeKeys(params: FeeParams | null) {
   if (!params) return [];
   return KNOWN_FEE_KEYS.filter((k) => params[k] !== undefined);
 }
@@ -191,7 +287,7 @@ function editableFeeKeys(params: any) {
 // prefilled so the user never faces an empty "required" field for something
 // the chain never had; keeping it counts as an explicit change (shown in the
 // diff as "— → default") since submitting would newly set it on chain.
-const PROTOCOL_DEFAULTS = {
+const PROTOCOL_DEFAULTS: Record<string, number | boolean> = {
   block_interval: 5,
   maintenance_interval: 86400,
   maintenance_skip_slots: 3,
@@ -222,7 +318,7 @@ const PROTOCOL_DEFAULTS = {
 };
 
 // @lat: [[ui-components#Governance components]]
-function parseUint(str: any, max: any) {
+function parseUint(str: unknown, max: number) {
   if (typeof str !== "string" || !INT_RE.test(str.trim())) return null;
   const v = Number(str.trim());
   if (!Number.isSafeInteger(v) || v < 0 || v > max) return null;
@@ -230,7 +326,7 @@ function parseUint(str: any, max: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function parseBTS(str: any) {
+function parseBTS(str: unknown) {
   // Exact decimal parsing (no float round-trip): "1206523.55825" -> 120652355825.
   // Float math (Number(str) * 100000) can land ±1 unit off for large values,
   // producing phantom diffs with identical display strings.
@@ -243,7 +339,7 @@ function parseBTS(str: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function parsePercent(str: any, maxUnits = GRAPHENE_100_PERCENT) {
+function parsePercent(str: unknown, maxUnits = GRAPHENE_100_PERCENT) {
   if (typeof str !== "string" || !PERCENT_RE.test(str.trim())) return null;
   const v = Math.round(Number(str.trim()) * 100);
   if (!Number.isSafeInteger(v) || v < 0 || v > maxUnits) return null;
@@ -251,16 +347,16 @@ function parsePercent(str: any, maxUnits = GRAPHENE_100_PERCENT) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function toDisplay(type: any, chainValue: any) {
+function toDisplay(type: FieldType, chainValue: unknown): string | boolean {
   if (chainValue === null || chainValue === undefined) return "";
-  if (type === "bts") return String(humanReadableFloat(chainValue, 5));
-  if (type === "percent") return String(chainValue / 100);
+  if (type === "bts") return String(humanReadableFloat(chainValue as number, 5));
+  if (type === "percent") return String((chainValue as number) / 100);
   if (type === "bool") return !!chainValue;
   return String(chainValue);
 }
 
 // @lat: [[ui-components#Governance components]]
-function toChain(type: any, str: any) {
+function toChain(type: FieldType, str: string): number | null {
   if (type === "uint8") return parseUint(str, UINT8_MAX);
   if (type === "uint16") return parseUint(str, UINT16_MAX);
   if (type === "uint32") return parseUint(str, UINT32_MAX);
@@ -276,7 +372,7 @@ function toChain(type: any, str: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function normalizeChainNumber(v: any) {
+function normalizeChainNumber(v: unknown): ChainValue {
   // get_objects returns >32-bit ints as strings ("120652355825"). Normalize
   // to numbers once at ingest so strict comparisons (dirty checks, diffs)
   // don't flag identical values as changed.
@@ -285,11 +381,11 @@ function normalizeChainNumber(v: any) {
     const n = Number(v);
     if (Number.isSafeInteger(n)) return n;
   }
-  return v;
+  return v as ChainValue;
 }
 
 // @lat: [[ui-components#Governance components]]
-function normalizeChainParams(params: any) {
+function normalizeChainParams(params: ChainParams): ChainParams {
   const out = { ...params };
   SCALAR_FIELDS.forEach((f) => {
     if (f.type === "bool" || params[f.key] === undefined) return;
@@ -300,7 +396,7 @@ function normalizeChainParams(params: any) {
     const e = { ...ext };
     ["updatable_htlc_options", "custom_authority_options"].forEach((k) => {
       if (e[k] && typeof e[k] === "object") {
-        const o = { ...e[k] };
+        const o = { ...e[k] } as Record<string, unknown>;
         Object.keys(o).forEach((field) => {
           o[field] = normalizeChainNumber(o[field]);
         });
@@ -319,7 +415,7 @@ function normalizeChainParams(params: any) {
     out.current_fees = {
       ...cf,
       scale: cf.scale !== undefined ? normalizeChainNumber(cf.scale) : cf.scale,
-      parameters: cf.parameters.map(([opId, feeParams]: any) => {
+      parameters: cf.parameters.map(([opId, feeParams]) => {
         if (!feeParams || typeof feeParams !== "object")
           return [opId, feeParams];
         const np = { ...feeParams };
@@ -334,17 +430,21 @@ function normalizeChainParams(params: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function buildInitialState(chainParams: any) {
-  const next: any = {};
+function buildInitialState(chainParams: ChainParams): {
+  inputs: Record<string, string | boolean>;
+  feeInputs: Record<string, Record<string, string>>;
+  extEnabled: ExtEnabled;
+} {
+  const next: Record<string, string | boolean> = {};
   SCALAR_FIELDS.forEach((f) => {
     const original = chainParams[f.key];
     if (f.type === "bool") {
       next[f.key] =
-        original === undefined ? !!(PROTOCOL_DEFAULTS as any)[f.key] : !!original;
+        original === undefined ? !!PROTOCOL_DEFAULTS[f.key] : !!original;
     } else {
       next[f.key] =
         original === undefined
-          ? toDisplay(f.type, (PROTOCOL_DEFAULTS as any)[f.key])
+          ? toDisplay(f.type, PROTOCOL_DEFAULTS[f.key])
           : toDisplay(f.type, original);
     }
   });
@@ -360,25 +460,25 @@ function buildInitialState(chainParams: any) {
   next["market.market_fee_network_percent"] =
     ext.market_fee_network_percent !== undefined &&
     ext.market_fee_network_percent !== null
-      ? String(ext.market_fee_network_percent / 100)
+      ? String((ext.market_fee_network_percent as number) / 100)
       : "";
   next["maker_fee_discount_percent"] =
     ext.maker_fee_discount_percent !== undefined &&
     ext.maker_fee_discount_percent !== null
-      ? String(ext.maker_fee_discount_percent / 100)
+      ? String((ext.maker_fee_discount_percent as number) / 100)
       : "";
 
-  const fees: any = {};
+  const fees: Record<string, Record<string, string>> = {};
   // Only rows carrying known fee keys are editable. Empty structs ({}: any,
   // e.g. virtual ops, balance_claim) and unknown future shapes have nothing
   // settable — inventing keys would corrupt the struct, so those rows stay
   // read-only and pass through untouched.
-  (chainParams.current_fees?.parameters ?? []).forEach(([opId, params]: any) => {
-    const row: any = {};
+  (chainParams.current_fees?.parameters ?? []).forEach(([opId, params]) => {
+    const row: Record<string, string> = {};
     editableFeeKeys(params).forEach((k) => {
       row[k] = BTS_FEE_KEYS.has(k)
-        ? String(humanReadableFloat(params[k], 5))
-        : String(params[k]);
+        ? String(humanReadableFloat(params![k] as number, 5))
+        : String(params![k]);
     });
     if (Object.keys(row).length) fees[opId] = row;
   });
@@ -401,34 +501,42 @@ function buildInitialState(chainParams: any) {
 
 // Top accent bar per section: A1→A2, A2→A3, A3→A1 rotation. Full literal
 // class strings — Tailwind cannot build them dynamically.
-const SECTION_BAR = {
+const SECTION_BAR: Record<number, string> = {
   1: "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))]",
   2: "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))]",
   3: "bg-gradient-to-r from-[hsl(var(--accent-3))] to-[hsl(var(--accent-1))]",
 };
 
+/** Props for one tinted section card. */
+interface SectionCardProps {
+  title: string;
+  accent?: number;
+  Icon?: LucideIcon;
+  children: React.ReactNode;
+}
+
 // @lat: [[ui-components#Governance components]]
-function SectionCard({ title, accent = 1, Icon, children }: any) {  return (
+function SectionCard({ title, accent = 1, Icon, children }: SectionCardProps) {  return (
     <Card className="relative overflow-hidden border-border bg-card/60 backdrop-blur-xl shadow-lg shadow-black/20 gap-0">
-      <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1", (SECTION_BAR as any)[accent] ?? SECTION_BAR[1])} />
+      <div aria-hidden="true" className={cn("absolute inset-x-0 top-0 h-1", SECTION_BAR[accent] ?? SECTION_BAR[1])} />
       <CardHeader className="pb-2">
         <CardTitle className="text-base flex items-center gap-2">
           {Icon ? (
             <span
               className={cn(
                 "flex items-center justify-center w-7 h-7 rounded-lg shrink-0",
-                (SECTION_TINT as any)[accent]?.chip ?? SECTION_TINT[1].chip
+                SECTION_TINT[accent]?.chip ?? SECTION_TINT[1].chip
               )}
             >
               <Icon
                 className={cn(
                   "h-4 w-4",
-                  (SECTION_TINT as any)[accent]?.icon ?? SECTION_TINT[1].icon
+                  SECTION_TINT[accent]?.icon ?? SECTION_TINT[1].icon
                 )}
               />
             </span>
           ) : null}
-          <span className={(SECTION_TINT as any)[accent]?.title ?? SECTION_TINT[1].title}>
+          <span className={SECTION_TINT[accent]?.title ?? SECTION_TINT[1].title}>
             {title}
           </span>
         </CardTitle>
@@ -442,7 +550,10 @@ function SectionCard({ title, accent = 1, Icon, children }: any) {  return (
 
 // Section identity: icon + accent rotation (A1/A2/A3 cycling). Full literal
 // class strings — Tailwind cannot build them dynamically.
-const SECTION_TINT = {
+const SECTION_TINT: Record<
+  number,
+  { chip: string; icon: string; title: string }
+> = {
   1: {
     chip: "bg-[hsl(var(--accent-1)/0.15)]",
     icon: "text-[hsl(var(--accent-1-fg))]",
@@ -460,7 +571,7 @@ const SECTION_TINT = {
   },
 };
 
-const SECTION_STYLE = {
+const SECTION_STYLE: Record<string, { accent: number; Icon: LucideIcon }> = {
   timing: { accent: 1, Icon: Clock },
   sizes: { accent: 2, Icon: Database },
   witness: { accent: 3, Icon: Users },
@@ -477,7 +588,7 @@ const SECTION_STYLE = {
 
 // Field type chips: ints → info outline, bool → warning outline,
 // percent/BTS → success outline. Technical labels, no i18n needed.
-const TYPE_BADGE_TINT = {
+const TYPE_BADGE_TINT: Record<string, string> = {
   uint8:
     "border-[hsl(var(--accent-info)/0.3)] bg-[hsl(var(--accent-info)/0.08)] text-[hsl(var(--accent-info-fg))]",
   uint16:
@@ -493,19 +604,34 @@ const TYPE_BADGE_TINT = {
 };
 
 // @lat: [[ui-components#Governance components]]
-function TypeBadge({ type }: any) {
-  if (!type || !(TYPE_BADGE_TINT as any)[type]) return null;
+function TypeBadge({ type }: { type?: string }) {
+  if (!type || !TYPE_BADGE_TINT[type]) return null;
   return (
     <Badge
       variant="outline"
       className={cn(
         "text-[10px] px-1.5 py-0 font-mono shrink-0",
-        (TYPE_BADGE_TINT as any)[type]
+        TYPE_BADGE_TINT[type]
       )}
     >
       {type}
     </Badge>
   );
+}
+
+/** Props for one parameter input row. */
+interface ParamFieldProps {
+  fieldKey: string;
+  label: string;
+  hint?: string;
+  value: string;
+  error: string[] | null;
+  disabled: boolean;
+  readOnlyCurrent: string | null;
+  fieldType: string;
+  isDirty: boolean;
+  onChange: (key: string, value: string) => void;
+  t: TFunction;
 }
 
 const ParamField = memo(function ParamField({
@@ -520,7 +646,7 @@ const ParamField = memo(function ParamField({
   isDirty,
   onChange,
   t,
-}: any) {
+}: ParamFieldProps) {
   const hasError = error && (!Array.isArray(error) || error.length);
   return (
     <div className="rounded-xl border border-[hsl(var(--accent-1)/0.2)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.06)] to-transparent p-3 sm:p-4">
@@ -572,7 +698,7 @@ const ParamField = memo(function ParamField({
       ) : null}
     </div>
   );
-});
+}) as unknown as (props: ParamFieldProps) => React.ReactElement | null;
 
 // @lat: [[ui-components#Governance components]]
 export default function CommitteeParams() {
@@ -580,7 +706,8 @@ export default function CommitteeParams() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -591,20 +718,20 @@ export default function CommitteeParams() {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [globalProps, setGlobalProps] = useState<any>(null);
-  const [committeeList, setCommitteeList] = useState<any[]>([]);
+  const [globalProps, setGlobalProps] = useState<GlobalPropsObject | null>(null);
+  const [committeeList, setCommitteeList] = useState<CommitteeMember[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<any>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const [inputs, setInputs] = useState<any>({});
-  const [feeInputs, setFeeInputs] = useState<any>({});
-  const [extEnabled, setExtEnabled] = useState<any>({
+  const [inputs, setInputs] = useState<Record<string, string | boolean>>({});
+  const [feeInputs, setFeeInputs] = useState<Record<string, Record<string, string>>>({});
+  const [extEnabled, setExtEnabled] = useState<ExtEnabled>({
     htlc: false,
     customAuth: false,
     marketFee: false,
     makerDiscount: false,
   });
-  const [initKey, setInitKey] = useState<any>(null);
+  const [initKey, setInitKey] = useState<ChainParams | null>(null);
   const [committeeLoading, setCommitteeLoading] = useState(true);
   const [showDialog, setShowDialog] = useState(false);
 
@@ -616,12 +743,12 @@ export default function CommitteeParams() {
       setLoading(true);
       setLoadError(null);
       try {
-        const store = createObjectStore([
+        const store = createObjectStore<GlobalPropsObject[]>([
           _chain ?? "bitshares",
           JSON.stringify(["2.0.0"]),
           currentNodeUrl,
         ]);
-        store.subscribe(({data, error, loading: l}: any) => {
+        store.subscribe(({data, error, loading: l}) => {
           if (cancelled || l) return;
           setLoading(false);
           if (error || !data || !data[0] || !data[0].parameters) {
@@ -633,7 +760,7 @@ export default function CommitteeParams() {
             parameters: normalizeChainParams(data[0].parameters),
           });
         });
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
         if (!cancelled) {
           setLoading(false);
@@ -656,21 +783,21 @@ export default function CommitteeParams() {
     let cancelled = false;
     async function fetching() {
       try {
-        const store = createEveryObjectStore([
+        const store = createEveryObjectStore<CommitteeMember[]>([
           _chain ?? "bitshares",
           1,
           5,
           0,
           currentNodeUrl,
         ]);
-        store.subscribe(({data, error, loading: l}: any) => {
+        store.subscribe(({data, error, loading: l}) => {
           if (cancelled || l) return;
           if (!error && data) {
-            setCommitteeList(data.filter((x: any) => x && x.id));
+            setCommitteeList(data.filter((x) => x && x.id));
           }
           setCommitteeLoading(false);
         });
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
         if (!cancelled) setCommitteeLoading(false);
       }
@@ -730,15 +857,15 @@ export default function CommitteeParams() {
     setExtEnabled(built.extEnabled);
   };
 
-  const enableCustomAuth = (v: any) => {
-    setExtEnabled((p: any) => ({ ...p, customAuth: v }));
+  const enableCustomAuth = (v: boolean) => {
+    setExtEnabled((p) => ({ ...p, customAuth: v }));
     if (v && !(originalParams?.extensions?.custom_authority_options)) {
-      setInputs((prev: any) => {
+      setInputs((prev) => {
         const next = { ...prev };
         CUSTOM_AUTH_FIELDS.forEach((f) => {
           if (!next[`customAuth.${f.key}`]) {
             next[`customAuth.${f.key}`] = String(
-              (CUSTOM_AUTH_DEFAULTS as any)[f.key]
+              CUSTOM_AUTH_DEFAULTS[f.key]
             );
           }
         });
@@ -747,17 +874,17 @@ export default function CommitteeParams() {
     }
   };
 
-  const setInput = (key: any, value: any) =>
-    setInputs((prev: any) => ({ ...prev, [key]: value }));
+  const setInput = (key: string, value: string | boolean) =>
+    setInputs((prev) => ({ ...prev, [key]: value }));
 
-  const setFeeInput = (opId: any, field: any, value: any) =>
-    setFeeInputs((prev: any) => ({
+  const setFeeInput = (opId: string | number, field: string, value: string) =>
+    setFeeInputs((prev) => ({
       ...prev,
       [opId]: { ...prev[opId], [field]: value },
     }));
 
   // ---- parse + validate ----
-  const validation = useMemo(() => {
+  const validation = useMemo((): ValidationState => {
     if (!originalParams) {
       return {
         parsed: {},
@@ -767,11 +894,11 @@ export default function CommitteeParams() {
         valid: false,
       };
     }
-    const parsed: any = {};
-    const errors: any = {};
-    const err = (key: any, code: any, params: any = undefined) => {
+    const parsed: Record<string, ParsedValue> = {};
+    const errors: Record<string, string[]> = {};
+    const err = (key: string, code: string, params?: Record<string, unknown>) => {
       const msg = t(`CommitteeParams:err_${code}`, {
-        defaultValue: (EN_ERRORS as any)[code],
+        defaultValue: EN_ERRORS[code],
         ...params,
       });
       if (errors[key]) {
@@ -781,7 +908,7 @@ export default function CommitteeParams() {
       }
     };
 
-    const checkUint = (key: any, raw: any, max: any) => {
+    const checkUint = (key: string, raw: unknown, max: number): number | undefined => {
       if (typeof raw !== "string" || !INT_RE.test(raw.trim())) {
         err(key, "badInt");
         return undefined;
@@ -826,13 +953,13 @@ export default function CommitteeParams() {
     // chain rule: percents <= 100%
     ["reserve_percent_of_fee", "network_percent_of_fee", "lifetime_referrer_percent_of_fee"].forEach(
       (k) => {
-        if (parsed[k] !== undefined && parsed[k] > GRAPHENE_100_PERCENT) {
+        if (parsed[k] !== undefined && parsed[k] as number > GRAPHENE_100_PERCENT) {
           err(k, "badPctMax");
         }
       }
     );
 
-    const block = parsed.block_interval;
+    const block = parsed.block_interval as number | undefined;
     if (
       block !== undefined &&
       (block < 1 || block > 30)
@@ -841,8 +968,8 @@ export default function CommitteeParams() {
     }
     if (parsed.maintenance_interval !== undefined && block !== undefined) {
       if (
-        parsed.maintenance_interval <= block ||
-        parsed.maintenance_interval % block !== 0
+        parsed.maintenance_interval as number <= block ||
+        parsed.maintenance_interval as number % block !== 0
       ) {
         err("maintenance_interval", "crossMaintenance");
         err("block_interval", "crossMaintenance");
@@ -851,7 +978,7 @@ export default function CommitteeParams() {
     if (
       parsed.maximum_time_until_expiration !== undefined &&
       block !== undefined &&
-      parsed.maximum_time_until_expiration <= block
+      parsed.maximum_time_until_expiration as number <= block
     ) {
       err("maximum_time_until_expiration", "crossExpiration");
       err("block_interval", "crossExpiration");
@@ -860,8 +987,8 @@ export default function CommitteeParams() {
       parsed.maximum_proposal_lifetime !== undefined &&
       parsed.committee_proposal_review_period !== undefined &&
       block !== undefined &&
-      parsed.maximum_proposal_lifetime -
-        parsed.committee_proposal_review_period <=
+      parsed.maximum_proposal_lifetime as number -
+        (parsed.committee_proposal_review_period as number) <=
         block
     ) {
       err("maximum_proposal_lifetime", "crossLifetime");
@@ -870,20 +997,20 @@ export default function CommitteeParams() {
     }
     if (
       parsed.maximum_transaction_size !== undefined &&
-      parsed.maximum_transaction_size < 1024
+      parsed.maximum_transaction_size as number < 1024
     ) {
       err("maximum_transaction_size", "badMin", { min: 1024 });
     }
     if (
       parsed.maximum_block_size !== undefined &&
-      parsed.maximum_block_size < 5120
+      parsed.maximum_block_size as number < 5120
     ) {
       err("maximum_block_size", "badMin", { min: 5120 });
     }
     if (
       parsed.network_percent_of_fee !== undefined &&
       parsed.lifetime_referrer_percent_of_fee !== undefined &&
-      parsed.network_percent_of_fee + parsed.lifetime_referrer_percent_of_fee >
+      parsed.network_percent_of_fee as number + (parsed.lifetime_referrer_percent_of_fee as number) >
         GRAPHENE_100_PERCENT
     ) {
       err("network_percent_of_fee", "crossFeeSplit");
@@ -891,7 +1018,7 @@ export default function CommitteeParams() {
     }
 
     // extensions
-    const extParsed: any = {};
+    const extParsed: Record<string, number> = {};
     if (extEnabled.htlc) {
       HTLC_FIELDS.forEach((f) => {
         const raw = inputs[`htlc.${f.key}`] ?? "";
@@ -944,16 +1071,21 @@ export default function CommitteeParams() {
     }
 
     // fees
-    const feeParsed: any = {};
-    const feeErrors: any = {};
-    const feeErr = (opId: any, field: any, code: any, params: any = undefined) => {
+    const feeParsed: Record<string, Record<string, number>> = {};
+    const feeErrors: Record<string, string> = {};
+    const feeErr = (
+      opId: string | number,
+      field: string,
+      code: string,
+      params?: Record<string, unknown>
+    ) => {
       feeErrors[`${opId}:${field}`] = t(`CommitteeParams:err_${code}`, {
-        defaultValue: (EN_ERRORS as any)[code],
+        defaultValue: EN_ERRORS[code],
         ...params,
       });
     };
-    Object.entries(feeInputs).forEach(([opId, row]: any) => {
-      const parsedRow: any = {};
+    Object.entries(feeInputs).forEach(([opId, row]) => {
+      const parsedRow: Record<string, number> = {};
       let rowOk = true;
       Object.entries(row).forEach(([field, str]) => {
         const raw = str ?? "";
@@ -1004,8 +1136,8 @@ export default function CommitteeParams() {
   // ---- dirty check + diff ----
   const { dirty, diffRows } = useMemo(() => {
     if (!originalParams) return { dirty: false, diffRows: [] };
-    const rows: any = [];
-    const push = (label: any, oldV: any, newV: any) => {
+    const rows: DiffRow[] = [];
+    const push = (label: string, oldV: string, newV: string) => {
       if (oldV !== newV) rows.push({ label, oldV, newV });
     };
     // Baseline for change detection: the chain value when present.
@@ -1045,7 +1177,13 @@ export default function CommitteeParams() {
     });
 
     const origExt = originalParams.extensions ?? {};
-    const checkExt = (enabled: any, defLabel: any, oldObj: any, newObj: any, fmt: any) => {
+    const checkExt = (
+      enabled: boolean,
+      defLabel: string,
+      oldObj: unknown,
+      newObj: unknown,
+      fmt: (v: unknown) => string
+    ) => {
       const had = !!oldObj;
       if (enabled && !had) {
         rows.push({ label: defLabel, oldV: "—", newV: fmt(newObj) });
@@ -1076,7 +1214,7 @@ export default function CommitteeParams() {
           t("CommitteeParams:sec_htlc", { defaultValue: "HTLC options" }),
           origExt.updatable_htlc_options ?? null,
           newObj,
-          (o: any) => JSON.stringify(o)
+          (o: unknown) => JSON.stringify(o) as string
         );
       }
     }
@@ -1086,7 +1224,7 @@ export default function CommitteeParams() {
         (k) => validation.extParsed?.[k] !== undefined
       );
       const newObj = extEnabled.customAuth
-        ? Object.fromEntries(keys.map((k) => [k, validation.extParsed[k]]))
+        ? Object.fromEntries(keys.map((k) => [k, validation.extParsed![k]]))
         : null;
       if (complete || !extEnabled.customAuth) {
         checkExt(
@@ -1096,7 +1234,7 @@ export default function CommitteeParams() {
           }),
           origExt.custom_authority_options ?? null,
           newObj,
-          (o: any) => JSON.stringify(o)
+          (o: unknown) => JSON.stringify(o) as string
         );
       }
     }
@@ -1115,23 +1253,23 @@ export default function CommitteeParams() {
         } else if (!on && had) {
           rows.push({
             label: t(`CommitteeParams:f_${k}`, { defaultValue: k }),
-            oldV: `${origExt[k] / 100}%`,
+            oldV: `${(origExt[k] as number) / 100}%`,
             newV: "—",
           });
         } else if (on && had && nv !== undefined && nv !== origExt[k]) {
           rows.push({
             label: t(`CommitteeParams:f_${k}`, { defaultValue: k }),
-            oldV: `${origExt[k] / 100}%`,
+            oldV: `${(origExt[k] as number) / 100}%`,
             newV: `${nv / 100}%`,
           });
         }
       }
     );
 
-    (originalParams.current_fees?.parameters ?? []).forEach(([opId, p]: any) => {
+    (originalParams.current_fees?.parameters ?? []).forEach(([opId, p]) => {
       const fp = validation.feeParsed[opId];
       if (!fp || !p) return;
-      const name = (opTypes as any)[opId] ?? `op ${opId}`;
+      const name = opTypes[opId as keyof typeof opTypes] ?? `op ${opId}`;
       Object.entries(fp).forEach(([field, v]) => {
         if (p[field] === undefined || v === p[field]) return;
         const isBts = BTS_FEE_KEYS.has(field);
@@ -1139,8 +1277,8 @@ export default function CommitteeParams() {
           label: `${name} — ${t(`CommitteeParams:ff_${field}`, {
             defaultValue: field,
           })}`,
-          oldV: isBts ? `${humanReadableFloat(p[field], 5)} BTS` : `${p[field]}`,
-          newV: isBts ? `${humanReadableFloat(v as any, 5)} BTS` : `${v}`,
+          oldV: isBts ? `${humanReadableFloat(p[field] as number, 5)} BTS` : `${p[field]}`,
+          newV: isBts ? `${humanReadableFloat(v, 5)} BTS` : `${v}`,
         });
       });
     });
@@ -1154,12 +1292,12 @@ export default function CommitteeParams() {
   // ---- build new_parameters ----
   const newParameters = useMemo(() => {
     if (!originalParams || !validation.valid) return null;
-    const out: any = {};
+    const out: Record<string, unknown> = {};
     SCALAR_FIELDS.forEach((f) => {
       out[f.key] =
         f.type === "bool" ? !!inputs[f.key] : validation.parsed[f.key];
     });
-    const origExt =
+    const origExt: ParameterExtensions =
       originalParams.extensions &&
       typeof originalParams.extensions === "object" &&
       !Array.isArray(originalParams.extensions)
@@ -1168,35 +1306,35 @@ export default function CommitteeParams() {
     const extensions = { ...origExt };
     if (extEnabled.htlc) {
       extensions.updatable_htlc_options = {
-        max_timeout_secs: validation.extParsed.max_timeout_secs,
-        max_preimage_size: validation.extParsed.max_preimage_size,
+        max_timeout_secs: validation.extParsed!.max_timeout_secs,
+        max_preimage_size: validation.extParsed!.max_preimage_size,
       };
     } else {
       delete extensions.updatable_htlc_options;
     }
     if (extEnabled.customAuth) {
       extensions.custom_authority_options = Object.fromEntries(
-        CUSTOM_AUTH_FIELDS.map((f) => [f.key, validation.extParsed[f.key]])
+        CUSTOM_AUTH_FIELDS.map((f) => [f.key, validation.extParsed![f.key]])
       );
     } else {
       delete extensions.custom_authority_options;
     }
     if (extEnabled.marketFee) {
       extensions.market_fee_network_percent =
-        validation.extParsed.market_fee_network_percent;
+        validation.extParsed!.market_fee_network_percent;
     } else {
       delete extensions.market_fee_network_percent;
     }
     if (extEnabled.makerDiscount) {
       extensions.maker_fee_discount_percent =
-        validation.extParsed.maker_fee_discount_percent;
+        validation.extParsed!.maker_fee_discount_percent;
     } else {
       delete extensions.maker_fee_discount_percent;
     }
     out.extensions = extensions;
     out.current_fees = {
       parameters: (originalParams.current_fees?.parameters ?? []).map(
-        ([opId, p]: any) => {
+        ([opId, p]) => {
           const fp = validation.feeParsed[opId];
           if (!fp) return [opId, p];
           return [opId, { ...p, ...fp }];
@@ -1212,7 +1350,7 @@ export default function CommitteeParams() {
     return originalParams.current_fees?.parameters ?? [];
   }, [originalParams]);
 
-  const errMsg = (key: any) => validation.errors[key] ?? null;
+  const errMsg = (key: string) => validation.errors[key] ?? null;
   const readOnly = !isActiveMember;
   // Initialized once per fetched parameters object: switching chains, nodes,
   // or receiving refreshed parameters always rebuilds the form, so stale
@@ -1220,7 +1358,7 @@ export default function CommitteeParams() {
   // NOTE: must stay below the originalParams declaration (TDZ).
   const initialized = !!originalParams && initKey === originalParams;
 
-  const renderScalar = (f: any) => {
+  const renderScalar = (f: ScalarField) => {
     const label = t(`CommitteeParams:f_${f.key}`, { defaultValue: f.key });
     const hint = t(`CommitteeParams:h_${f.key}`, {
       defaultValue: "",
@@ -1278,7 +1416,7 @@ export default function CommitteeParams() {
         fieldKey={f.key}
         label={label}
         hint={hint || undefined}
-        value={inputs[f.key] ?? ""}
+        value={inputs[f.key] as string ?? ""}
         error={errMsg(f.key)}
         disabled={readOnly || !initialized || locked}
         readOnlyCurrent={currentCaption}
@@ -1432,8 +1570,8 @@ export default function CommitteeParams() {
                   title={t(`CommitteeParams:sec_${section}`, {
                     defaultValue: section,
                   })}
-                  accent={(SECTION_STYLE as any)[section]?.accent ?? 1}
-                  Icon={(SECTION_STYLE as any)[section]?.Icon}
+                  accent={SECTION_STYLE[section]?.accent ?? 1}
+                  Icon={SECTION_STYLE[section]?.Icon}
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {SCALAR_FIELDS.filter((f) => f.section === section).map(
@@ -1457,7 +1595,7 @@ export default function CommitteeParams() {
                   checked={extEnabled.htlc}
                   disabled={readOnly || !initialized}
                   onCheckedChange={(v) =>
-                    setExtEnabled((p: any) => ({ ...p, htlc: v }))
+                    setExtEnabled((p) => ({ ...p, htlc: v }))
                   }
                 />
                 {t("CommitteeParams:enableHtlc", {
@@ -1486,7 +1624,7 @@ export default function CommitteeParams() {
                       hint={t(`CommitteeParams:h_htlc_${f.key}`, {
                         defaultValue: "",
                       })}
-                      value={inputs[`htlc.${f.key}`] ?? ""}
+                      value={inputs[`htlc.${f.key}`] as string ?? ""}
                       error={errMsg(`htlc.${f.key}`)}
                       disabled={readOnly || !initialized}
                       readOnlyCurrent={(() => {
@@ -1552,7 +1690,7 @@ export default function CommitteeParams() {
                       hint={t(`CommitteeParams:h_cauth_${f.key}`, {
                         defaultValue: "",
                       })}
-                      value={inputs[`customAuth.${f.key}`] ?? ""}
+                      value={inputs[`customAuth.${f.key}`] as string ?? ""}
                       error={errMsg(`customAuth.${f.key}`)}
                       disabled={readOnly || !initialized}
                       readOnlyCurrent={(() => {
@@ -1591,7 +1729,7 @@ export default function CommitteeParams() {
                   checked={extEnabled.marketFee}
                   disabled={readOnly || !initialized}
                   onCheckedChange={(v) =>
-                    setExtEnabled((p: any) => ({ ...p, marketFee: v }))
+                    setExtEnabled((p) => ({ ...p, marketFee: v }))
                   }
                 />
                 {t("CommitteeParams:enableMarketFee", {
@@ -1620,14 +1758,14 @@ export default function CommitteeParams() {
                   hint={t("CommitteeParams:h_market_fee_network_percent", {
                     defaultValue: "",
                   })}
-                  value={inputs["market.market_fee_network_percent"] ?? ""}
+                  value={inputs["market.market_fee_network_percent"] as string ?? ""}
                   error={errMsg("market.market_fee_network_percent")}
                   disabled={readOnly || !initialized}
                   readOnlyCurrent={(() => {
                     const o =
                       originalParams.extensions?.market_fee_network_percent;
                     return o !== undefined && o !== null
-                      ? `${o / 100}%`
+                      ? `${(o as number) / 100}%`
                       : "—";
                   })()}
                   fieldType="percent"
@@ -1646,7 +1784,7 @@ export default function CommitteeParams() {
                   checked={extEnabled.makerDiscount}
                   disabled={readOnly || !initialized}
                   onCheckedChange={(v) =>
-                    setExtEnabled((p: any) => ({ ...p, makerDiscount: v }))
+                    setExtEnabled((p) => ({ ...p, makerDiscount: v }))
                   }
                 />
                 {t("CommitteeParams:enableMakerDiscount", {
@@ -1675,14 +1813,14 @@ export default function CommitteeParams() {
                   hint={t("CommitteeParams:h_maker_fee_discount_percent", {
                     defaultValue: "",
                   })}
-                  value={inputs["maker_fee_discount_percent"] ?? ""}
+                  value={inputs["maker_fee_discount_percent"] as string ?? ""}
                   error={errMsg("maker_fee_discount_percent")}
                   disabled={readOnly || !initialized}
                   readOnlyCurrent={(() => {
                     const o =
                       originalParams.extensions?.maker_fee_discount_percent;
                     return o !== undefined && o !== null
-                      ? `${o / 100}%`
+                      ? `${(o as number) / 100}%`
                       : "—";
                   })()}
                   fieldType="percent"
@@ -1730,7 +1868,7 @@ export default function CommitteeParams() {
                     </tr>
                   </thead>
                   <tbody>
-                    {feeEntries.map(([opId, params]: any) => {
+                    {feeEntries.map(([opId, params]) => {
                       const fields = editableFeeKeys(params);
                       if (!fields.length) {
                         const isVirtual = VIRTUAL_OP_IDS.has(Number(opId));
@@ -1752,7 +1890,7 @@ export default function CommitteeParams() {
                                       : undefined
                                   }
                                 >
-                                  {(opTypes as any)[opId] ?? `op ${opId}`}
+                                  {opTypes[opId as keyof typeof opTypes] ?? `op ${opId}`}
                                 </span>
                                 {isVirtual ? (
                                   <Badge
@@ -1788,7 +1926,7 @@ export default function CommitteeParams() {
                       return (
                       <tr key={opId} className="border-t border-border/40 hover:bg-[hsl(var(--accent-1)/0.04)] transition-colors">
                         <td className="p-2 font-mono text-xs align-top text-[hsl(var(--accent-1-fg))]">
-                          {(opTypes as any)[opId] ?? `op ${opId}`}
+                          {opTypes[opId as keyof typeof opTypes] ?? `op ${opId}`}
                         </td>
                         <td className="p-2">
                           <div className="flex flex-col gap-2">
@@ -1831,7 +1969,7 @@ export default function CommitteeParams() {
                                     :{" "}
                                     {orig !== undefined
                                       ? BTS_FEE_KEYS.has(field)
-                                        ? `${humanReadableFloat(orig, 5)} BTS`
+                                        ? `${humanReadableFloat(orig as number, 5)} BTS`
                                         : `${orig}`
                                       : "—"}
                                   </p>
@@ -1867,7 +2005,7 @@ export default function CommitteeParams() {
                 </h3>
               </div>
               <div className="flex flex-col gap-1.5">
-                {diffRows.map((row: any, idx: any) => (
+                {diffRows.map((row, idx) => (
                   <div
                     key={idx}
                     className="rounded-lg border border-border/60 bg-card/40 p-2.5 text-sm"
@@ -1949,10 +2087,10 @@ export default function CommitteeParams() {
           trxJSON={[{ new_parameters: newParameters }]}
           forcePropose={true}
           initialReviewPeriodSeconds={
-            originalParams.committee_proposal_review_period
+            originalParams!.committee_proposal_review_period as number
           }
           minReviewPeriodSeconds={
-            originalParams.committee_proposal_review_period
+            originalParams!.committee_proposal_review_period as number
           }
           disableQR={true}
           disableDeeplink={true}
@@ -1964,15 +2102,15 @@ export default function CommitteeParams() {
 }
 
 // @lat: [[ui-components#Governance components]]
-function fmtHuman(type: any, v: any) {
+function fmtHuman(type: FieldType, v: unknown) {
   if (v === null || v === undefined) return "—";
-  if (type === "bts") return `${humanReadableFloat(v, 5)} BTS`;
-  if (type === "percent") return `${v / 100}%`;
+  if (type === "bts") return `${humanReadableFloat(v as number, 5)} BTS`;
+  if (type === "percent") return `${(v as number) / 100}%`;
   if (type === "bool") return v ? "Yes" : "No";
   return String(v);
 }
 
-const EN_ERRORS = {
+const EN_ERRORS: Record<string, string> = {
   required: "This field is required.",
   badInt: "Enter a whole non-negative number.",
   badBts: "Enter a BTS amount (up to 5 decimals).",

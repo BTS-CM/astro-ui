@@ -1,16 +1,46 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type {
+  DynamicGlobalProperties,
+  ObjectId,
+  Timestamp,
+} from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/** `signed_block` as returned by `get_block`. */
+export interface SignedBlock {
+  previous: string;
+  timestamp: Timestamp;
+  witness: ObjectId;
+  transaction_merkle_root: string;
+  extensions: unknown[];
+  witness_signature: string;
+  transactions: unknown[];
+  block_id?: string;
+  [key: string]: unknown;
+}
+
+/** Head block plus its number, as exposed to the UI. */
+export interface CurrentBlockResult {
+  block: SignedBlock;
+  blockNumber: number;
+}
 
 // @lat: [[data-layer#Explorer and ledger]]
 // Get the latest ID for an object in the blockchain
-async function getCurrentBlock(chain: string, specificNode?: string | null) {
-  return new Promise(async (resolve, reject) => {
+async function getCurrentBlock(
+  chain: string,
+  specificNode?: string | null
+): Promise<CurrentBlockResult> {
+  return new Promise<CurrentBlockResult>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -25,18 +55,18 @@ async function getCurrentBlock(chain: string, specificNode?: string | null) {
       return resolve(
         getCurrentBlock(
           chain,
-          (chains as any)[chain].nodeList
-            .map((x: any) => x.url)
+          chains[chain as ChainKey].nodeList
+            .map((x) => x.url)
             .filter((x: string) => x !== node)[0]
         )
       );
     }
 
-    let dynamicGlobalProperties;
+    let dynamicGlobalProperties: DynamicGlobalProperties | undefined;
     try {
       dynamicGlobalProperties = await currentAPI
         .db_api()
-        .exec("get_dynamic_global_properties", []);
+        .exec<DynamicGlobalProperties>("get_dynamic_global_properties", []);
     } catch (error) {
       console.log({ error });
     }
@@ -47,11 +77,11 @@ async function getCurrentBlock(chain: string, specificNode?: string | null) {
       return;
     }
 
-    let currentBlock;
+    let currentBlock: SignedBlock | null | undefined;
     try {
       currentBlock = await currentAPI
         .db_api()
-        .exec("get_block", [dynamicGlobalProperties.head_block_number]);
+        .exec<SignedBlock | null>("get_block", [dynamicGlobalProperties.head_block_number]);
     } catch (error) {
       console.log({ error });
     }
@@ -76,7 +106,7 @@ const [createCurrentBlockStore] = nanoquery({
     const chain = args[0] as string;
     const specificNode = args[1] ? (args[1] as string) : null;
 
-    let response;
+    let response: CurrentBlockResult | undefined;
     try {
       response = await getCurrentBlock(chain, specificNode);
     } catch (error) {

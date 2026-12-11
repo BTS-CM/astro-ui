@@ -45,7 +45,17 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
+import type {
+  Asset,
+  AssetBitassetData,
+  AssetDynamicData,
+  ChainObject,
+  Int64,
+  ObjectId,
+  Price,
+} from "@/types/chain";
+import type { NftMediaEntry } from "@/components/asset-form/useDescriptionSerializer.ts";
 
 import {
   getPermissions,
@@ -67,7 +77,80 @@ import {
 } from "@/components/asset-form/index.ts";
 import SmartcoinOptionsSection from "@/components/Smartcoin/SmartcoinOptionsSection.tsx";
 
-const STEP_COLORS = {
+/** Step accent class strings (literal, so Tailwind keeps them). */
+interface StepColors {
+  icon: string;
+  badge: string;
+  border: string;
+}
+
+/** Props injected by the hosting Astro page. */
+interface CreateSmartcoinProps {
+  _assetsBTS?: Asset[];
+  _assetsTEST?: Asset[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  reward_percent?: unknown;
+  whitelist_market_fee_sharing?: unknown;
+  taker_fee_percent?: unknown;
+  skip_core_exchange_rate?: unknown;
+  new_precision?: unknown;
+}
+
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/**
+ * Asset object with the `extensions` field decoded as a field map.
+ * (`Asset` itself carries an open index signature, so `Omit` would collapse
+ * every field to `unknown`; the fields read here are restated explicitly.)
+ */
+interface EditableAsset extends ChainObject {
+  symbol: string;
+  precision: number;
+  issuer: ObjectId;
+  options: {
+    max_supply: Int64;
+    market_fee_percent: number;
+    max_market_fee: Int64;
+    issuer_permissions: number;
+    flags: number;
+    core_exchange_rate: Price;
+    whitelist_authorities: ObjectId[];
+    blacklist_authorities: ObjectId[];
+    whitelist_markets: ObjectId[];
+    blacklist_markets: ObjectId[];
+    description: string;
+    extensions: Record<string, unknown>;
+  };
+  dynamic_asset_data_id: ObjectId;
+  bitasset_data_id?: ObjectId;
+  for_liquidity_pool?: ObjectId;
+}
+
+/** Bitasset data with the on-chain extensions decoded as a field map. */
+interface EditableBitassetData extends Omit<AssetBitassetData, "options"> {
+  options: Omit<AssetBitassetData["options"], "extensions"> & {
+    extensions: Record<string, number>;
+  };
+}
+
+/** Authority entry (id plus resolved display name). */
+interface AuthorityEntry {
+  id: string;
+  name?: string;
+  [key: string]: unknown;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type AssetPickerBalances = React.ComponentProps<typeof AssetDropDown>["balances"];
+
+const STEP_COLORS: Record<number, StepColors> = {
   1: { icon: "bg-[hsl(var(--accent-1)/0.15)] text-[hsl(var(--accent-1-fg))] ring-[hsl(var(--accent-1)/0.3)]", badge: "bg-[hsl(var(--accent-1)/0.15)] text-[hsl(var(--accent-1-fg))]", border: "border-[hsl(var(--accent-1)/0.2)]" },
   2: { icon: "bg-[hsl(var(--accent-3)/0.15)] text-[hsl(var(--accent-3-fg))] ring-[hsl(var(--accent-3)/0.3)]", badge: "bg-[hsl(var(--accent-3)/0.15)] text-[hsl(var(--accent-3-fg))]", border: "border-[hsl(var(--accent-3)/0.2)]" },
   3: { icon: "bg-[hsl(var(--accent-warning)/0.15)] text-[hsl(var(--accent-warning-fg))] ring-[hsl(var(--accent-warning)/0.3)]", badge: "bg-[hsl(var(--accent-warning)/0.15)] text-[hsl(var(--accent-warning-fg))]", border: "border-[hsl(var(--accent-warning)/0.2)]" },
@@ -77,8 +160,15 @@ const STEP_COLORS = {
 };
 
 // @lat: [[ui-components#DeFi components]]
-function SectionHeader({ icon: Icon, title, description, step, optional, right }: any) {
-  const colors = (STEP_COLORS as any)[step] || STEP_COLORS[1];
+function SectionHeader({ icon: Icon, title, description, step, optional, right }: {
+  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  description?: string;
+  step?: number;
+  optional?: boolean;
+  right?: React.ReactNode;
+}) {
+  const colors = STEP_COLORS[step as number] || STEP_COLORS[1];
   return (
     <div className="flex items-start gap-4 border-b border-border px-6 sm:px-8 py-5">
       <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 " + colors.icon}>
@@ -108,7 +198,12 @@ function SectionHeader({ icon: Icon, title, description, step, optional, right }
 }
 
 // @lat: [[ui-components#DeFi components]]
-function SummaryRow({ icon: Icon, label, value, mono }: any) {
+function SummaryRow({ icon: Icon, label, value, mono }: {
+  icon?: React.ComponentType<{ className?: string }>;
+  label: string;
+  value: React.ReactNode;
+  mono?: boolean;
+}) {
   return (
     <div className="flex items-start gap-3 py-2">
       {Icon && (
@@ -127,7 +222,7 @@ function SummaryRow({ icon: Icon, label, value, mono }: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getImages(nft_object: any) {
+function getImages(nft_object: Record<string, unknown> | null | undefined): NftMediaEntry[] {
   if (!nft_object) return [];
   const object_keys = Object.keys(nft_object);
   if (
@@ -137,9 +232,9 @@ function getImages(nft_object: any) {
       object_keys
         .filter((key) => key.includes("media_") && key.includes("_multihashes"))
         .map((key) => {
-          const current = nft_object[key];
+          const current = nft_object[key] as { url: string }[];
           const type = key.split("_")[1].toUpperCase();
-          return current.map((image: any) => ({ url: image.url, type }));
+          return current.map((image) => ({ url: image.url, type }));
         })
         .flat() || []
     );
@@ -149,7 +244,7 @@ function getImages(nft_object: any) {
     object_keys
       .filter((key) => key.includes("media_") && !key.includes("_multihash"))
       .map((key) => {
-        const current = nft_object[key];
+        const current = nft_object[key] as string;
         const type = key.split("_")[1].toUpperCase();
         return { url: current, type };
       })
@@ -158,21 +253,22 @@ function getImages(nft_object: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-export default function CreateSmartcoin(properties: any & { reward_percent?: any; whitelist_market_fee_sharing?: any; taker_fee_percent?: any; skip_core_exchange_rate?: any; new_precision?: any }) {
+export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const { _assetsBTS, _assetsTEST, _marketSearchBTS, _marketSearchTEST } =
     properties;
 
-  const marketSearch = useMemo(() => {
+  const marketSearch = useMemo((): MarketSearchAsset[] => {
     if (usr && usr.chain && (_marketSearchBTS || _marketSearchTEST)) {
-      return usr.chain === "bitshares" ? _marketSearchBTS : _marketSearchTEST;
+      return usr.chain === "bitshares" ? _marketSearchBTS! : _marketSearchTEST!;
     }
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, usr]);
@@ -186,28 +282,28 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const assets = useMemo(() => {
+  const assets = useMemo((): Asset[] => {
     if (_chain && (_assetsBTS || _assetsTEST)) {
-      return _chain === "bitshares" ? _assetsBTS : _assetsTEST;
+      return _chain === "bitshares" ? _assetsBTS! : _assetsTEST!;
     }
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -223,12 +319,12 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [symbol, setSymbol] = useState("");
   const [desc, setDesc] = useState("");
   const [precision, setPrecision] = useState(5);
-  const [maxSupply, setMaxSupply] = useState<any>(1000000000);
+  const [maxSupply, setMaxSupply] = useState<string | number>(1000000000);
 
   const [allowedMarketsEnabled, setAllowedMarketsEnabled] = useState(false); // asset allowlist
-  const [allowedMarkets, setAllowedMarkets] = useState<any[]>([]);
+  const [allowedMarkets, setAllowedMarkets] = useState<string[]>([]);
   const [bannedMarketsEnabled, setBannedMarketsEnabled] = useState(false); // asset blocklist
-  const [bannedMarkets, setBannedMarkets] = useState<any[]>([]);
+  const [bannedMarkets, setBannedMarkets] = useState<string[]>([]);
 
   // Initializing permissions
   const [permWhiteList, setPermWhiteList] = useState(true); // white_list
@@ -257,8 +353,8 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [flagDisableConfidential, setFlagDisableConfidential] = useState(false); // disable_confidential
   const [flagChargeMarketFee, setFlagChargeMarketFee] = useState(false); // charge_market_fee
   const [flagOverrideAuthority, setFlagOverrideAuthority] = useState(false); // override_authority
-  const [whitelistAuthorities, setWhitelistAuthorities] = useState<any[]>([]); // whitelist_authorities
-  const [blacklistAuthorities, setBlacklistAuthorities] = useState<any[]>([]); // blacklist_authorities
+  const [whitelistAuthorities, setWhitelistAuthorities] = useState<AuthorityEntry[]>([]); // whitelist_authorities
+  const [blacklistAuthorities, setBlacklistAuthorities] = useState<AuthorityEntry[]>([]); // blacklist_authorities
 
   // smartcoin options
   const [flagDisableForceSettle, setFlagDisableForceSettle] = useState(false); // disable_force_settle
@@ -285,7 +381,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [enabledTakerFee, setEnabledTakerFee] = useState(false); // taker_fee_percent
 
   const [referrerReward, setReferrerReward] = useState(0); // reward_percent
-  const [feeSharingWhitelist, setFeeSharingWhitelist] = useState<any[]>([]); // whitelist_market_fee_sharing
+  const [feeSharingWhitelist, setFeeSharingWhitelist] = useState<{ id: string; name?: string }[]>([]); // whitelist_market_fee_sharing
   const [takerFee, setTakerFee] = useState(0); // taker_fee_percent
 
   // Permission -> flag cascades (enable-bit, disable-bit, and mutual exclusions)
@@ -394,8 +490,8 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [market, setMarket] = useState("BTS"); // preferred market
   const [commission, setCommission] = useState(0); // market_fee_percent
   const [maxCommission, setMaxCommission] = useState(0); // max_market_fee
-  const [cerBaseAmount, setCerBaseAmount] = useState<any>(1);
-  const [cerQuoteAmount, setCerQuoteAmount] = useState<any>(1);
+  const [cerBaseAmount, setCerBaseAmount] = useState<string | number>(1);
+  const [cerQuoteAmount, setCerQuoteAmount] = useState<string | number>(1);
 
   // NFT info
   const [enabledNFT, setEnabledNFT] = useState(false);
@@ -411,14 +507,14 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [tags, setTags] = useState("");
   const [type, setType] = useState("NFT/ART/VISUAL");
 
-  const [nftMedia, setNFTMedia] = useState<any[]>([]);
+  const [nftMedia, setNFTMedia] = useState<NftMediaEntry[]>([]);
   const [newMediaType, setNewMediaType] = useState("");
   const [newMediaUrl, setNewMediaUrl] = useState("");
 
   // BSIP48 extensions to asset_update
   const [optedSkipCER, setOptedSkipCER] = useState(false); // skip_core_exchange_rate
   const [hasUpdatedPrecision, setHasUpdatedPrecision] = useState(false); // asset_update extension if supply == 0
-  const [updatedPrecision, setUpdatedPrecision] = useState<any>(); // new_precision
+  const [updatedPrecision, setUpdatedPrecision] = useState<number>(); // new_precision
 
   // Bitasset options
   const [feedLifetimeSeconds, setFeedLifetimeSeconds] = useState(100000);
@@ -433,7 +529,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [backingAsset, setBackingAsset] = useState("1.3.0");
   const backingAssetData = useMemo(() => {
     if (assets && backingAsset) {
-      return assets.find((asset: any) => asset.symbol === backingAsset);
+      return assets.find((asset) => asset.symbol === backingAsset);
     }
     return null;
   }, [assets, backingAsset]);
@@ -468,19 +564,19 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const [hasEditedBitassetOptions, setHasEditedBitassetOptions] =
     useState(false); // bitasset options edited
 
-  const [existingAssetData, setExistingAssetData] = useState<any>(); // existing asset data
-  const [dynamicData, setDynamicData] = useState<any>(); // existing dynamic data
+  const [existingAssetData, setExistingAssetData] = useState<EditableAsset>(); // existing asset data
+  const [dynamicData, setDynamicData] = useState<AssetDynamicData>(); // existing dynamic data
 
   const existingSupply = useMemo(() => {
     if (!existingAssetData || !dynamicData) {
       return 0;
     }
     const _current_supply = humanReadableFloat(
-      dynamicData.current_supply,
+      dynamicData.current_supply as number,
       existingAssetData.precision
     );
     const _confidential_supply = humanReadableFloat(
-      dynamicData.confidential_supply,
+      dynamicData.confidential_supply as number,
       existingAssetData.precision
     );
     return _current_supply + _confidential_supply;
@@ -488,16 +584,16 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
 
   useEffect(() => {
     async function fetching() {
-      const _store = createObjectStore([
+      const _store = createObjectStore<[EditableBitassetData, AssetDynamicData]>([
         _chain,
         JSON.stringify([
-          existingAssetData.bitasset_data_id,
-          existingAssetData.dynamic_asset_data_id,
+          existingAssetData!.bitasset_data_id,
+          existingAssetData!.dynamic_asset_data_id,
         ]),
-        currentNodeUrl || null,
+        currentNodeUrl || null as unknown as string,
       ]);
 
-      _store.subscribe(({data, error, loading}: any) => {
+      _store.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           if (!data.length) {
             return;
@@ -595,7 +691,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   }, [existingAssetData]);
 
   const trx = useMemo(() => {
-    let bitassetExtensions: any = {};
+    let bitassetExtensions: Record<string, unknown> = {};
     // enable-bits
     if (mcfrExtensionEnabled && marginCallFeeRatio > 0) {
       bitassetExtensions["margin_call_fee_ratio"] = marginCallFeeRatio * 100;
@@ -619,7 +715,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
       bitassetExtensions["black_swan_response_method"] = parseInt(bsrmStrategy);
     }
 
-    let assetExtensions: any = {};
+    let assetExtensions: Record<string, unknown> = {};
     if (enabledReferrerReward && referrerReward > 0) {
       assetExtensions.reward_percent = referrerReward * 100;
     }
@@ -639,7 +735,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
     let assetOptions = {
       // user configured
       description,
-      max_supply: blockchainFloat(maxSupply, precision),
+      max_supply: blockchainFloat(maxSupply as number, precision),
       market_fee_percent: commission ? commission * 100 : 0,
       max_market_fee: blockchainFloat(maxCommission, precision),
       issuer_permissions,
@@ -647,11 +743,11 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
       // static
       core_exchange_rate: {
         base: {
-          amount: blockchainFloat(cerBaseAmount, 5),
+          amount: blockchainFloat(cerBaseAmount as number, 5),
           asset_id: "1.3.0",
         },
         quote: {
-          amount: blockchainFloat(cerQuoteAmount, precision),
+          amount: blockchainFloat(cerQuoteAmount as number, precision),
           asset_id: existingAssetData ? existingAssetData.id : "1.3.1",
         },
       },
@@ -665,16 +761,16 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
           : [],
       whitelist_markets: allowedMarkets
         .map((x) => {
-          const asset = assets.find((y: any) => y.id === x);
+          const asset = assets.find((y) => y.id === x);
           return asset ? asset.id : null;
         })
-        .filter((x) => x),
+        .filter((x) => x) as string[],
       blacklist_markets: bannedMarkets
         .map((x) => {
-          const asset = assets.find((y: any) => y.id === x);
+          const asset = assets.find((y) => y.id === x);
           return asset ? asset.id : null;
         })
-        .filter((x) => x),
+        .filter((x) => x) as string[],
       extensions: assetExtensions,
     };
 
@@ -701,11 +797,11 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
       return [operation];
     }
 
-    let updateOperations = [];
+    let updateOperations: Record<string, unknown>[] = [];
     if (hasEditedAssetOptions) {
       // User has edited the asset options
 
-      let updateExtensions: any = {};
+      let updateExtensions: Record<string, unknown> = {};
       if (editing && optedSkipCER) {
         // update extension
         updateExtensions.skip_core_exchange_rate = true;
@@ -717,7 +813,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
 
       let operation = {
         issuer: usr.id,
-        asset_to_update: existingAssetData.id,
+        asset_to_update: existingAssetData!.id,
         new_options: assetOptions, // asset options
         extensions: updateExtensions,
       };
@@ -729,7 +825,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
       // User has edited the smartcoin options
       let operation = {
         issuer: usr.id,
-        asset_to_update: existingAssetData.id,
+        asset_to_update: existingAssetData!.id,
         new_options: {
           // bitasset options
           feed_lifetime_sec: feedLifetimeSeconds,
@@ -798,7 +894,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
       return ["asset_create"];
     }
 
-    let names = [];
+    let names: string[] = [];
     if (hasEditedAssetOptions) {
       names.push("asset_update");
     }
@@ -812,7 +908,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
   const { debouncedPercent, debouncedMax } = useDebouncedFormInputs({
     commission,
     maxSupply,
-  });
+  } as Parameters<typeof useDebouncedFormInputs>[0]);
 
   const [
     whitelistMarketFeeSharingDialogOpen,
@@ -851,13 +947,13 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
     const params = Object.fromEntries(urlSearchParams.entries());
 
     async function fetching() {
-      const _store = createObjectStore([
+      const _store = createObjectStore<EditableAsset[]>([
         _chain,
         JSON.stringify([params.id]),
-        currentNodeUrl || null,
+        currentNodeUrl || null as unknown as string,
       ]);
 
-      _store.subscribe(({data, error, loading}: any) => {
+      _store.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           const propsAsset = data && data.length ? data[0] : null;
           if (!propsAsset || (propsAsset && !propsAsset.bitasset_data_id)) {
@@ -871,7 +967,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
           setPrecision(propsAsset.precision);
           setMaxSupply(
             humanReadableFloat(
-              propsAsset.options.max_supply,
+              propsAsset.options.max_supply as number,
               propsAsset.precision
             )
           );
@@ -882,7 +978,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
             let _desc;
             try {
               _desc = JSON.parse(desc);
-            } catch (e: any) {
+            } catch (e) {
               console.log({ e, id: propsAsset.id, desc });
             }
             if (_desc && _desc.hasOwnProperty("main")) {
@@ -918,7 +1014,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
           setCommission(propsAsset.options.market_fee_percent / 100);
           setMaxCommission(
             humanReadableFloat(
-              propsAsset.options.max_market_fee,
+              propsAsset.options.max_market_fee as number,
               propsAsset.precision
             )
           );
@@ -932,7 +1028,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
           setAllowedMarkets(propsAsset.options.whitelist_markets);
           setBannedMarkets(propsAsset.options.blacklist_markets);
           setWhitelistAuthorities(
-            propsAsset.options.whitelist_authorities.map((x: any) => {
+            propsAsset.options.whitelist_authorities.map((x) => {
               return {
                 id: x,
                 name: "",
@@ -940,7 +1036,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
             })
           );
           setBlacklistAuthorities(
-            propsAsset.options.blacklist_authorities.map((x: any) => {
+            propsAsset.options.blacklist_authorities.map((x) => {
               return {
                 id: x,
                 name: "",
@@ -1096,10 +1192,11 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
           }
           // End of Disable-bit flags
 
+          // Asset extensions arrive as a field map, typed as unknown[] upstream.
           const _existingAssetExtensions = propsAsset.options.extensions;
           if (_existingAssetExtensions.hasOwnProperty("reward_percent")) {
             setEnabledReferrerReward(true);
-            setReferrerReward(_existingAssetExtensions.reward_percent / 100);
+            setReferrerReward((_existingAssetExtensions.reward_percent as number) / 100);
           }
 
           if (
@@ -1109,13 +1206,13 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
           ) {
             setEnabledFeeSharingWhitelist(true);
             setFeeSharingWhitelist(
-              _existingAssetExtensions.whitelist_market_fee_sharing
+              _existingAssetExtensions.whitelist_market_fee_sharing as { id: string; name?: string }[]
             );
           }
 
           if (_existingAssetExtensions.hasOwnProperty("taker_fee_percent")) {
             setEnabledTakerFee(true);
-            setTakerFee(_existingAssetExtensions.taker_fee_percent / 100);
+            setTakerFee((_existingAssetExtensions.taker_fee_percent as number) / 100);
           }
 
           // Detect if market fee extensions should be enabled based on existing flags/markets
@@ -1136,13 +1233,13 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
 
           setCerBaseAmount(
             humanReadableFloat(
-              propsAsset.options.core_exchange_rate.base.amount,
+              propsAsset.options.core_exchange_rate.base.amount as number,
               5
             )
           );
           setCerQuoteAmount(
             humanReadableFloat(
-              propsAsset.options.core_exchange_rate.quote.amount,
+              propsAsset.options.core_exchange_rate.quote.amount as number,
               propsAsset.precision
             )
           );
@@ -1151,7 +1248,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
     }
 
     if (params.id && params.id.startsWith("1.3.")) {
-      (fetching as any)(params.id);
+      (fetching as unknown as (id: string) => void)(params.id);
     }
   }, []);
 
@@ -1288,7 +1385,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                             />
                           ) : (
                             <Input
-                              placeholder={maxSupply as any}
+                              placeholder={maxSupply as string}
                               type="number"
                               disabled
                               className="mt-1"
@@ -1326,7 +1423,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                           ) : null}
                           {editing && existingSupply > 0 ? (
                             <Input
-                              placeholder={precision as any}
+                              placeholder={precision as unknown as string}
                               type="number"
                               disabled
                               className="mt-1"
@@ -1429,7 +1526,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                               marketSearch={marketSearch}
                               type={"backing"}
                               chain={usr && usr.chain ? usr.chain : "bitshares"}
-                              balances={balances}
+                              balances={balances as unknown as AssetPickerBalances}
                             />
                           </div>
                         </div>
@@ -1447,7 +1544,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                           />
                           {!optedSkipCER ? (
                             <Input
-                              placeholder={0 as any}
+                              placeholder={0 as unknown as string}
                               value={cerQuoteAmount}
                               type="number"
                               min="0"
@@ -1458,7 +1555,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                             />
                           ) : (
                             <Input
-                              placeholder={cerQuoteAmount as any}
+                              placeholder={cerQuoteAmount as string}
                               type="number"
                               disabled
                               className="mt-1"
@@ -1479,7 +1576,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                           />
                           {!optedSkipCER ? (
                             <Input
-                              placeholder={0 as any}
+                              placeholder={0 as unknown as string}
                               value={cerBaseAmount}
                               type="number"
                               min="0"
@@ -1490,7 +1587,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                             />
                           ) : (
                             <Input
-                              placeholder={cerBaseAmount as any}
+                              placeholder={cerBaseAmount as string}
                               type="number"
                               disabled
                               className="mt-1"
@@ -1509,8 +1606,8 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                           <Input
                             placeholder={`${
                               Number(cerBaseAmount) > 0 &&
-                              isFinite(cerQuoteAmount / cerBaseAmount)
-                                ? (cerQuoteAmount / cerBaseAmount).toFixed(precision)
+                              isFinite((cerQuoteAmount as number) / (cerBaseAmount as number))
+                                ? ((cerQuoteAmount as number) / (cerBaseAmount as number)).toFixed(precision)
                                 : "—"
                             } ${
                               usr.chain === "bitshares" ? "BTS" : "TEST"
@@ -1636,7 +1733,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                   assets={assets}
                   marketSearch={marketSearch}
                   usr={usr}
-                  balances={balances}
+                  balances={balances as unknown as AssetPickerBalances}
                 />
 
                 <ExtensionsSection
@@ -1715,7 +1812,7 @@ export default function CreateSmartcoin(properties: any & { reward_percent?: any
                   debouncedPercent={debouncedPercent}
                   marketSearch={marketSearch}
                   usr={usr}
-                  balances={balances}
+                  balances={balances as unknown as AssetPickerBalances}
                 />
             </CardContent>
           </Card>

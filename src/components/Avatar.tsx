@@ -231,7 +231,7 @@ const mouthTypes = {
 };
 
 // @lat: [[ui-components#Shared widgets]]
-const randomHexColor = (rng: any) => {
+const randomHexColor = (rng: RNG) => {
   let color = "#";
   for (let i = 0; i < 6; i++) {
     const random = Math.floor(rng.nextUnit(16, false));

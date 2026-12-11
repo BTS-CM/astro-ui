@@ -2,6 +2,14 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
+type BtsApi = ReturnType<typeof Apis.instance>;
+
+/** Subset of `signed_block` used here: the witness signature hex string. */
+interface SignedBlockWithSignature {
+  witness_signature?: string;
+  [key: string]: unknown;
+}
+
 // @lat: [[data-layer#Explorer and ledger]]
 /**
  * Fetch the `witness_signature` string for a given block from the chain.
@@ -27,9 +35,9 @@ async function getBlockSignature(
 ) {
   const node = specificNode
     ? specificNode
-    : (chains as any)[chain].nodeList[0].url;
+    : chains[chain as keyof typeof chains].nodeList[0].url;
 
-  let currentAPI: any;
+  let currentAPI: BtsApi;
   try {
     // NOTE: Apis.instance() is synchronous (returns the shared singleton,
     // not a Promise), so `.then()` on its result throws
@@ -50,7 +58,7 @@ async function getBlockSignature(
   try {
     const block = await currentAPI
       .db_api()
-      .exec("get_block", [parseInt(blockNumber as string, 10)]);
+      .exec<SignedBlockWithSignature>("get_block", [parseInt(blockNumber as string, 10)]);
     if (!block || !block.witness_signature) {
       throw new Error("Block signature not found");
     }

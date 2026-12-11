@@ -6,8 +6,22 @@ import React, {
   memo,
 } from "react";
 import { List } from "react-window";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { UseFormReturn } from "react-hook-form";
+import type { ChainObject, CreditDeal } from "@/types/chain";
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useForm, Controller } from "react-hook-form";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
@@ -66,6 +80,7 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { createBorrowerDealsStore } from "@/nanoeffects/BorrowerDeals.ts";
 import { createLenderDealsStore } from "@/nanoeffects/LenderDeals.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
@@ -86,8 +101,124 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
+/** Credit deal with the fields the node returns beyond the shared shape. */
+interface CreditDealEntry extends CreditDeal {
+  fee_rate: number;
+  auto_repay?: number;
+}
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  [key: string]: unknown;
+}
+
+/** Liquidity pool summary from the `pools` content collection. */
+interface PoolSummary {
+  id: string;
+  asset_a_symbol: string;
+  asset_b_symbol: string;
+  [key: string]: unknown;
+}
+
+/** Account balance row. */
+interface BalanceEntry {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data?: { fee?: number; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/** Sort/filter controls for one deal tab. */
+interface DealControlsState {
+  sort: string;
+  debt: string;
+  collateral: string;
+  party: string;
+}
+
+/** One row of the aggregate summary lists. */
+interface SummaryEntry {
+  amount: string | number;
+  symbol: string;
+  assetId: string;
+}
+
+/** Fields tracked by the repay form. */
+interface CreditDealForm {
+  account: string;
+  repayAmount?: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+interface DealControlsProps {
+  deals: CreditDealEntry[];
+  assets: AssetSummary[];
+  accountNames: Record<string, string>;
+  controls: DealControlsState;
+  onChange: (patch: Partial<DealControlsState>) => void;
+  onClear: () => void;
+  t: TFunction;
+  partyKey: "offer_owner" | "borrower";
+  partyLabel: string;
+}
+
+interface CreditDealsCommonRowProps {
+  style: React.CSSProperties;
+  res: CreditDealEntry;
+  type: "borrower" | "lender";
+  assets: AssetSummary[];
+  usrBalances?: BalanceEntry[] | null;
+  fee: number;
+  t: TFunction;
+  usr: CurrentUser;
+  form: UseFormReturn<CreditDealForm>;
+  accountNames: Record<string, string>;
+  pools: PoolSummary[];
+}
+
+interface CreditDealsPartyRowProps {
+  borrowerDeals?: CreditDealEntry[];
+  lenderDeals?: CreditDealEntry[];
+  assets: AssetSummary[];
+  usrBalances?: BalanceEntry[] | null;
+  fee: number;
+  t: TFunction;
+  usr: CurrentUser;
+  form: UseFormReturn<CreditDealForm>;
+  accountNames: Record<string, string>;
+  pools: PoolSummary[];
+}
+
+interface CreditDealsSummaryRowProps {
+  rows: SummaryEntry[];
+}
+
+interface CreditDealsSummarySectionProps {
+  title: string;
+  rows: SummaryEntry[];
+}
+
+interface CreditDealsProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+  _poolsBTS: PoolSummary[];
+  _poolsTEST: PoolSummary[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-function autoRepayBadgeLabel(t: any, value: any) {
+function autoRepayBadgeLabel(t: TFunction, value: number | undefined) {
   if (value === 0) return t("CreditOffer:cardContent.noAutoRepayment");
   if (value === 1) return t("CreditOffer:cardContent.onlyFullRepayment");
   if (value === 2) return t("CreditOffer:cardContent.allowPartialRepayment");
@@ -95,30 +226,35 @@ function autoRepayBadgeLabel(t: any, value: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function dealIdNumber(deal: any) {
+function dealIdNumber(deal: CreditDealEntry | undefined) {
   return parseInt(((deal && deal.id) || "").split(".")[2] || "0", 10);
 }
 
 // @lat: [[ui-components#DeFi components]]
-function dealTimeLeft(deal: any) {
+function dealTimeLeft(deal: CreditDealEntry) {
   return new Date(deal.latest_repay_time).getTime() - Date.now();
 }
 
 // @lat: [[ui-components#DeFi components]]
-function dealFeeHuman(deal: any, assets: any) {
-  const found = (assets ?? []).find((x: any) => x.id === deal.debt_asset);
+function dealFeeHuman(deal: CreditDealEntry, assets: AssetSummary[]) {
+  const found = (assets ?? []).find((x) => x.id === deal.debt_asset);
   if (!found) return 0;
   return (
-    (Number(humanReadableFloat(deal.debt_amount, found.precision)) *
+    (Number(humanReadableFloat(deal.debt_amount as number, found.precision)) *
       deal.fee_rate) /
     1000000
   );
 }
 
 // @lat: [[ui-components#DeFi components]]
-function applyDealSort(deals: any, sort: any, assets: any) {
+function applyDealSort(
+  deals: CreditDealEntry[],
+  sort: string,
+  assets: AssetSummary[]
+): CreditDealEntry[] {
   const arr = [...deals];
-  const tie = (a: any, b: any) => dealIdNumber(a) - dealIdNumber(b);
+  const tie = (a: CreditDealEntry, b: CreditDealEntry) =>
+    dealIdNumber(a) - dealIdNumber(b);
   switch (sort) {
     case "deal-id-asc":
       arr.sort((a, b) => dealIdNumber(a) - dealIdNumber(b));
@@ -148,7 +284,7 @@ function applyDealSort(deals: any, sort: any, assets: any) {
   return arr;
 }
 
-const defaultTabControls = {
+const defaultTabControls: DealControlsState = {
   sort: "deal-desc",
   debt: "all",
   collateral: "all",
@@ -165,34 +301,34 @@ const DealControls = memo(function DealControls({
   t,
   partyKey,
   partyLabel,
-}: any) {
+}: DealControlsProps) {
   const debtOptions = useMemo(() => {
-    const ids: any[] = Array.from(
-      new Set((deals ?? []).map((d: any) => d.debt_asset).filter(Boolean))
+    const ids: string[] = Array.from(
+      new Set((deals ?? []).map((d) => d.debt_asset).filter(Boolean))
     );
     return ids
       .map((id) => {
-        const found = (assets ?? []).find((a: any) => a.id === id);
+        const found = (assets ?? []).find((a) => a.id === id);
         return { value: id, label: found ? `${found.symbol} (${id})` : id };
       })
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [deals, assets]);
 
   const collateralOptions = useMemo(() => {
-    const ids: any[] = Array.from(
-      new Set((deals ?? []).map((d: any) => d.collateral_asset).filter(Boolean))
+    const ids: string[] = Array.from(
+      new Set((deals ?? []).map((d) => d.collateral_asset).filter(Boolean))
     );
     return ids
       .map((id) => {
-        const found = (assets ?? []).find((a: any) => a.id === id);
+        const found = (assets ?? []).find((a) => a.id === id);
         return { value: id, label: found ? `${found.symbol} (${id})` : id };
       })
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [deals, assets]);
 
   const partyOptions = useMemo(() => {
-    const ids: any[] = Array.from(
-      new Set((deals ?? []).map((d: any) => d[partyKey]).filter(Boolean))
+    const ids: string[] = Array.from(
+      new Set((deals ?? []).map((d) => d[partyKey]).filter(Boolean))
     );
     return ids
       .map((id) => ({
@@ -314,16 +450,16 @@ const DealControls = memo(function DealControls({
   );
 });
 
-const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, type, assets, usrBalances, fee, t, usr, form, accountNames, pools }: any) {
-  const debtAsset = assets.find((x: any) => x.id === res.debt_asset);
-  const collateralAsset = assets.find((x: any) => x.id === res.collateral_asset);
+const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, type, assets, usrBalances, fee, t, usr, form, accountNames, pools }: CreditDealsCommonRowProps) {
+  const debtAsset = assets.find((x) => x.id === res.debt_asset);
+  const collateralAsset = assets.find((x) => x.id === res.collateral_asset);
   const counterpartyId = type === "borrower" ? res.offer_owner : res.borrower;
   const counterpartyName = accountNames?.[counterpartyId];
   const counterpartyLabel = counterpartyName ? `${counterpartyName} (${counterpartyId})` : counterpartyId;
   const swapPool = useMemo(() => {
     if (!pools || !pools.length || !debtAsset || !collateralAsset) return null;
     return (
-      pools.find((p: any) => {
+      pools.find((p) => {
         const a = p.asset_a_symbol;
         const b = p.asset_b_symbol;
         return (
@@ -336,12 +472,13 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
   const dexHref = debtAsset && collateralAsset ? `/dex.html?market=${debtAsset.symbol}_${collateralAsset.symbol}` : "/dex.html";
   const instantTradeHref = debtAsset && collateralAsset ? `/instant_trade.html?market=${debtAsset.symbol}_${collateralAsset.symbol}` : "/instant_trade.html";
   const swapHref = swapPool ? `/swap.html?pool=${swapPool.id}` : null;
-  const borrowedAmount = debtAsset ? humanReadableFloat(res.debt_amount, debtAsset.precision) : 0;
-  const collateralAmount = collateralAsset ? humanReadableFloat(res.collateral_amount, collateralAsset.precision) : 0;
+  const borrowedAmount = debtAsset ? humanReadableFloat(res.debt_amount as number, debtAsset.precision) : 0;
+  const collateralAmount = collateralAsset ? humanReadableFloat(res.collateral_amount as number, collateralAsset.precision) : 0;
   const latestRepayTime = new Date(res?.latest_repay_time);
   const currentTime = new Date();
   const diffInMilliseconds = latestRepayTime.getTime() - currentTime.getTime();
-  const diffInHours: any = (diffInMilliseconds / (1000 * 60 * 60)).toFixed(2);
+  // Pre-existing quirk: `toFixed` yields a string, compared/coerced as a number.
+  const diffInHours = (diffInMilliseconds / (1000 * 60 * 60)).toFixed(2) as unknown as number;
   let remainingTime = "";
   if (diffInHours < 24) {
     remainingTime = ` ${diffInHours} hours`;
@@ -354,33 +491,34 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
   }
   const [openRepay, setOpenRepay] = useState(false);
   const [showDialog, setShowDialog] = useState(false);
-  const [finalRepayAmount, setFinalRepayAmount] = useState<any>();
+  const [finalRepayAmount, setFinalRepayAmount] = useState<string | number>();
   const redeemCollateral = useMemo(() => {
     if (finalRepayAmount && borrowedAmount && collateralAmount) {
-      return (finalRepayAmount / borrowedAmount) * collateralAmount;
+      return (finalRepayAmount as number / borrowedAmount) * collateralAmount;
     }
   }, [finalRepayAmount, borrowedAmount, collateralAmount]);
   const loanFee = useMemo(() => {
     if (finalRepayAmount && res && debtAsset) {
-      return ((finalRepayAmount / 100) * (res.fee_rate / 10000)).toFixed(debtAsset.precision);
+      return ((finalRepayAmount as number / 100) * (res.fee_rate / 10000)).toFixed(debtAsset.precision);
     }
     return 0;
   }, [finalRepayAmount, res, debtAsset]);
   const finalRepayment = useMemo(() => {
     if (finalRepayAmount && loanFee && debtAsset) {
-      return (parseFloat(finalRepayAmount) + parseFloat(loanFee)).toFixed(debtAsset.precision);
+      return (parseFloat(finalRepayAmount as string) + parseFloat(loanFee as string)).toFixed(debtAsset.precision);
     }
     return 0;
-  }, [finalRepayAmount, loanFee, debtAsset]);
+  }, [finalRepayAmount, loanFee, debtAsset]) as unknown as number;
   const debtAssetBalance = useMemo(() => {
     if (usrBalances && usrBalances.length && debtAsset) {
-      const foundBalance = usrBalances.find((x: any) => x.asset_id === debtAsset.id);
-      if (foundBalance) return humanReadableFloat(foundBalance.amount, debtAsset.precision);
+      const foundBalance = usrBalances.find((x) => x.asset_id === debtAsset.id);
+      if (foundBalance)
+        return humanReadableFloat(foundBalance.amount as number, debtAsset.precision);
     }
     return 0;
   }, [usrBalances, debtAsset]);
-  const [inputValue, setInputValue] = useState<any>();
-  const [debouncedInputValue, setDebouncedInputValue] = useState<any>();
+  const [inputValue, setInputValue] = useState<string | number>();
+  const [debouncedInputValue, setDebouncedInputValue] = useState<string | number>();
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedInputValue(inputValue), 1000);
     return () => clearTimeout(timer);
@@ -388,14 +526,14 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
   useEffect(() => {
     if (!debouncedInputValue || !borrowedAmount || !debtAsset) return;
     const minAmount = humanReadableFloat(1, debtAsset.precision);
-    if (debouncedInputValue > borrowedAmount) {
+    if (debouncedInputValue as number > borrowedAmount) {
       setFinalRepayAmount(borrowedAmount);
       setInputValue(borrowedAmount);
-    } else if (debouncedInputValue < minAmount) {
+    } else if (debouncedInputValue as number < minAmount) {
       setFinalRepayAmount(minAmount);
       setInputValue(minAmount);
     } else if (debouncedInputValue.toString().split(".").length > 1 && debouncedInputValue.toString().split(".")[1].length > debtAsset.precision) {
-      const fixedValue = parseFloat(debouncedInputValue).toFixed(debtAsset.precision);
+      const fixedValue = parseFloat(debouncedInputValue as string).toFixed(debtAsset.precision);
       setFinalRepayAmount(fixedValue);
       setInputValue(fixedValue);
     } else {
@@ -560,7 +698,7 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
                               </Tooltip>
                             </span>
                           </FieldLabel>
-                          <FieldContent><Input id={`final-${idSuffix}`} disabled placeholder="0" className="h-8 bg-muted/30 text-xs text-muted-foreground" value={`${finalRepayment} (${debtAsset.symbol}) (debt + ${res.fee_rate / 10000}% fee)`} />{(debtAssetBalance as any) < finalRepayment ? (<FieldError className="text-xs">{t("CreditDeals:finalPaymentWarning", { symbol: debtAsset.symbol })}</FieldError>) : null}</FieldContent>
+                          <FieldContent><Input id={`final-${idSuffix}`} disabled placeholder="0" className="h-8 bg-muted/30 text-xs text-muted-foreground" value={`${finalRepayment} (${debtAsset.symbol}) (debt + ${res.fee_rate / 10000}% fee)`} />{(debtAssetBalance as number) < finalRepayment ? (<FieldError className="text-xs">{t("CreditDeals:finalPaymentWarning", { symbol: debtAsset.symbol })}</FieldError>) : null}</FieldContent>
                         </Field>) : null}
                         <Field className="gap-1.5">
                           <FieldLabel htmlFor={`networkfee-${idSuffix}`} className="block w-full text-xs font-medium text-foreground">
@@ -582,11 +720,11 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
                       </FieldGroup>
                       </TooltipProvider>
                       <div className="sticky bottom-0 -mx-5 mt-4 border-t border-border/60 bg-card/95 px-5 pb-4 pt-3 backdrop-blur">
-                        {!redeemCollateral || !finalRepayAmount || (debtAssetBalance as any) < finalRepayment ? (<Button className="w-full bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-md shadow-[color:hsl(var(--accent-1)/0.2)] hover:brightness-110 disabled:opacity-50" variant="outline" disabled type="submit">{t("CreditDeals:submit")}</Button>) : (<Button className="w-full bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-md shadow-[color:hsl(var(--accent-1)/0.2)] hover:brightness-110" variant="outline" type="submit">{t("CreditDeals:submit")}</Button>)}
+                        {!redeemCollateral || !finalRepayAmount || (debtAssetBalance as number) < finalRepayment ? (<Button className="w-full bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-md shadow-[color:hsl(var(--accent-1)/0.2)] hover:brightness-110 disabled:opacity-50" variant="outline" disabled type="submit">{t("CreditDeals:submit")}</Button>) : (<Button className="w-full bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-md shadow-[color:hsl(var(--accent-1)/0.2)] hover:brightness-110" variant="outline" type="submit">{t("CreditDeals:submit")}</Button>)}
                       </div>
                     </form>
                   </ScrollArea>
-                    {showDialog ? (<DeepLinkDialog operationNames={["credit_deal_repay"]} username={usr.username} usrChain={usr.chain} userID={usr.id} dismissCallback={setShowDialog} key={`Repaying${finalRepayAmount}${debtAsset.symbol}toclaimback${collateralAsset.symbol}`} headerText={t("CreditDeals:deepLink", { finalRepayAmount: finalRepayAmount, debtAsset: debtAsset.symbol, collateralAsset: collateralAsset.symbol })} trxJSON={[{ account: usr.id, deal_id: res.id, repay_amount: { amount: blockchainFloat(finalRepayAmount as any, debtAsset.precision), asset_id: debtAsset.id }, credit_fee: { amount: blockchainFloat(loanFee as any, debtAsset.precision), asset_id: debtAsset.id }, extensions: [] }]} />) : null}
+                    {showDialog ? (<DeepLinkDialog operationNames={["credit_deal_repay"]} username={usr.username} usrChain={usr.chain} userID={usr.id} dismissCallback={setShowDialog} key={`Repaying${finalRepayAmount}${debtAsset.symbol}toclaimback${collateralAsset.symbol}`} headerText={t("CreditDeals:deepLink", { finalRepayAmount: finalRepayAmount, debtAsset: debtAsset.symbol, collateralAsset: collateralAsset.symbol })} trxJSON={[{ account: usr.id, deal_id: res.id, repay_amount: { amount: blockchainFloat(finalRepayAmount as number, debtAsset.precision), asset_id: debtAsset.id }, credit_fee: { amount: blockchainFloat(loanFee as number, debtAsset.precision), asset_id: debtAsset.id }, extensions: [] }]} />) : null}
                 </DialogContent>
               </Dialog>
             ) : null}
@@ -601,18 +739,18 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
   );
 });
 
-const CreditDealsBorrowerRow = memo(function CreditDealsBorrowerRow({ index, style, borrowerDeals, assets, usrBalances, fee, t, usr, form, accountNames, pools }: any) {
-  const res = borrowerDeals[index];
+const CreditDealsBorrowerRow = memo(function CreditDealsBorrowerRow({ index, style, borrowerDeals, assets, usrBalances, fee, t, usr, form, accountNames, pools }: RowComponentProps<CreditDealsPartyRowProps>) {
+  const res = borrowerDeals![index];
   if (!res) return null;
   return <CreditDealsCommonRow style={style} res={res} type="borrower" assets={assets} usrBalances={usrBalances} fee={fee} t={t} usr={usr} form={form} accountNames={accountNames} pools={pools} />;
 });
-const CreditDealsOwnerRow = memo(function CreditDealsOwnerRow({ index, style, lenderDeals, assets, usrBalances, fee, t, usr, form, accountNames, pools }: any) {
-  const res = lenderDeals[index];
+const CreditDealsOwnerRow = memo(function CreditDealsOwnerRow({ index, style, lenderDeals, assets, usrBalances, fee, t, usr, form, accountNames, pools }: RowComponentProps<CreditDealsPartyRowProps>) {
+  const res = lenderDeals![index];
   if (!res) return null;
   return <CreditDealsCommonRow style={style} res={res} type="lender" assets={assets} usrBalances={usrBalances} fee={fee} t={t} usr={usr} form={form} accountNames={accountNames} pools={pools} />;
 });
 
-const CreditDealsSummaryRow = memo(function CreditDealsSummaryRow({ index, style, rows }: any) {
+const CreditDealsSummaryRow = memo(function CreditDealsSummaryRow({ index, style, rows }: RowComponentProps<CreditDealsSummaryRowProps>) {
   const row = rows[index];
   if (!row) return null;
   return (
@@ -624,7 +762,7 @@ const CreditDealsSummaryRow = memo(function CreditDealsSummaryRow({ index, style
   );
 });
 
-const CreditDealsSummarySection = memo(function CreditDealsSummarySection({ title, rows }: any) {
+const CreditDealsSummarySection = memo(function CreditDealsSummarySection({ title, rows }: CreditDealsSummarySectionProps) {
   if (!rows || !rows.length) return null;
   return (
     <div className="mt-1">
@@ -642,9 +780,9 @@ const CreditDealsSummarySection = memo(function CreditDealsSummarySection({ titl
 });
 
 // @lat: [[ui-components#DeFi components]]
-export default function CreditDeals(properties: any) {
+export default function CreditDeals(properties: CreditDealsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<CreditDealForm>({
     defaultValues: {
       account: "",
     },
@@ -654,7 +792,8 @@ export default function CreditDeals(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const { _assetsBTS, _assetsTEST, _globalParamsBTS, _globalParamsTEST, _poolsBTS, _poolsTEST } =
@@ -693,13 +832,13 @@ export default function CreditDeals(properties: any) {
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 73);
+      const foundFee = globalParams.find((x) => x.id === 73);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
   }, [globalParams]);
 
-  const [borrowerDeals, setBorrowerDeals] = useState<any>();
+  const [borrowerDeals, setBorrowerDeals] = useState<CreditDealEntry[]>();
   useEffect(() => {
     async function fetchBorrowerDeals() {
       if (usr && usr.id) {
@@ -709,9 +848,9 @@ export default function CreditDeals(properties: any) {
           currentNodeUrl || "",
         ]);
 
-        borrowerDealsStore.subscribe(({data, error, loading}: any) => {
+        borrowerDealsStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            setBorrowerDeals(data);
+            setBorrowerDeals(data as CreditDealEntry[]);
           }
         });
       }
@@ -720,7 +859,7 @@ export default function CreditDeals(properties: any) {
     fetchBorrowerDeals();
   }, [usr]);
 
-  const [lenderDeals, setLenderDeals] = useState<any>();
+  const [lenderDeals, setLenderDeals] = useState<CreditDealEntry[]>();
   useEffect(() => {
     async function fetchLenderDeals() {
       if (usr && usr.id) {
@@ -730,9 +869,9 @@ export default function CreditDeals(properties: any) {
           currentNodeUrl || "",
         ]);
 
-        lenderDealsStore.subscribe(({data, error, loading}: any) => {
+        lenderDealsStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            setLenderDeals(data);
+            setLenderDeals(data as CreditDealEntry[]);
           }
         });
       }
@@ -741,22 +880,20 @@ export default function CreditDeals(properties: any) {
     fetchLenderDeals();
   }, [usr]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<BalanceEntry[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id) {
-        const userBalancesStore = createUserBalancesStore([
-          usr.chain,
-          usr.id,
-          currentNodeUrl || "",
-        ]);
+        const userBalancesStore = createUserBalancesStore<
+          AccountBalanceAmount[] | undefined
+        >([usr.chain, usr.id, currentNodeUrl || ""]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
-            setUsrBalances(filteredData);
+            setUsrBalances(filteredData as unknown as BalanceEntry[]);
           }
         });
       }
@@ -765,30 +902,30 @@ export default function CreditDeals(properties: any) {
     fetchUserBalances();
   }, [usr]);
 
-  const [accountNames, setAccountNames] = useState<any>({});
+  const [accountNames, setAccountNames] = useState<Record<string, string>>({});
   useEffect(() => {
     async function fetchCounterpartyNames() {
       const allIds = new Set([
-        ...(borrowerDeals ?? []).map((d: any) => d.offer_owner),
-        ...(lenderDeals ?? []).map((d: any) => d.borrower),
+        ...(borrowerDeals ?? []).map((d) => d.offer_owner),
+        ...(lenderDeals ?? []).map((d) => d.borrower),
       ].filter(Boolean));
       const uniqueIds = Array.from(allIds);
       if (!usr?.chain || !uniqueIds.length || !currentNodeUrl) return;
       const neededIds = uniqueIds.filter((id) => !accountNames[id]);
       if (!neededIds.length) return;
-      const objectStore = createObjectStore([
+      const objectStore = createObjectStore<ChainObject[]>([
         usr.chain,
         JSON.stringify(neededIds),
         currentNodeUrl,
       ]);
-      objectStore.subscribe(({data, error, loading}: any) => {
+      objectStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          const newAccounts: any = {};
-          data.forEach((acc: any) => {
-            if (acc?.id && acc?.name) newAccounts[acc.id] = acc.name;
+          const newAccounts: Record<string, string> = {};
+          data.forEach((acc) => {
+            if (acc?.id && acc?.name) newAccounts[acc.id] = acc.name as string;
           });
           if (Object.keys(newAccounts).length) {
-            setAccountNames((prev: any) => ({ ...prev, ...newAccounts }));
+            setAccountNames((prev) => ({ ...prev, ...newAccounts }));
           }
         } else if (error) {
           console.error("Error fetching credit deal account names:", error);
@@ -808,7 +945,7 @@ export default function CreditDeals(properties: any) {
     const p = summaryParty.borrowings;
     return p === "all"
       ? borrowerDeals
-      : borrowerDeals.filter((d: any) => d.offer_owner === p);
+      : borrowerDeals.filter((d) => d.offer_owner === p);
   }, [borrowerDeals, summaryParty]);
 
   const summaryLendDeals = useMemo(() => {
@@ -816,12 +953,12 @@ export default function CreditDeals(properties: any) {
     const p = summaryParty.lendings;
     return p === "all"
       ? lenderDeals
-      : lenderDeals.filter((d: any) => d.borrower === p);
+      : lenderDeals.filter((d) => d.borrower === p);
   }, [lenderDeals, summaryParty]);
 
   const borrowLenderOptions = useMemo(() => {
-    const ids: any[] = Array.from(
-      new Set((borrowerDeals ?? []).map((d: any) => d.offer_owner).filter(Boolean))
+    const ids: string[] = Array.from(
+      new Set((borrowerDeals ?? []).map((d) => d.offer_owner).filter(Boolean))
     );
     return ids
       .map((id) => ({
@@ -835,8 +972,8 @@ export default function CreditDeals(properties: any) {
   }, [borrowerDeals, accountNames]);
 
   const lendBorrowerOptions = useMemo(() => {
-    const ids: any[] = Array.from(
-      new Set((lenderDeals ?? []).map((d: any) => d.borrower).filter(Boolean))
+    const ids: string[] = Array.from(
+      new Set((lenderDeals ?? []).map((d) => d.borrower).filter(Boolean))
     );
     return ids
       .map((id) => ({
@@ -850,72 +987,74 @@ export default function CreditDeals(properties: any) {
   }, [lenderDeals, accountNames]);
 
   const borrowSummary = useMemo(() => {
-    const grouped: any = { debt: [], collateral: [], fees: [] };
+    const grouped: Record<"debt" | "collateral" | "fees", SummaryEntry[]> =
+      { debt: [], collateral: [], fees: [] };
     if (
       !summaryBorrowDeals ||
       !summaryBorrowDeals.length ||
       !assets.length
     )
       return grouped;
-    const debtTotals: any = {};
-    const collateralTotals: any = {};
-    const feeTotals: any = {};
-    summaryBorrowDeals.forEach((d: any) => {
-      const debtAsset = assets.find((x: any) => x.id === d.debt_asset);
+    const debtTotals: Record<string, number> = {};
+    const collateralTotals: Record<string, number> = {};
+    const feeTotals: Record<string, number> = {};
+    summaryBorrowDeals.forEach((d) => {
+      const debtAsset = assets.find((x) => x.id === d.debt_asset);
       if (debtAsset) {
         debtTotals[d.debt_asset] = (debtTotals[d.debt_asset] ?? 0) + Number(d.debt_amount);
-        const human = Number(humanReadableFloat(d.debt_amount, debtAsset.precision));
+        const human = Number(humanReadableFloat(d.debt_amount as number, debtAsset.precision));
         feeTotals[d.debt_asset] = (feeTotals[d.debt_asset] ?? 0) + (human * d.fee_rate) / 1000000;
       }
-      const collateralAsset = assets.find((x: any) => x.id === d.collateral_asset);
+      const collateralAsset = assets.find((x) => x.id === d.collateral_asset);
       if (collateralAsset) {
         collateralTotals[d.collateral_asset] = (collateralTotals[d.collateral_asset] ?? 0) + Number(d.collateral_amount);
       }
     });
-    Object.entries(debtTotals).forEach(([assetId, raw]: any) => {
-      const found = assets.find((x: any) => x.id === assetId);
+    Object.entries(debtTotals).forEach(([assetId, raw]) => {
+      const found = assets.find((x) => x.id === assetId)!;
       grouped.debt.push({ amount: humanReadableFloat(raw, found.precision), symbol: found.symbol, assetId });
     });
-    Object.entries(collateralTotals).forEach(([assetId, raw]: any) => {
-      const found = assets.find((x: any) => x.id === assetId);
+    Object.entries(collateralTotals).forEach(([assetId, raw]) => {
+      const found = assets.find((x) => x.id === assetId)!;
       grouped.collateral.push({ amount: humanReadableFloat(raw, found.precision), symbol: found.symbol, assetId });
     });
-    Object.entries(feeTotals).forEach(([assetId, total]: any) => {
-      const found = assets.find((x: any) => x.id === assetId);
+    Object.entries(feeTotals).forEach(([assetId, total]) => {
+      const found = assets.find((x) => x.id === assetId)!;
       grouped.fees.push({ amount: total.toFixed(found.precision), symbol: found.symbol, assetId });
     });
     return grouped;
   }, [summaryBorrowDeals, assets]);
 
   const lendSummary = useMemo(() => {
-    const grouped: any = { lent: [], collateral: [], earnings: [] };
+    const grouped: Record<"lent" | "collateral" | "earnings", SummaryEntry[]> =
+      { lent: [], collateral: [], earnings: [] };
     if (!summaryLendDeals || !summaryLendDeals.length || !assets.length)
       return grouped;
-    const lentTotals: any = {};
-    const collateralTotals: any = {};
-    const earningsTotals: any = {};
-    summaryLendDeals.forEach((d: any) => {
-      const debtAsset = assets.find((x: any) => x.id === d.debt_asset);
+    const lentTotals: Record<string, number> = {};
+    const collateralTotals: Record<string, number> = {};
+    const earningsTotals: Record<string, number> = {};
+    summaryLendDeals.forEach((d) => {
+      const debtAsset = assets.find((x) => x.id === d.debt_asset);
       if (debtAsset) {
         lentTotals[d.debt_asset] = (lentTotals[d.debt_asset] ?? 0) + Number(d.debt_amount);
-        const human = Number(humanReadableFloat(d.debt_amount, debtAsset.precision));
+        const human = Number(humanReadableFloat(d.debt_amount as number, debtAsset.precision));
         earningsTotals[d.debt_asset] = (earningsTotals[d.debt_asset] ?? 0) + (human * d.fee_rate) / 1000000;
       }
-      const collateralAsset = assets.find((x: any) => x.id === d.collateral_asset);
+      const collateralAsset = assets.find((x) => x.id === d.collateral_asset);
       if (collateralAsset) {
         collateralTotals[d.collateral_asset] = (collateralTotals[d.collateral_asset] ?? 0) + Number(d.collateral_amount);
       }
     });
-    Object.entries(lentTotals).forEach(([assetId, raw]: any) => {
-      const found = assets.find((x: any) => x.id === assetId);
+    Object.entries(lentTotals).forEach(([assetId, raw]) => {
+      const found = assets.find((x) => x.id === assetId)!;
       grouped.lent.push({ amount: humanReadableFloat(raw, found.precision), symbol: found.symbol, assetId });
     });
-    Object.entries(collateralTotals).forEach(([assetId, raw]: any) => {
-      const found = assets.find((x: any) => x.id === assetId);
+    Object.entries(collateralTotals).forEach(([assetId, raw]) => {
+      const found = assets.find((x) => x.id === assetId)!;
       grouped.collateral.push({ amount: humanReadableFloat(raw, found.precision), symbol: found.symbol, assetId });
     });
-    Object.entries(earningsTotals).forEach(([assetId, total]: any) => {
-      const found = assets.find((x: any) => x.id === assetId);
+    Object.entries(earningsTotals).forEach(([assetId, total]) => {
+      const found = assets.find((x) => x.id === assetId)!;
       grouped.earnings.push({ amount: total.toFixed(found.precision), symbol: found.symbol, assetId });
     });
     return grouped;
@@ -928,17 +1067,20 @@ export default function CreditDeals(properties: any) {
     lendings: { ...defaultTabControls },
   });
 
-  const updateTabControls = (tab: any, patch: any) =>
-    setDealControls((prev) => ({ ...prev, [tab]: { ...(prev as any)[tab], ...patch } }));
+  const updateTabControls = (
+    tab: "borrowings" | "lendings",
+    patch: Partial<DealControlsState>
+  ) =>
+    setDealControls((prev) => ({ ...prev, [tab]: { ...prev[tab], ...patch } }));
 
-  const clearTabControls = (tab: any) =>
+  const clearTabControls = (tab: "borrowings" | "lendings") =>
     setDealControls((prev) => ({ ...prev, [tab]: { ...defaultTabControls } }));
 
   const visibleBorrowerDeals = useMemo(() => {
     if (!borrowerDeals) return undefined;
     const c = dealControls.borrowings;
     const filtered = borrowerDeals.filter(
-      (d: any) =>
+      (d) =>
         (c.debt === "all" || d.debt_asset === c.debt) &&
         (c.collateral === "all" || d.collateral_asset === c.collateral) &&
         (c.party === "all" || d.offer_owner === c.party)
@@ -950,7 +1092,7 @@ export default function CreditDeals(properties: any) {
     if (!lenderDeals) return undefined;
     const c = dealControls.lendings;
     const filtered = lenderDeals.filter(
-      (d: any) =>
+      (d) =>
         (c.debt === "all" || d.debt_asset === c.debt) &&
         (c.collateral === "all" || d.collateral_asset === c.collateral) &&
         (c.party === "all" || d.borrower === c.party)
@@ -1055,7 +1197,7 @@ export default function CreditDeals(properties: any) {
                       assets={assets}
                       accountNames={accountNames}
                       controls={dealControls.borrowings}
-                      onChange={(patch: any) =>
+                      onChange={(patch) =>
                         updateTabControls("borrowings", patch)
                       }
                       onClear={() => clearTabControls("borrowings")}
@@ -1133,7 +1275,7 @@ export default function CreditDeals(properties: any) {
                       assets={assets}
                       accountNames={accountNames}
                       controls={dealControls.lendings}
-                      onChange={(patch: any) => updateTabControls("lendings", patch)}
+                      onChange={(patch) => updateTabControls("lendings", patch)}
                       onClear={() => clearTabControls("lendings")}
                       t={t}
                       partyKey="borrower"
@@ -1271,7 +1413,7 @@ export default function CreditDeals(properties: any) {
                         </div>
                       ) : null}
                       <p className="text-sm text-muted-foreground px-2 pt-1 pb-2">
-                        {t("CreditDeals:summary.dealCountBorrow", { count: summaryBorrowDeals.length })}
+                        {t("CreditDeals:summary.dealCountBorrow", { count: summaryBorrowDeals!.length })}
                       </p>
                       {!borrowSummary.debt.length && !borrowSummary.collateral.length && !borrowSummary.fees.length ? (
                         <p className="text-sm text-muted-foreground px-2 pb-2">{t("CreditDeals:summary.empty")}</p>
@@ -1319,7 +1461,7 @@ export default function CreditDeals(properties: any) {
                         </div>
                       ) : null}
                       <p className="text-sm text-muted-foreground px-2 pt-1 pb-2">
-                        {t("CreditDeals:summary.dealCountLend", { count: summaryLendDeals.length })}
+                        {t("CreditDeals:summary.dealCountLend", { count: summaryLendDeals!.length })}
                       </p>
                       {!lendSummary.lent.length && !lendSummary.collateral.length && !lendSummary.earnings.length ? (
                         <p className="text-sm text-muted-foreground px-2 pb-2">{t("CreditDeals:summary.empty")}</p>

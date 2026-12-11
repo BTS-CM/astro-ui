@@ -1,7 +1,14 @@
 import React, { useState, useEffect, useSyncExternalStore, memo, useMemo } from "react";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 
 import { useTranslation } from "react-i18next";
@@ -15,6 +22,26 @@ import {
 } from "@/stores/node";
 import { $currentUser } from "@/stores/users.ts";
 import { chains } from "@/config/chains";
+import type { PingResult } from "@/types/electron";
+
+/** One configured node entry (persisted in the `nodes` store). */
+interface NodeEntry {
+  url: string;
+}
+
+/** Stored node lists keyed by chain id. */
+type NodesByChain = Record<string, NodeEntry[]>;
+
+/** Props shared by every virtualized node row. */
+interface NodeRowProps {
+  nodes: NodesByChain;
+  chain: string;
+  updateNodes: (chain: string, nodes: NodeEntry[]) => void;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+type ButtonVariant = React.ComponentProps<typeof Button>["variant"];
 
 import { Button } from "@/components/ui/button";
 import {
@@ -38,13 +65,13 @@ import { Spinner } from "@/components/ui/spinner";
 import { Server, ArrowUp, Wifi, Trash2 } from "lucide-react";
 
 
-const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes }: any) {
+const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes }: RowComponentProps<NodeRowProps>) {
   const [open, setOpen] = useState(false);
   const [pinging, setPinging] = useState(false);
-  const [pingResult, setPingResult] = useState<any>(null);
+  const [pingResult, setPingResult] = useState<PingResult | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const nodeUrl = (nodes as any)[chain][index].url;
+  const nodeUrl = nodes[chain][index].url;
 
   useEffect(() => {
     let cancelled = false;
@@ -56,15 +83,15 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
       try {
         let res;
         if (window?.electron?.ping) {
-          res = await window.electron!.ping(nodeUrl);
+          res = await window.electron.ping(nodeUrl);
         } else {
           res = { ok: false, error: "no_bridge" };
         }
         if (cancelled) return;
         setPingResult(res);
-      } catch (err: any) {
+      } catch (err) {
         if (cancelled) return;
-        setPingResult({ ok: false, error: err?.message || String(err) });
+        setPingResult({ ok: false, error: (err as { message?: string })?.message || String(err) });
       } finally {
         if (!cancelled) setPinging(false);
       }
@@ -84,12 +111,12 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
           <CardTitle>
             <div className={`grid grid-cols-4 gap-2 items-center mt-0 pt-0`}>
               <div className="col-span-4 md:col-span-3 font-mono text-sm">
-                {(nodes as any)[chain][index].url}
+                {nodes[chain][index].url}
               </div>
               <div className="col-span-4 md:col-span-1 text-right flex items-center justify-end">
                 <Button
                   className="mr-2 border border-[hsl(var(--accent-1)/0.3)] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.1)]"
-                  variant={"none" as any}
+                  variant={"none" as unknown as ButtonVariant}
                   onClick={() => {
                     const updatedNodes = [...nodes[chain]];
                     const [selectedNode] = updatedNodes.splice(index, 1);
@@ -100,7 +127,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
                 </Button>
                 <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
-                    <Button variant={"none" as any} className="mr-2 border border-[hsl(var(--accent-2)/0.3)] text-[hsl(var(--accent-2-fg))] hover:bg-[hsl(var(--accent-2)/0.1)]">
+                    <Button variant={"none" as unknown as ButtonVariant} className="mr-2 border border-[hsl(var(--accent-2)/0.3)] text-[hsl(var(--accent-2-fg))] hover:bg-[hsl(var(--accent-2)/0.1)]">
                       <Wifi className="h-4 w-4" />
                     </Button>
                   </DialogTrigger>
@@ -109,7 +136,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
                       <DialogTitle>Ping node</DialogTitle>
                       <DialogDescription>
                         Checking reachability for{" "}
-                        {(nodes as any)[chain][index].url}
+                        {nodes[chain][index].url}
                       </DialogDescription>
                     </DialogHeader>
                     <div className="py-4">
@@ -158,7 +185,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
                   </DialogContent>
                 </Dialog>
                 <Button
-                  variant={"none" as any}
+                  variant={"none" as unknown as ButtonVariant}
                   className="border border-[hsl(var(--accent-danger)/0.3)] text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]"
                   onClick={() => {
                     const updatedNodes = [...nodes[chain]];
@@ -175,16 +202,19 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
       </Card>
     </div>
   );
-});
+}) as unknown as (
+  props: RowComponentProps<NodeRowProps>
+) => React.ReactElement | null;
 
 // @lat: [[ui-components#Settings and theming components]]
-export default function Nodes(properties: any) {
+export default function Nodes(properties: Record<string, unknown>) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const nodes = useStore($nodes);
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
 
@@ -225,13 +255,13 @@ export default function Nodes(properties: any) {
             <CardContent>
               {usr &&
               usr.chain &&
-              (nodes as any)[usr.chain] &&
-              (nodes as any)[usr.chain].length ? (
+              nodes[usr.chain as keyof typeof nodes] &&
+              nodes[usr.chain as keyof typeof nodes].length ? (
                 <>
                   <div className="hidden md:block w-full h-[250px]">
                     <ListAny
                       rowComponent={NodeRow}
-                      rowCount={(nodes as any)[usr.chain].length}
+                      rowCount={nodes[usr.chain as keyof typeof nodes].length}
                       rowHeight={64}
                       height={250}
                       width="100%"
@@ -241,7 +271,7 @@ export default function Nodes(properties: any) {
                   <div className="md:hidden w-full h-[250px]">
                     <ListAny
                       rowComponent={NodeRow}
-                      rowCount={(nodes as any)[usr.chain].length}
+                      rowCount={nodes[usr.chain as keyof typeof nodes].length}
                       rowHeight={75}
                       height={250}
                       width="100%"
@@ -266,8 +296,8 @@ export default function Nodes(properties: any) {
                     if (
                       event.key !== "Enter" ||
                       !inputURL ||
-                      (nodes as any)[usr.chain].findIndex(
-                        (node: any) => node.url === inputURL
+                      nodes[usr.chain as keyof typeof nodes].findIndex(
+                        (node) => node.url === inputURL
                       ) !== -1 ||
                       !/^wss?:\/\/[a-zA-Z0-9.-]+\/ws$/.test(inputURL)
                     ) {
@@ -275,7 +305,7 @@ export default function Nodes(properties: any) {
                     }
 
                     updateNodes(usr.chain, [
-                      ...(nodes as any)[usr.chain],
+                      ...nodes[usr.chain as keyof typeof nodes],
                       { url: inputURL },
                     ]);
                   }}
@@ -286,8 +316,8 @@ export default function Nodes(properties: any) {
                     onClick={() => {
                       if (
                         !inputURL ||
-                        (nodes as any)[usr.chain].findIndex(
-                          (node: any) => node.url === inputURL
+                        nodes[usr.chain as keyof typeof nodes].findIndex(
+                          (node) => node.url === inputURL
                         ) !== -1 ||
                         !/^wss?:\/\/[a-zA-Z0-9.:\/\-]+$/.test(inputURL) ||
                         inputURL.includes("..")
@@ -295,7 +325,7 @@ export default function Nodes(properties: any) {
                         return;
                       }
                       updateNodes(usr.chain, [
-                        ...(nodes as any)[usr.chain],
+                        ...nodes[usr.chain as keyof typeof nodes],
                         { url: inputURL },
                       ]);
                     }}
@@ -306,7 +336,7 @@ export default function Nodes(properties: any) {
                     className="border border-[hsl(var(--accent-1)/0.3)] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.1)]"
                     variant="outline"
                     onClick={() =>
-                      updateNodes(usr.chain, (chains as any)[usr.chain].nodeList)
+                      updateNodes(usr.chain, chains[usr.chain as keyof typeof chains].nodeList)
                     }
                   >
                     {t("Nodes:reset")}

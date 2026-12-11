@@ -1,6 +1,26 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { AssetAmount, ObjectId } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/**
+ * `get_account_balances` row. The node serializes 64-bit `share_type`
+ * amounts as decimal strings over JSON-RPC, so `amount` is narrowed to
+ * `string` here; the shared [[src/types/chain.ts#AssetAmount]] keeps the
+ * wider `Int64` for callers that tolerate numbers too.
+ */
+export interface AccountBalanceAmount extends Omit<AssetAmount, "amount"> {
+  amount: string;
+}
+
+/** One account's core-asset balance entry. */
+export interface UserCoreBalance {
+  id: ObjectId;
+  balance: AccountBalanceAmount[];
+}
 
 // @lat: [[data-layer#Account and user data]]
 //Fetch account balances
@@ -8,15 +28,15 @@ async function getAccountBalances(
   chain: string,
   accountID: string,
   specificNode?: string | null,
-  existingAPI?: any,
+  existingAPI?: BtsApi | null,
   specificAssets?: string[] | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<AccountBalanceAmount[]> {
+  return new Promise<AccountBalanceAmount[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi | undefined;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -33,15 +53,15 @@ async function getAccountBalances(
       return;
     }
 
-    let balances;
+    let balances: AccountBalanceAmount[] | undefined;
     try {
       balances = await currentAPI
         .db_api()
-        .exec("get_account_balances", [
+        .exec<AccountBalanceAmount[]>("get_account_balances", [
           accountID,
           specificAssets ? specificAssets : [],
         ])
-        .then((results: Object[]) => {
+        .then((results: AccountBalanceAmount[]) => {
           if (results && results.length) {
             return results;
           }
@@ -49,13 +69,13 @@ async function getAccountBalances(
     } catch (error) {
       console.log({ error });
       if (!existingAPI) {
-        currentAPI.close();
+        currentAPI!.close();
       }
       reject(error);
     }
 
     if (!existingAPI) {
-      currentAPI.close();
+      currentAPI!.close();
     }
 
     if (!balances) {
@@ -73,7 +93,7 @@ const [createUserBalancesStore] = nanoquery({
     const accountID = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: AccountBalanceAmount[] | undefined;
     try {
       response = await getAccountBalances(chain, accountID, specificNode);
     } catch (error) {
@@ -93,14 +113,14 @@ const [createUserBalancesStore] = nanoquery({
 const [createUsersCoreBalanceStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;
-    const accountIDs = JSON.parse(args[1] as string);
+    const accountIDs = JSON.parse(args[1] as string) as string[];
     const specificNode = args[2] ? (args[2] as string) : null;
 
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi | undefined;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -114,10 +134,10 @@ const [createUsersCoreBalanceStore] = nanoquery({
       return;
     }
 
-    let userBalances: any = [];
+    let userBalances: UserCoreBalance[] = [];
     for (let i = 0; i < accountIDs.length; i++) {
       const accountID = accountIDs[i];
-      let response;
+      let response: AccountBalanceAmount[] | undefined;
       try {
         response = await getAccountBalances(
           chain,

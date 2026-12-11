@@ -42,7 +42,7 @@ export default function AssetFlag({
   const disabledClass =
     alreadyDisabled || !permission ? "disabled-checkbox" : "";
 
-  const MakeHover: React.FC<MakeHoverProps> = ({ children }: any) => {
+  const MakeHover: React.FC<MakeHoverProps> = ({ children }) => {
     return (
       <HoverCard>
         <HoverCardTrigger>{children}</HoverCardTrigger>

@@ -25,10 +25,13 @@ const ES_BASE = "https://es.bitshares.dev";
  *   `"objects-balance"`).
  * @param {object} body   Elasticsearch query DSL body (will be serialised
  *   as JSON).
- * @returns {Promise<any>}  Parsed JSON response from Elasticsearch.
+ * @returns {Promise<T>}  Parsed JSON response from Elasticsearch.
  * @throws {Error} If the HTTP response is not OK (non-2xx status).
+ * @typeParam T  Response shape; defaults to `any` because this is the raw
+ *   JSON boundary. Callers pass their own interface or annotate the result.
  */
-async function esSearch(index: string, body: object): Promise<any> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function esSearch<T = any>(index: string, body: object): Promise<T> {
   const resp = await fetch(`${ES_BASE}/${index}/_search`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

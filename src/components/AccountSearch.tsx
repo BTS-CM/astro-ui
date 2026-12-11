@@ -1,7 +1,14 @@
 import React, { useState, useEffect, useSyncExternalStore, useMemo, useCallback } from "react";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -37,9 +44,49 @@ import {
   getThemeForPage,
   resolvePageAccent,
 } from "@/stores/customTheme.ts";
+import type { Account } from "@/types/chain";
+import type { SearchHistoryEntry } from "@/stores/searchHistory.ts";
+
+/** Account identity handed back to the hosting form. */
+interface ChosenAccount {
+  name: string;
+  id: string;
+}
+
+/** Entries of the parent-provided exclusion list. */
+interface ExcludedUser {
+  username: string;
+  id: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type BlockListState = ReturnType<typeof $blockList.get>;
+
+interface AccountSearchProps {
+  chain: string;
+  excludedUsers?: ExcludedUser[];
+  setChosenAccount: (account: ChosenAccount) => void;
+  skipCheck?: boolean;
+  accentColor?: string;
+  id?: string;
+  name?: string;
+}
+
+/** Favourite account entry (`$favouriteUsers` store). */
+interface FavouriteUser {
+  name: string;
+  id: string;
+}
 
 // @lat: [[ui-components#Account and wallet components]]
-function StepIndicator({ currentStep, accentColor, step1Label, step2Label }: any) {
+interface StepIndicatorProps {
+  currentStep: number;
+  accentColor: string;
+  step1Label: string;
+  step2Label: string;
+}
+
+function StepIndicator({ currentStep, accentColor, step1Label, step2Label }: StepIndicatorProps) {
   const steps = [
     { key: 1, label: step1Label },
     { key: 2, label: step2Label },
@@ -113,7 +160,15 @@ function StepIndicator({ currentStep, accentColor, step1Label, step2Label }: any
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: any) {
+interface BlockchainButtonProps {
+  name: string;
+  subtitle: string;
+  onClick: () => void;
+  icon: React.ReactNode;
+  accentColor: string;
+}
+
+function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: BlockchainButtonProps) {
   return (
     <Button
       variant="outline"
@@ -147,7 +202,13 @@ function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function AccountCard({ user, onClick, accentColor }: any) {
+interface AccountCardProps {
+  user: { username: string; id: string; accentColor?: string };
+  onClick: () => void;
+  accentColor: string;
+}
+
+function AccountCard({ user, onClick, accentColor }: AccountCardProps) {
   const userAccent = user.accentColor || accentColor;
 
   return (
@@ -187,13 +248,19 @@ function AccountCard({ user, onClick, accentColor }: any) {
   );
 }
 
+interface FavouriteRowProps {
+  filteredFavourites: FavouriteUser[];
+  accentColor: string;
+  setChosenAccount: (account: ChosenAccount) => void;
+}
+
 const AccountSearchFavouriteRow = React.memo(function AccountSearchFavouriteRow({
   index,
   style,
   filteredFavourites,
   accentColor,
   setChosenAccount,
-}: any) {
+}: RowComponentProps<FavouriteRowProps>) {
   const favUser = filteredFavourites[index];
   if (!favUser) return null;
   const user = { username: favUser.name, id: favUser.id };
@@ -211,7 +278,15 @@ const AccountSearchFavouriteRow = React.memo(function AccountSearchFavouriteRow(
       />
     </div>
   );
-});
+}) as unknown as (
+  props: RowComponentProps<FavouriteRowProps>
+) => React.ReactElement | null;
+
+interface HistoryRowProps {
+  filteredHistory: SearchHistoryEntry[];
+  accentColor: string;
+  setChosenAccount: (account: ChosenAccount) => void;
+}
 
 const AccountSearchHistoryRow = React.memo(function AccountSearchHistoryRow({
   index,
@@ -219,7 +294,7 @@ const AccountSearchHistoryRow = React.memo(function AccountSearchHistoryRow({
   filteredHistory,
   accentColor,
   setChosenAccount,
-}: any) {
+}: RowComponentProps<HistoryRowProps>) {
   const historyEntry = filteredHistory[index];
   if (!historyEntry) return null;
   const user = { username: historyEntry.name, id: historyEntry.id };
@@ -237,21 +312,25 @@ const AccountSearchHistoryRow = React.memo(function AccountSearchHistoryRow({
       />
     </div>
   );
-});
+}) as unknown as (
+  props: RowComponentProps<HistoryRowProps>
+) => React.ReactElement | null;
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function AccountSearch(properties: any & { id?: any; name?: any }) {
+export default function AccountSearch(properties: AccountSearchProps) {
   const { chain, excludedUsers, setChosenAccount, skipCheck, accentColor: propsAccentColor } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a store value.
+    () => true as unknown as BlockListState
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -264,15 +343,15 @@ export default function AccountSearch(properties: any & { id?: any; name?: any }
   const accentColor =
     propsAccentColor || resolvePageAccent(pageTheme, currentPage || "index").primary;
 
-  const [mode, setMode] = useState<any>(null);
+  const [mode, setMode] = useState<"search" | "favourites" | "recent" | null>(null);
   const [accountInput, setAccountInput] = useState("");
-  const [errorMessage, setErrorMessage] = useState<any>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [inProgress, setInProgress] = useState(false);
-  const [searchResponse, setSearchResponse] = useState<any>(null);
+  const [searchResponse, setSearchResponse] = useState<Account | null>(null);
 
   const handleChosenAccount = useCallback(
-    (account: any) => {
+    (account: ChosenAccount) => {
       if (account && account.name && account.id) {
         addSearchHistory(chain, {
           name: account.name,
@@ -302,8 +381,8 @@ export default function AccountSearch(properties: any & { id?: any; name?: any }
   const filteredFavourites = useMemo(() => {
     if (!favouriteUsers || !favouriteUsers.length) return [];
     if (!excludedUsers || !excludedUsers.length) return favouriteUsers;
-    const excludedUsernames = excludedUsers.map((u: any) => u.username);
-    const excludedIds = excludedUsers.map((u: any) => u.id);
+    const excludedUsernames = excludedUsers.map((u) => u.username);
+    const excludedIds = excludedUsers.map((u) => u.id);
     return favouriteUsers.filter(
       (u) => !excludedUsernames.includes(u.name) && !excludedIds.includes(u.id)
     );
@@ -312,8 +391,8 @@ export default function AccountSearch(properties: any & { id?: any; name?: any }
   const filteredHistory = useMemo(() => {
     if (!searchHistory || !searchHistory.length) return [];
     if (!excludedUsers || !excludedUsers.length) return searchHistory;
-    const excludedUsernames = excludedUsers.map((u: any) => u.username);
-    const excludedIds = excludedUsers.map((u: any) => u.id);
+    const excludedUsernames = excludedUsers.map((u) => u.username);
+    const excludedIds = excludedUsers.map((u) => u.id);
     return searchHistory.filter(
       (u) => !excludedUsernames.includes(u.name) && !excludedIds.includes(u.id)
     );
@@ -324,8 +403,8 @@ export default function AccountSearch(properties: any & { id?: any; name?: any }
 
   async function lookupAccount() {
     const safeExcluded = excludedUsers || [];
-    const excludedUsernames = safeExcluded.map((user: any) => user.username);
-    const excludedIds = safeExcluded.map((user: any) => user.id);
+    const excludedUsernames = safeExcluded.map((user) => user.username);
+    const excludedIds = safeExcluded.map((user) => user.id);
 
     if (
       excludedUsernames.includes(accountInput) ||
@@ -336,7 +415,7 @@ export default function AccountSearch(properties: any & { id?: any; name?: any }
       return;
     }
 
-    let response: any;
+    let response: Account;
     try {
       response = await accountSearch(
         chain,

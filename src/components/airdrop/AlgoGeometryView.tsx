@@ -26,10 +26,47 @@ const GROUP_LABELS = {
   ray: "Ray",
 };
 
+/** A point in the 1024³ cube as `[x, y, z]`. */
+type Vec3 = [number, number, number];
+
+/** One line segment of an algorithm's geometry, tagged by drawing group. */
+interface GeometrySegment {
+  a: Vec3;
+  b: Vec3;
+  group?: string;
+}
+
+/** Geometry descriptor produced by `getGeometry`. */
+interface AlgoGeometry {
+  type: "lines" | "points" | "spiral";
+  segments?: GeometrySegment[];
+  points?: Vec3[];
+  meta?: Record<string, unknown>;
+}
+
+/** One decoded hit coordinate of a winner. */
+interface WinnerHit {
+  ticket: number;
+  coords: Vec3;
+}
+
+/** Colour palette adapted to the active light/dark theme. */
+interface ThemePalette {
+  isDark: boolean;
+  bg: string;
+  wire: string;
+  wireOpacity: number;
+  axis: string;
+  labelBg: string;
+  labelText: string;
+  marker: string;
+  markerHover: string;
+}
+
 // @lat: [[ui-components#Airdrop components]]
 // Adapt the 3-D scene to the active light/dark theme so the geometry stays
 // legible instead of being a faint hint on a hard-coded dark canvas.
-function useThemePalette() {
+function useThemePalette(): ThemePalette {
   const { resolvedTheme } = useTheme();
   // Re-render on theme switches so the hover marker below stays current.
   useStore($customTheme);
@@ -58,9 +95,9 @@ function useThemePalette() {
 }
 
 // @lat: [[ui-components#Airdrop components]]
-function CubeWireframe({ palette }: any) {
+function CubeWireframe({ palette }: { palette: ThemePalette }) {
   const edges = useMemo(() => {
-    const c = [
+    const c: Vec3[] = [
       [0, 0, 0],
       [CUBE, 0, 0],
       [CUBE, CUBE, 0],
@@ -70,19 +107,19 @@ function CubeWireframe({ palette }: any) {
       [CUBE, CUBE, CUBE],
       [0, CUBE, CUBE],
     ];
-    const pairs = [
+    const pairs: [number, number][] = [
       [0, 1], [1, 2], [2, 3], [3, 0],
       [4, 5], [5, 6], [6, 7], [7, 4],
       [0, 4], [1, 5], [2, 6], [3, 7],
     ];
-    return pairs.map(([a, b]) => [c[a], c[b]]);
+    return pairs.map(([a, b]) => [c[a], c[b]] as [Vec3, Vec3]);
   }, []);
   return (
     <group>
       {edges.map((e, i) => (
         <Line
           key={i}
-          points={e as any}
+          points={e}
           color={palette.wire}
           lineWidth={1.5}
           transparent
@@ -94,8 +131,8 @@ function CubeWireframe({ palette }: any) {
 }
 
 // @lat: [[ui-components#Airdrop components]]
-function AxisLabels({ palette }: any) {
-  const labelStyle: any = {
+function AxisLabels({ palette }: { palette: ThemePalette }) {
+  const labelStyle: React.CSSProperties = {
     background: palette.labelBg,
     color: palette.labelText,
     padding: "1px 5px",
@@ -127,7 +164,7 @@ function AxisLabels({ palette }: any) {
 }
 
 // @lat: [[ui-components#Airdrop components]]
-function HitMarker({ coord, ticket, palette }: any) {
+function HitMarker({ coord, ticket, palette }: { coord: Vec3; ticket: number; palette: ThemePalette }) {
   const [hovered, setHovered] = React.useState(false);
   const r = hovered ? 30 : 22;
   const markerColor = hovered ? palette.markerHover : palette.marker;
@@ -155,14 +192,14 @@ function HitMarker({ coord, ticket, palette }: any) {
 }
 
 // @lat: [[ui-components#Airdrop components]]
-function Scene({ geometry, currentHit, palette }: any) {
+function Scene({ geometry, currentHit, palette }: { geometry: AlgoGeometry | null; currentHit: WinnerHit | null; palette: ThemePalette }) {
   const segments = geometry?.segments || [];
   const points = geometry?.points || [];
   const isSpiral = geometry?.type === "spiral";
 
   const presentGroups = useMemo(() => {
     const order = ["main", "splinter", "ray"];
-    const seen = new Set();
+    const seen = new Set<string>();
     for (const seg of segments) if (seg.group) seen.add(seg.group);
     return order.filter((g) => seen.has(g));
   }, [segments]);
@@ -185,11 +222,11 @@ function Scene({ geometry, currentHit, palette }: any) {
       <CubeWireframe palette={palette} />
       <AxisLabels palette={palette} />
 
-      {segments.map((seg: any, i: any) => (
+      {segments.map((seg, i) => (
         <Line
           key={`seg-${i}`}
           points={[seg.a, seg.b]}
-          color={(GROUP_COLORS as any)[seg.group] || "#22d3ee"}
+          color={(GROUP_COLORS as Record<string, string>)[seg.group as string] || "#22d3ee"}
           lineWidth={2}
           transparent
           opacity={0.85}
@@ -203,12 +240,12 @@ function Scene({ geometry, currentHit, palette }: any) {
       {pointsGeometry && !isSpiral && (
         <points>
           <bufferGeometry>
+            {/* @ts-expect-error R3F v9 types require `args`; the reference sets array/count/itemSize in place (no args) */}
             <bufferAttribute
               attach="attributes-position"
-              array={pointsGeometry as any}
+              array={pointsGeometry}
               count={pointsGeometry.length / 3}
               itemSize={3}
-              args={[pointsGeometry as any, 3]}
             />
           </bufferGeometry>
           <pointsMaterial size={5} color="#38bdf8" sizeAttenuation transparent opacity={0.85} />
@@ -224,6 +261,11 @@ function Scene({ geometry, currentHit, palette }: any) {
   );
 }
 
+interface AlgoGeometryViewProps {
+  geometry: AlgoGeometry | null;
+  hits?: WinnerHit[] | null;
+}
+
 // @lat: [[ui-components#Airdrop components]]
 /**
  * 3-D visualisation of an algorithm's geometry with the winner's hit(s)
@@ -235,7 +277,7 @@ function Scene({ geometry, currentHit, palette }: any) {
  * @param {Array<{ticket:number, coords:[number,number,number]}>} props.hits
  *   The winner's decoded hit coordinates for this algorithm.
  */
-export default function AlgoGeometryView({ geometry, hits }: any) {
+export default function AlgoGeometryView({ geometry, hits }: AlgoGeometryViewProps) {
   const palette = useThemePalette();
   const safeHits = hits || [];
   const [hitIndex, setHitIndex] = useState(0);
@@ -255,7 +297,7 @@ export default function AlgoGeometryView({ geometry, hits }: any) {
   const segments = geometry?.segments || [];
   const presentGroups = useMemo(() => {
     const order = ["main", "splinter", "ray"];
-    const seen = new Set();
+    const seen = new Set<string>();
     for (const seg of segments) if (seg.group) seen.add(seg.group);
     return order.filter((g) => seen.has(g));
   }, [segments]);
@@ -275,9 +317,9 @@ export default function AlgoGeometryView({ geometry, hits }: any) {
             <div key={g} className="flex items-center gap-1.5">
               <span
                 className="inline-block h-2 w-3 rounded-sm"
-                style={{ background: (GROUP_COLORS as any)[g] }}
+                style={{ background: (GROUP_COLORS as Record<string, string>)[g] }}
               />
-              <span className="text-muted-foreground">{(GROUP_LABELS as any)[g]}</span>
+              <span className="text-muted-foreground">{(GROUP_LABELS as Record<string, string>)[g]}</span>
             </div>
           ))}
         </div>

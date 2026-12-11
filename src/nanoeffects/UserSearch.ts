@@ -1,28 +1,29 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
-import { chains } from "@/config/chains";
 import { $nodes } from "@/stores/node";
+import type { Account } from "@/types/chain";
+import type { ChainApi } from "./src/common";
 
 // @lat: [[data-layer#Account and user data]]
 async function accountSearch(
   chain: string,
   search_string: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<Account> {
+  return new Promise<Account>(async (resolve, reject) => {
     // access latest $nodes
 
-    let node;
+    let node: string;
     if (specificNode) {
       node = specificNode;
     } else {
       const nodes = $nodes.get();
-      const relevantNodes = (nodes as any)[chain];
+      const relevantNodes = nodes[chain as keyof typeof nodes];
 
       node = relevantNodes[0].url;
     }
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -37,11 +38,11 @@ async function accountSearch(
       return;
     }
 
-    let object;
+    let object: Account[] | undefined;
     try {
       object = await currentAPI
         .db_api()
-        .exec("get_accounts", [[search_string]]);
+        .exec<Account[]>("get_accounts", [[search_string]]);
     } catch (error) {
       console.log({ error });
       currentAPI.close();
@@ -63,7 +64,7 @@ const [createUserSearchStore] = nanoquery({
     const searchText = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: Account | undefined;
     try {
       response = await accountSearch(chain, searchText, specificNode);
     } catch (error) {

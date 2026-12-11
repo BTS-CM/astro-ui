@@ -1,7 +1,16 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Account, CreditOffer } from "@/types/chain";
 import { getObjects } from "./src/common";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/** Credit offer enriched with its owner's account name. */
+export interface CreditOfferWithOwner extends CreditOffer {
+  owner_name: string;
+}
 
 // @lat: [[data-layer#DeFi data]]
 // Retrieve credit offers by their owner from the blockchain
@@ -9,13 +18,13 @@ function getCreditOffersByOwner(
   chain: string,
   account_name_or_id: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<CreditOfferWithOwner[]> {
+  return new Promise<CreditOfferWithOwner[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -31,15 +40,15 @@ function getCreditOffersByOwner(
     }
 
     const limit = 100;
-    let creditOffers: any[] = [];
-    let last_id = null;
+    let creditOffers: CreditOffer[] = [];
+    let last_id: string | null = null;
 
     while (true) {
-      let pageOffers;
+      let pageOffers: CreditOffer[] | undefined;
       try {
         pageOffers = await currentAPI
           .db_api()
-          .exec("get_credit_offers_by_owner", [
+          .exec<CreditOffer[]>("get_credit_offers_by_owner", [
             account_name_or_id,
             limit,
             last_id,
@@ -76,14 +85,14 @@ function getCreditOffersByOwner(
     }
 
     // Fetch owner name if not already known or to ensure consistency
-    let fetchedAccount: any;
+    let fetchedAccount: Account | null | undefined;
     try {
       const accountData = (await getObjects(
         chain,
         [creditOffers[0].owner_account],
         node,
         currentAPI
-      )) as any[];
+      )) as Account[];
       fetchedAccount =
         accountData && accountData.length ? accountData[0] : null;
     } catch (error) {
@@ -106,7 +115,7 @@ const [createCreditOfferByOwnerStore] = nanoquery({
     const account_name_or_id = args[1] as string;
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: CreditOfferWithOwner[] | undefined;
     try {
       response = await getCreditOffersByOwner(
         chain,

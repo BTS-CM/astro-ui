@@ -22,17 +22,130 @@ import { assetAmountRegex, blockchainFloat, humanReadableFloat } from "@/lib/com
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HoverInfo from "./common/HoverInfo.tsx";
+import type { ChainObject } from "@/types/chain";
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Minimal bitasset entry from the `minBitassets` content collection. */
+interface MinBitassetSummary {
+  id: string;
+  assetID: string;
+  collateral: string;
+  mcr: number;
+  mssr: number;
+  [key: string]: unknown;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data?: { fee?: number; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/** Amount leg of a price, as returned by the node. */
+interface AmountPair {
+  amount: string;
+  asset_id: string;
+}
+
+interface PriceLite {
+  base: AmountPair;
+  quote: AmountPair;
+}
+
+/** A price feed as returned by the node. */
+interface NodePriceFeed {
+  settlement_price: PriceLite;
+  maintenance_collateral_ratio?: number;
+  maximum_short_squeeze_ratio?: number;
+  core_exchange_rate?: PriceLite;
+}
+
+/** `asset_bitasset_data_object.feeds`: account id -> [publication time, feed]. */
+type FeedEntry = [string, [string, NodePriceFeed]];
+
+interface AssetDetails extends ChainObject {
+  symbol?: string;
+  precision?: number;
+  bitasset_data_id?: string;
+  issuer?: string;
+  options?: { description?: string; [key: string]: unknown };
+}
+
+interface BitassetDetails extends ChainObject {
+  current_feed?: NodePriceFeed;
+  median_feed?: NodePriceFeed;
+  feeds?: FeedEntry[];
+  settlement_fund?: string;
+  settlement_price?: PriceLite;
+  individual_settlement_debt?: string;
+  individual_settlement_fund?: string;
+  options?: {
+    short_backing_asset?: string;
+    extensions?: {
+      black_swan_response_method?: number | string;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+}
+
+interface PublishFeedProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _bitAssetDataBTS?: MinBitassetSummary[];
+  _bitAssetDataTEST?: MinBitassetSummary[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _globalParamsBTS?: FeeScheduleEntry[];
+  _globalParamsTEST?: FeeScheduleEntry[];
+  length?: unknown;
+  bitasset_data_id?: unknown;
+  symbol?: unknown;
+  precision?: unknown;
+  options?: unknown;
+  current_feed?: unknown;
+  median_feed?: unknown;
+  feeds?: unknown;
+  issuer?: unknown;
+  settlement_fund?: unknown;
+  settlement_price?: unknown;
+  individual_settlement_debt?: unknown;
+  individual_settlement_fund?: unknown;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Trading and market components]]
-function parseDescription(description: any) {
+function parseDescription(description: unknown) {
   if (!description || typeof description !== "string") return "";
   return description;
 }
 
 // @lat: [[ui-components#Trading and market components]]
-export default function PublishFeed(properties: any & { length?: any; bitasset_data_id?: any; symbol?: any; precision?: any; options?: any; current_feed?: any; median_feed?: any; feeds?: any; issuer?: any; settlement_fund?: any; settlement_price?: any; individual_settlement_debt?: any; individual_settlement_fund?: any }) {
+export default function PublishFeed(properties: PublishFeedProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const usr = useSyncExternalStore($currentUser.subscribe, $currentUser.get, () => true as any);
+  const usr = useSyncExternalStore(
+    $currentUser.subscribe,
+    $currentUser.get,
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
+  );
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const {
@@ -79,7 +192,7 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
 
   const fee = useMemo(() => {
     if (globalParams && globalParams.length) {
-      const found = globalParams.find((x: any) => x.id === 19 || x.id === "19");
+      const found = globalParams.find((x) => x.id === 19 || x.id === "19");
       if (found && found.data && typeof found.data.fee !== "undefined") {
         return humanReadableFloat(found.data.fee, 5);
       }
@@ -97,24 +210,24 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
 
   const minAsset = useMemo(() => {
     if (!assetIdParam || !marketSearch) return null;
-    return marketSearch.find((x: any) => x.id === assetIdParam) ?? null;
+    return marketSearch.find((x) => x.id === assetIdParam) ?? null;
   }, [assetIdParam, marketSearch]);
 
   const minBitasset = useMemo(() => {
     if (!assetIdParam || !minBitassets) return null;
-    return minBitassets.find((x: any) => x.assetID === assetIdParam) ?? null;
+    return minBitassets.find((x) => x.assetID === assetIdParam) ?? null;
   }, [assetIdParam, minBitassets]);
 
-  const [fullAsset, setFullAsset] = useState<any>(null);
-  const [fullBitasset, setFullBitasset] = useState<any>(null);
+  const [fullAsset, setFullAsset] = useState<AssetDetails | null>(null);
+  const [fullBitasset, setFullBitasset] = useState<BitassetDetails | null>(null);
 
   useEffect(() => {
     if (!assetIdParam || !currentNodeUrl) return;
     let cancelled = false;
-    const store = createObjectStore([_chain, JSON.stringify([assetIdParam]), currentNodeUrl]);
-    const unsub = store.subscribe(({ data, error, loading }: any) => {
+    const store = createObjectStore<ChainObject[]>([_chain, JSON.stringify([assetIdParam]), currentNodeUrl]);
+    const unsub = store.subscribe(({ data, error, loading }) => {
       if (cancelled || loading || error || !data?.length) return;
-      setFullAsset(data[0]);
+      setFullAsset(data[0] as AssetDetails);
     });
     return () => {
       cancelled = true;
@@ -130,10 +243,10 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
   useEffect(() => {
     if (!bitassetId || !currentNodeUrl) return;
     let cancelled = false;
-    const store = createObjectStore([_chain, JSON.stringify([bitassetId]), currentNodeUrl]);
-    const unsub = store.subscribe(({ data, error, loading }: any) => {
+    const store = createObjectStore<ChainObject[]>([_chain, JSON.stringify([bitassetId]), currentNodeUrl]);
+    const unsub = store.subscribe(({ data, error, loading }) => {
       if (cancelled || loading || error || !data?.length) return;
-      setFullBitasset(data[0]);
+      setFullBitasset(data[0] as BitassetDetails);
     });
     return () => {
       cancelled = true;
@@ -145,14 +258,14 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
   const assetPrecision = useMemo(() => {
     if (typeof fullAsset?.precision === "number") return fullAsset.precision;
     if (typeof minAsset?.p === "number") return minAsset.p;
-    const found = assets?.find((x: any) => x.id === assetIdParam);
+    const found = assets?.find((x) => x.id === assetIdParam);
     return found?.precision ?? 5;
   }, [fullAsset, minAsset, assets, assetIdParam]);
 
   const collateralId = fullBitasset?.options?.short_backing_asset ?? minBitasset?.collateral ?? "1.3.0";
   const collateralMeta = useMemo(() => {
     if (!marketSearch) return null;
-    return marketSearch.find((x: any) => x.id === collateralId) ?? null;
+    return marketSearch.find((x) => x.id === collateralId) ?? null;
   }, [marketSearch, collateralId]);
   const collateralSymbol = collateralMeta?.s ?? (collateralId === "1.3.0" ? "BTS" : collateralId);
   const collateralPrecision = typeof collateralMeta?.p === "number" ? collateralMeta.p : 5;
@@ -234,14 +347,14 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
 
   const myLastFeed = useMemo(() => {
     if (!fullBitasset?.feeds || !usr?.id) return null;
-    const found = fullBitasset.feeds.find((f: any) => f[0] === usr.id);
+    const found = fullBitasset.feeds.find((f) => f[0] === usr.id);
     return found ?? null;
   }, [fullBitasset, usr]);
 
   const authorized = useMemo(() => {
     if (!usr?.id || !fullBitasset) return false;
     if (fullAsset?.issuer === usr.id) return true;
-    if (fullBitasset.feeds?.some((f: any) => f[0] === usr.id)) return true;
+    if (fullBitasset.feeds?.some((f) => f[0] === usr.id)) return true;
     return false;
   }, [usr, fullBitasset, fullAsset]);
 
@@ -285,7 +398,7 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
   // only an actually-triggered global settlement does.
   const bsrmMethod = useMemo(() => {
     const raw = fullBitasset?.options?.extensions?.black_swan_response_method;
-    const parsed = typeof raw === "number" ? raw : parseInt(raw ?? "0", 10);
+    const parsed = typeof raw === "number" ? raw : parseInt(raw as string ?? "0", 10);
     return [0, 1, 2, 3].includes(parsed) ? parsed : 0;
   }, [fullBitasset]);
 
@@ -293,10 +406,10 @@ export default function PublishFeed(properties: any & { length?: any; bitasset_d
   const baseRegex = useMemo(() => assetAmountRegex({ precision: assetPrecision }), [assetPrecision]);
   const quoteRegex = useMemo(() => assetAmountRegex({ precision: collateralPrecision }), [collateralPrecision]);
 
-  const handleSettleBase = (value: any) => { if (baseRegex.test(value)) setSettleBase(value); };
-  const handleSettleQuote = (value: any) => { if (quoteRegex.test(value)) setSettleQuote(value); };
-  const handleCerBase = (value: any) => { if (baseRegex.test(value)) setCerBase(value); };
-  const handleCerQuote = (value: any) => { if (quoteRegex.test(value)) setCerQuote(value); };
+  const handleSettleBase = (value: string) => { if (baseRegex.test(value)) setSettleBase(value); };
+  const handleSettleQuote = (value: string) => { if (quoteRegex.test(value)) setSettleQuote(value); };
+  const handleCerBase = (value: string) => { if (baseRegex.test(value)) setCerBase(value); };
+  const handleCerQuote = (value: string) => { if (quoteRegex.test(value)) setCerQuote(value); };
 
   const parsed = useMemo(() => {
     const sb = parseFloat(settleBase);

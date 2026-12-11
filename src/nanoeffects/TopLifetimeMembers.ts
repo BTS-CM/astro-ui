@@ -1,6 +1,34 @@
 import { nanoquery } from "@nanostores/query";
 import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
+/** Elasticsearch range filter for `block_data.block_time`. */
+interface TimeRange {
+  gte: number | string;
+  lte: number | string;
+  format?: string;
+}
+
+/** One terms-aggregation bucket for an upgraded account. */
+interface LifetimeMemberBucket {
+  key: string;
+  doc_count: number;
+}
+
+/** Subset of the Elasticsearch response used here. */
+interface EsLifetimeMemberAggResponse {
+  aggregations?: {
+    by_account?: {
+      buckets?: LifetimeMemberBucket[];
+    };
+  };
+}
+
+/** One ranked lifetime-member upgrader: account id and upgrade count. */
+export interface TopLifetimeMember {
+  id: string;
+  count: number;
+}
+
 /**
  * Accounts that upgraded to lifetime member (LTM) over a rolling lookback
  * window.
@@ -34,7 +62,7 @@ const OP_ACCOUNT_UPGRADE = 8;
  * @returns {{ gte: number|string, lte: string|number, format?: string }}
  *   Elasticsearch range object.
  */
-function timeRange(lookbackDays: number, fromTimestamp?: number) {
+function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
   if (fromTimestamp) {
     return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
   }
@@ -56,7 +84,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
  *   Array of `{ id, count }` sorted by upgrade count descending.
  *   Empty array on error.
  */
-async function getTopLifetimeMembers(limit: number = 100, lookbackDays: number = 30, fromTimestamp?: number) {
+async function getTopLifetimeMembers(limit: number = 100, lookbackDays: number = 30, fromTimestamp?: number): Promise<TopLifetimeMember[]> {
   const body = {
     size: 0,
     query: {
@@ -78,12 +106,12 @@ async function getTopLifetimeMembers(limit: number = 100, lookbackDays: number =
       },
     },
   };
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: EsLifetimeMemberAggResponse = await esSearch(ES_OPS_INDEX, body);
   const buckets = json?.aggregations?.by_account?.buckets;
   if (!Array.isArray(buckets)) return [];
   return buckets
-    .map((b: any) => ({ id: b.key, count: b.doc_count }))
-    .filter((x: any) => x.id);
+    .map((b) => ({ id: b.key, count: b.doc_count }))
+    .filter((x) => x.id);
 }
 
 /**

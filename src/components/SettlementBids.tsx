@@ -6,8 +6,6 @@ import React, {
   useCallback,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 import { useStore } from "@nanostores/react";
 import {
   Gavel,
@@ -58,8 +56,85 @@ import { $blockList, $userBlockList } from "@/stores/blocklist.ts";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+type Blocklist = ReturnType<typeof $blockList.get>;
+type UserBlock = ReturnType<typeof $userBlockList.get>[string][number];
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number | string | ((index: number, props: RowProps) => number);
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Extension fields of a `2.4.x` bitasset options object. */
+interface BitassetOptionsExtension {
+  black_swan_response_method?: number | string;
+  force_settle_fee_percent?: number | string;
+}
+
+/** `1.3.x` asset entry resolved by the settlement-funds store. */
+interface SettlementAsset {
+  id?: string;
+  symbol?: string;
+  precision?: number;
+  issuer?: string;
+  options?: {
+    flags?: number;
+    short_backing_asset?: string;
+    description?: string;
+  };
+}
+
+/** `2.4.x` bitasset entry resolved by the settlement-funds store. */
+interface SettlementBitasset {
+  asset_id: string;
+  /** Node serializes the 64-bit fund as a decimal string. */
+  settlement_fund?: string;
+  options?: {
+    short_backing_asset?: string;
+    description?: string;
+    extensions?: BitassetOptionsExtension;
+  };
+}
+
+interface SettlementIssuer {
+  id: string;
+  name: string;
+}
+
+/** Resolved payload of the settlement-funds store. */
+interface SettlementFundsResult {
+  _smartcoins: SettlementBitasset[];
+  _assets: SettlementAsset[];
+  _issuers: SettlementIssuer[];
+}
+
+/** One rendered list row. */
+interface SettlementRow {
+  bitasset: SettlementBitasset;
+  asset?: SettlementAsset;
+  collateral?: SettlementAsset | null;
+  issuer?: SettlementIssuer | null;
+  bsrm: number;
+  settleFee: number;
+  biddingDisabled: boolean;
+}
+
 // @lat: [[ui-components#DeFi components]]
-function hasSettlementFund(bitasset: any) {
+function hasSettlementFund(bitasset: SettlementBitasset | null | undefined) {
   if (!bitasset) {
     return false;
   }
@@ -71,7 +146,7 @@ function hasSettlementFund(bitasset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getFundAmount(bitasset: any) {
+function getFundAmount(bitasset: SettlementBitasset | null | undefined) {
   if (!bitasset) {
     return 0;
   }
@@ -80,7 +155,10 @@ function getFundAmount(bitasset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getHumanFund(bitasset: any, collateralPrecision: any) {
+function getHumanFund(
+  bitasset: SettlementBitasset | null | undefined,
+  collateralPrecision?: number
+) {
   try {
     return humanReadableFloat(getFundAmount(bitasset), collateralPrecision ?? 0);
   } catch {
@@ -89,14 +167,14 @@ function getHumanFund(bitasset: any, collateralPrecision: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function extractAssetIdNumber(assetId: any) {
+function extractAssetIdNumber(assetId: string | undefined) {
   const parts = String(assetId ?? "").split(".");
   const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
   return Number.isFinite(maybe) ? maybe : 0;
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getBsrmMethod(bitasset: any) {
+function getBsrmMethod(bitasset: SettlementBitasset | null | undefined) {
   // Black swan response method: 0 global / 1 none / 2 individual-to-fund /
   // 3 individual-to-order. Absent extension predates BSRM, behaves as 0.
   // Derived from the 2.4.x bitasset object itself (no extra fetch needed).
@@ -106,7 +184,7 @@ function getBsrmMethod(bitasset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getSettleFeePercent(bitasset: any) {
+function getSettleFeePercent(bitasset: SettlementBitasset | null | undefined) {
   // Chain stores force_settle_fee_percent as percent * 100.
   const raw = bitasset?.options?.extensions?.force_settle_fee_percent;
   const parsed = typeof raw === "number" ? raw : parseFloat(raw ?? "0");
@@ -114,7 +192,7 @@ function getSettleFeePercent(bitasset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function isCollateralBiddingDisabled(asset: any) {
+function isCollateralBiddingDisabled(asset: SettlementAsset | null | undefined) {
   // Same check as the Settlement page: the disable_collateral_bidding
   // flag (0x8000) on the 1.3.x asset means bid_collateral is rejected.
   const flags = Number(asset?.options?.flags);
@@ -131,7 +209,12 @@ function isCollateralBiddingDisabled(asset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function isIssuerBlocked(issuerId: any, chain: any, blocklist: any, chainUserBlockList: any) {
+function isIssuerBlocked(
+  issuerId: string | undefined,
+  chain: string,
+  blocklist: Blocklist | undefined,
+  chainUserBlockList: UserBlock[]
+) {
   if (!issuerId) {
     return false;
   }
@@ -152,13 +235,20 @@ function isIssuerBlocked(issuerId: any, chain: any, blocklist: any, chainUserBlo
   }
   // Personal user blocklist: plain {name, id} entries for the active chain.
   if (chainUserBlockList && chainUserBlockList.length) {
-    return chainUserBlockList.some((u: any) => u.id === issuerId);
+    return chainUserBlockList.some((u) => u.id === issuerId);
   }
   return false;
 }
 
+interface SettlementBidRowProps {
+  index: number;
+  style: React.CSSProperties;
+  rows: SettlementRow[];
+  t: Translator;
+}
+
 // @lat: [[ui-components#DeFi components]]
-function SettlementBidRow({ index, style, rows, t }: any) {
+function SettlementBidRow({ index, style, rows, t }: SettlementBidRowProps) {
   const row = rows[index];
   if (!row) {
     return null;
@@ -242,18 +332,18 @@ export default function SettlementBids() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as Blocklist
   );
   const userBlockList = useSyncExternalStore(
     $userBlockList.subscribe,
     $userBlockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $userBlockList.get>
   );
 
   const _chain = useMemo(() => {
@@ -272,9 +362,9 @@ export default function SettlementBids() {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [smartcoins, setSmartcoins] = useState<any[]>([]);
-  const [assets, setAssets] = useState<any[]>([]);
-  const [issuers, setIssuers] = useState<any[]>([]);
+  const [smartcoins, setSmartcoins] = useState<SettlementBitasset[]>([]);
+  const [assets, setAssets] = useState<SettlementAsset[]>([]);
+  const [issuers, setIssuers] = useState<SettlementIssuer[]>([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -285,13 +375,13 @@ export default function SettlementBids() {
       // settlement_fund > 0, then resolves 1.3.x assets solely for that
       // subset (via injected cache when provided, live-fetching misses).
       // No account balances or issuers: this view doesn't use them.
-      const requiredStore = createSettlementFundsStore([
+      const requiredStore = createSettlementFundsStore<SettlementFundsResult>([
         _chain ?? usr.chain ?? "bitshares",
         "[]",
         currentNodeUrl || "",
       ]);
 
-      requiredStore.subscribe(({data, error, loading}: any) => {
+      requiredStore.subscribe(({data, error, loading}) => {
         if (cancelled) {
           return;
         }
@@ -299,7 +389,7 @@ export default function SettlementBids() {
           setLoading(false);
           setSmartcoins(
             (data._smartcoins ?? []).filter(
-              (x: any) => x && x.asset_id && hasSettlementFund(x)
+              (x) => x && x.asset_id && hasSettlementFund(x)
             )
           );
           setAssets(data._assets ?? []);
@@ -333,7 +423,7 @@ export default function SettlementBids() {
   const [sortType, setSortType] = useState("fund"); // "default" | "alphabetical" | "fund"
   const [sortDirection, setSortDirection] = useState("desc");
 
-  const handleSortClick = (type: any) => {
+  const handleSortClick = (type: string) => {
     if (type === sortType) {
       setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -366,7 +456,7 @@ export default function SettlementBids() {
   }, []);
 
   const assetById = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, SettlementAsset>();
     if (assets && assets.length) {
       for (const entry of assets) {
         if (entry && entry.id) {
@@ -378,7 +468,7 @@ export default function SettlementBids() {
   }, [assets]);
 
   const issuerById = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, SettlementIssuer>();
     if (issuers && issuers.length) {
       for (const entry of issuers) {
         if (entry && entry.id) {
@@ -409,7 +499,7 @@ export default function SettlementBids() {
   }, [smartcoins, assetById, _chain, blocklist, chainUserBlockList]);
 
   const issuerOptions = useMemo(() => {
-    const seen = new Map();
+    const seen = new Map<string, string>();
     for (const bitasset of visibleSmartcoins) {
       const asset = assetById.get(bitasset?.asset_id);
       const issuerId = asset?.issuer;
@@ -500,11 +590,13 @@ export default function SettlementBids() {
   // Disabled rows carry an extra warning line — size them taller while
   // keeping standard rows tight.
   const getMobileRowHeight = useCallback(
-    (index: any, props: any) => (props.rows[index]?.biddingDisabled ? 188 : 152),
+    (index: number, props: { rows: SettlementRow[]; t: Translator }) =>
+      (props.rows[index]?.biddingDisabled ? 188 : 152),
     []
   );
   const getDesktopRowHeight = useCallback(
-    (index: any, props: any) => (props.rows[index]?.biddingDisabled ? 148 : 112),
+    (index: number, props: { rows: SettlementRow[]; t: Translator }) =>
+      (props.rows[index]?.biddingDisabled ? 148 : 112),
     []
   );
 
@@ -612,7 +704,7 @@ export default function SettlementBids() {
                       key={opt.type}
                       type="button"
                       onClick={() => handleSortClick(opt.type)}
-                      variant={isActive ? ("" as any) : "outline"}
+                      variant={isActive ? "" as unknown as React.ComponentProps<typeof Button>["variant"] : "outline"}
                       size="sm"
                       className={cn(
                         "h-9 text-xs",

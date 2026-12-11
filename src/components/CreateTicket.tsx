@@ -44,10 +44,47 @@ import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import ChainTypes from "@/bts/chain/ChainTypes.ts";
 import { createUserTicketsStore } from "@/nanoeffects/UserTickets.ts";
+import type { Ticket as TicketObject } from "@/nanoeffects/Tickets.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 import { createAssetFromSymbolStore } from "@/nanoeffects/Assets.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
+import type { Asset } from "@/types/chain";
+
+type User = ReturnType<typeof $currentUser.get>;
+
+interface ThumbsupAsset {
+  id: string;
+  precision: number;
+  symbol: string;
+}
+
+interface AbitAccount {
+  id: string;
+  name: string;
+}
+
+/** Resolved payload of the asset-from-symbol store. */
+interface AssetFromSymbolResult {
+  assetData: Asset;
+  extra: unknown[];
+  assetID?: string;
+}
+
+/** Prepared `ticket_update` operation. */
+interface TicketUpdateOperation {
+  ticket: string;
+  account: string;
+  target_type: number;
+  extensions: unknown[];
+  amount_for_new_target?: {
+    amount: number;
+    asset_id: string;
+  };
+}
 
 const THUMBSUP_FALLBACK = { id: "1.3.6623", precision: 5, symbol: "THUMBSUP.1" };
 const THUMBSUP_ISSUER_NAME = "abit";
@@ -58,7 +95,7 @@ export default function CreateTicket() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -71,20 +108,21 @@ export default function CreateTicket() {
 
   // UI state
   const [lockType, setLockType] = useState("lock_180_days");
-  const [amount, setAmount] = useState<any>(0);
+  const [amount, setAmount] = useState<string | number>(0);
   const [showDialog, setShowDialog] = useState(false);
   const [updateDialogOpen, setUpdateDialogOpen] = useState(false);
-  const [selectedTicket, setSelectedTicket] = useState<any>(null);
+  const [selectedTicket, setSelectedTicket] = useState<TicketObject | null>(null);
   const [newType, setNewType] = useState("lock_180_days");
   const [updateAmount, setUpdateAmount] = useState(""); // optional amount_for_new_target
   const [showUpdateDeepLink, setShowUpdateDeepLink] = useState(false);
-  const [pendingUpdateOp, setPendingUpdateOp] = useState<any>(null);
+  const [pendingUpdateOp, setPendingUpdateOp] =
+    useState<TicketUpdateOperation | null>(null);
 
   // Request THUMBSUP.1 state (bitshares mainnet only, sender is `abit`)
   const isMainnet = chain === "bitshares";
-  const [userBalances, setUserBalances] = useState<any[]>([]);
-  const [thumbsupAsset, setThumbsupAsset] = useState<any>(null);
-  const [abitAccount, setAbitAccount] = useState<any>(null);
+  const [userBalances, setUserBalances] = useState<AccountBalanceAmount[]>([]);
+  const [thumbsupAsset, setThumbsupAsset] = useState<ThumbsupAsset | null>(null);
+  const [abitAccount, setAbitAccount] = useState<AbitAccount | null>(null);
   const [requestAmount, setRequestAmount] = useState("");
   const [showRequestDialog, setShowRequestDialog] = useState(false);
 
@@ -106,7 +144,7 @@ export default function CreateTicket() {
 
   // Equivalent voting power displayed to user
   const equivalent = useMemo(() => {
-    const n = parseFloat((amount || 0) as any);
+    const n = parseFloat((amount || 0) as string);
     if (Number.isNaN(n)) return 0;
     return n * boostFactor;
   }, [amount, boostFactor]);
@@ -129,7 +167,7 @@ export default function CreateTicket() {
   // This component focuses on the current user's tickets only.
 
   // User-specific tickets and tallies
-  const [userTickets, setUserTickets] = useState<any[]>([]);
+  const [userTickets, setUserTickets] = useState<TicketObject[]>([]);
   useEffect(() => {
     async function fetchUserTickets() {
       if (
@@ -137,14 +175,14 @@ export default function CreateTicket() {
         usr.id &&
         (chain === "bitshares" || chain === "bitshares_testnet")
       ) {
-        const store = createUserTicketsStore([
+        const store = createUserTicketsStore<TicketObject[]>([
           chain,
           usr.id,
           currentNodeUrl || "",
           0,
           8, // pages to fetch for better coverage
         ]);
-        store.subscribe(({data, error, loading}: any) => {
+        store.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setUserTickets(data);
           }
@@ -161,12 +199,12 @@ export default function CreateTicket() {
       setUserBalances([]);
       return;
     }
-    const store = createUserBalancesStore([
+    const store = createUserBalancesStore<AccountBalanceAmount[]>([
       chain,
       usr.id,
       currentNodeUrl || "",
     ]);
-    const unsub = store.subscribe(({data, error, loading}: any) => {
+    const unsub = store.subscribe(({data, error, loading}) => {
       if (data && !error && !loading) {
         setUserBalances(data);
       }
@@ -183,12 +221,12 @@ export default function CreateTicket() {
     let cancelled = false;
     async function fetchThumbsupAsset() {
       try {
-        const store = createAssetFromSymbolStore([
+        const store = createAssetFromSymbolStore<AssetFromSymbolResult>([
           "bitshares",
           "THUMBSUP.1",
           currentNodeUrl || "",
         ]);
-        store.subscribe(({data, error, loading}: any) => {
+        store.subscribe(({data, error, loading}) => {
           if (cancelled) return;
           if (data && !error && !loading && data.assetData) {
             setThumbsupAsset({
@@ -201,7 +239,7 @@ export default function CreateTicket() {
             });
           }
         });
-      } catch (e: any) {
+      } catch (e) {
         console.error("Failed fetching THUMBSUP.1 asset", e);
         if (!cancelled) setThumbsupAsset({ ...THUMBSUP_FALLBACK });
       }
@@ -226,7 +264,7 @@ export default function CreateTicket() {
       THUMBSUP_ISSUER_NAME,
       currentNodeUrl || null
     )
-      .then((acct: any) => {
+      .then((acct) => {
         if (!cancelled && acct && acct.id) {
           setAbitAccount({ id: acct.id, name: acct.name });
         }
@@ -253,7 +291,7 @@ export default function CreateTicket() {
   }, [userBalances, thumbsupAsset]);
 
   const requestAmountNum = useMemo(() => {
-    const n = parseFloat((requestAmount || 0) as any);
+    const n = parseFloat((requestAmount || 0) as string);
     return Number.isNaN(n) ? 0 : n;
   }, [requestAmount]);
 
@@ -282,13 +320,13 @@ export default function CreateTicket() {
     if (!requestValid) return null;
     const transferOp = {
       fee: { amount: 0, asset_id: "1.3.0" },
-      from: abitAccount.id,
+      from: abitAccount!.id,
       to: usr.id,
       amount: {
         amount: String(
-          blockchainFloat(requestAmountNum, thumbsupAsset.precision)
+          blockchainFloat(requestAmountNum, thumbsupAsset!.precision)
         ),
-        asset_id: thumbsupAsset.id,
+        asset_id: thumbsupAsset!.id,
       },
       extensions: {},
     };
@@ -297,7 +335,7 @@ export default function CreateTicket() {
     return [
       {
         fee: { amount: 0, asset_id: "1.3.0" },
-        fee_paying_account: abitAccount.id,
+        fee_paying_account: abitAccount!.id,
         expiration_time: expiry.toISOString().slice(0, 19),
         proposed_ops: [{ op: [0, transferOp] }],
         review_period_seconds: 3600,
@@ -307,7 +345,7 @@ export default function CreateTicket() {
   }, [requestValid, abitAccount, usr, requestAmountNum, thumbsupAsset]);
 
   const ticketAmountNum = useMemo(() => {
-    const n = parseFloat((amount || 0) as any);
+    const n = parseFloat((amount || 0) as string);
     return Number.isNaN(n) ? 0 : n;
   }, [amount]);
 
@@ -374,7 +412,7 @@ export default function CreateTicket() {
   );
 
   // Normalize a ticket type which may be a string (e.g. "lock_720_days") or enum value
-  function normalizeTypeToString(input: any) {
+  function normalizeTypeToString(input: number | string | undefined) {
     if (typeof input === "string") return input;
     switch (input) {
       case ChainTypes.ticket_type?.lock_180_days:
@@ -390,7 +428,7 @@ export default function CreateTicket() {
     }
   }
 
-  function boostForTypeString(typeStr: any) {
+  function boostForTypeString(typeStr: string) {
     switch (typeStr) {
       case "lock_180_days":
         return 2;
@@ -404,7 +442,7 @@ export default function CreateTicket() {
     }
   }
 
-  const typeLabel = (tt: any) => {
+  const typeLabel = (tt: number | string | undefined) => {
     const s = normalizeTypeToString(tt);
     if (s === "lock_180_days") return t("CreateTicket:radioB.sm");
     if (s === "lock_360_days") return t("CreateTicket:radioB.md");
@@ -413,7 +451,7 @@ export default function CreateTicket() {
     return t("CreateTicket:lockTypeLiquid", "Liquid");
   };
 
-  const mapStringToTargetType = (s: any) => {
+  const mapStringToTargetType = (s: string) => {
     switch (s) {
       case "lock_180_days":
         return ChainTypes.ticket_type.lock_180_days;
@@ -428,7 +466,7 @@ export default function CreateTicket() {
     }
   };
 
-  const mapTargetTypeToString = (tt: any) => {
+  const mapTargetTypeToString = (tt: number | string | undefined) => {
     switch (tt) {
       case ChainTypes.ticket_type.lock_180_days:
         return "lock_180_days";
@@ -443,7 +481,7 @@ export default function CreateTicket() {
     }
   };
 
-  const openUpdateDialog = (ticket: any) => {
+  const openUpdateDialog = (ticket: TicketObject) => {
     setSelectedTicket(ticket);
     setNewType(
       normalizeTypeToString(ticket.current_type ?? ticket.target_type)
@@ -506,8 +544,8 @@ export default function CreateTicket() {
                 </span>
                 <Button
                   onClick={() => setLockType("lock_180_days")}
-                  variant={(lockType === "lock_180_days" ? "" : "outline") as any}
-                  size={"md" as any}
+                  variant={(lockType === "lock_180_days" ? "" : "outline") as unknown as React.ComponentProps<typeof Button>["variant"]}
+                  size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
                   className={
                     lockType === "lock_180_days"
                       ? "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)]"
@@ -518,8 +556,8 @@ export default function CreateTicket() {
                 </Button>
                 <Button
                   onClick={() => setLockType("lock_360_days")}
-                  variant={(lockType === "lock_360_days" ? "" : "outline") as any}
-                  size={"md" as any}
+                  variant={(lockType === "lock_360_days" ? "" : "outline") as unknown as React.ComponentProps<typeof Button>["variant"]}
+                  size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
                   className={
                     lockType === "lock_360_days"
                       ? "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)]"
@@ -530,8 +568,8 @@ export default function CreateTicket() {
                 </Button>
                 <Button
                   onClick={() => setLockType("lock_720_days")}
-                  variant={(lockType === "lock_720_days" ? "" : "outline") as any}
-                  size={"md" as any}
+                  variant={(lockType === "lock_720_days" ? "" : "outline") as unknown as React.ComponentProps<typeof Button>["variant"]}
+                  size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
                   className={
                     lockType === "lock_720_days"
                       ? "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)]"
@@ -590,7 +628,7 @@ export default function CreateTicket() {
 
               <Button
                 className="h-8 mt-4 bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)] hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-                disabled={!amount || parseFloat(amount) <= 0}
+                disabled={!amount || parseFloat(amount as string) <= 0}
                 onClick={() => setShowDialog(true)}
               >
                 <Send className="mr-2 h-4 w-4" />
@@ -644,7 +682,7 @@ export default function CreateTicket() {
                   <div className="text-sm text-muted-foreground">
                     {t("CreateTicket:requestCard.deficit", {
                       defaultValue:
-                        "Total {{need}} THUMBSUP.1 required ({{locked}}: any already locked + {{new}} new); your deficit is {{deficit}}.",
+                        "Total {{need}} THUMBSUP.1 required ({{locked}} already locked + {{new}} new); your deficit is {{deficit}}.",
                       need: totalThumbsupRequired.toFixed(5),
                       locked: lockedBTS.toFixed(5),
                       new: ticketAmountNum,
@@ -867,8 +905,8 @@ export default function CreateTicket() {
                     <TableBody>
                       {[...userTickets]
                         .sort((a, b) => {
-                          const na = parseInt((a.id || "").split(".").pop());
-                          const nb = parseInt((b.id || "").split(".").pop());
+                          const na = parseInt((a.id || "").split(".").pop() as string);
+                          const nb = parseInt((b.id || "").split(".").pop() as string);
                           return (isNaN(nb) ? 0 : nb) - (isNaN(na) ? 0 : na);
                         })
                         .map((tk) => {
@@ -930,7 +968,7 @@ export default function CreateTicket() {
                 account: usr.id,
                 target_type: targetType,
                 amount: {
-                  amount: blockchainFloat(parseFloat((amount || 0) as any), 5),
+                  amount: blockchainFloat(parseFloat((amount || 0) as string), 5),
                   asset_id: "1.3.0",
                 },
                 extensions: [],
@@ -1091,7 +1129,7 @@ export default function CreateTicket() {
                     disabled={isSelectedFrozen || isSameTarget}
                     onClick={() => {
                       // Build ticket_update op
-                      const op: any = {
+                      const op: TicketUpdateOperation = {
                         ticket: selectedTicket.id,
                         account: usr.id,
                         target_type: mapStringToTargetType(newType),
@@ -1135,7 +1173,13 @@ export default function CreateTicket() {
 
 // @lat: [[ui-components#Governance components]]
 // Small wrapper to render DeepLinkDialog for ticket_update using current user
-function DeepLinkTicketUpdate({ usr, operation, onDismiss }: any) {
+interface DeepLinkTicketUpdateProps {
+  usr: User;
+  operation: TicketUpdateOperation | null;
+  onDismiss: () => void;
+}
+
+function DeepLinkTicketUpdate({ usr, operation, onDismiss }: DeepLinkTicketUpdateProps) {
   if (!operation) return null;
   return (
     <DeepLinkDialog

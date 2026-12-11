@@ -6,9 +6,126 @@ import React, {
   useCallback,
   memo,
 } from "react";
+import type { Dispatch, ReactElement, SetStateAction } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { FetcherValue } from "@nanostores/query";
+import type { AccountOptions, ChainObject } from "@/types/chain";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+// react-window v2 types are stricter than the v1-style usage here: the old
+// v1 `height`/`width` props are no longer part of `ListProps`.
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** A witness object (`1.6.x`). */
+interface WitnessObject extends ChainObject {
+  witness_account: string;
+  total_votes: number | string;
+  vote_id?: string;
+}
+
+/** A committee member object (`1.5.x`). */
+interface CommitteeObject extends ChainObject {
+  committee_member_account: string;
+  total_votes: number | string;
+  vote_id?: string;
+}
+
+/** A worker proposal object (`1.14.x`). */
+interface WorkerObject extends ChainObject {
+  worker_account: string;
+  name: string;
+  work_begin_date: string;
+  work_end_date: string;
+  daily_pay: number | string;
+  total_votes_for: number;
+  total_votes_against: number;
+  vote_for: string;
+}
+
+/** A `1.2.x` account object resolved for the witness/committee/worker ids. */
+interface AccountObject extends ChainObject {
+  name: string;
+}
+
+/** A `1.2.x` account object as read by the voting form. */
+interface UserData extends ChainObject {
+  options: AccountOptions;
+}
+
+/** Witness row model after account resolution. */
+interface ProcessedWitness extends WitnessObject {
+  account_id: string;
+  name: string;
+  total_votes: number;
+  active: boolean;
+}
+
+/** Committee row model after account resolution. */
+interface ProcessedCommittee extends CommitteeObject {
+  account_id: string;
+  name: string;
+  total_votes: number;
+  active: boolean;
+}
+
+/** Worker row model after account resolution. */
+interface ProcessedWorker extends WorkerObject {
+  username: string;
+  readablePay: number;
+  readableVotesFor: number;
+  readableVotesAgainst: number;
+  needed: number;
+}
+
+/** One worker that consumes the daily budget. */
+interface BudgetConsumer {
+  id: string;
+  daily_pay: number;
+  total_votes_for: number;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** Persisted `$blockList` value. */
+interface StoredBlocklist {
+  users: string[];
+  timestamp: number;
+}
+
+interface WitnessRowProps {
+  sortedWitnesses: ProcessedWitness[];
+  witnessVotes: string[];
+  setWitnessVotes: Dispatch<SetStateAction<string[]>>;
+  _chain: string;
+}
+
+interface CommitteeRowProps {
+  sortedMembers: ProcessedCommittee[];
+  committeeVotes: string[];
+  setCommitteeVotes: Dispatch<SetStateAction<string[]>>;
+  _chain: string;
+}
+
+interface WorkerRowProps {
+  sortedWorkers: ProcessedWorker[];
+  workerVotes: string[];
+  setWorkerVotes: Dispatch<SetStateAction<string[]>>;
+  budgetConsumerSet: Set<string>;
+  calculateNeededVotes: (worker: ProcessedWorker) => number;
+  _chain: string;
+}
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -56,7 +173,7 @@ import ExternalLink from "./common/ExternalLink.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 // @lat: [[ui-components#Governance components]]
-function formatDate(dateStr: any) {
+function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return "";
   const datePart = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
   const parts = datePart.split("-");
@@ -71,9 +188,9 @@ const WitnessRow = memo(function WitnessRow({
   sortedWitnesses,
   witnessVotes,
   setWitnessVotes,
-}: any) {
+}: RowComponentProps<WitnessRowProps>) {
   const witness = sortedWitnesses[index];
-  const isToggled = witness ? witnessVotes.includes(witness.vote_id) : false;
+  const isToggled = witness ? witnessVotes.includes(witness.vote_id as string) : false;
   if (!witness) return null;
 
   return (
@@ -125,14 +242,14 @@ const WitnessRow = memo(function WitnessRow({
               <Toggle
                 onClick={() => {
                   if (isToggled) {
-                    setWitnessVotes((prev: any) =>
-                      prev.filter((v: any) => v !== witness.vote_id),
+                    setWitnessVotes((prev) =>
+                      prev.filter((v) => v !== witness.vote_id),
                     );
                   } else {
-                    setWitnessVotes((prev: any) => [...prev, witness.vote_id]);
+                    setWitnessVotes((prev) => [...prev, witness.vote_id as string]);
                   }
                 }}
-                value={isToggled}
+                value={isToggled as unknown as string}
               >
                 {isToggled ? <Check className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" /> : <X className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />}
               </Toggle>
@@ -151,9 +268,9 @@ const CommitteeRow = memo(function CommitteeRow({
   committeeVotes,
   setCommitteeVotes,
   _chain,
-}: any) {
+}: RowComponentProps<CommitteeRowProps>) {
   const member = sortedMembers[index];
-  const isToggled = member ? committeeVotes.includes(member.vote_id) : false;
+  const isToggled = member ? committeeVotes.includes(member.vote_id as string) : false;
   if (!member) return null;
 
   return (
@@ -204,14 +321,14 @@ const CommitteeRow = memo(function CommitteeRow({
               <Toggle
                 onClick={() => {
                   if (isToggled) {
-                    setCommitteeVotes((prev: any) =>
-                      prev.filter((v: any) => v !== member.vote_id),
+                    setCommitteeVotes((prev) =>
+                      prev.filter((v) => v !== member.vote_id),
                     );
                   } else {
-                    setCommitteeVotes((prev: any) => [...prev, member.vote_id]);
+                    setCommitteeVotes((prev) => [...prev, member.vote_id as string]);
                   }
                 }}
-                value={isToggled}
+                value={isToggled as unknown as string}
               >
                 {isToggled ? <Check className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" /> : <X className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />}
               </Toggle>
@@ -231,7 +348,7 @@ const WorkerRow = memo(function WorkerRow({
   setWorkerVotes,
   budgetConsumerSet,
   calculateNeededVotes,
-}: any) {
+}: RowComponentProps<WorkerRowProps>) {
   const worker = sortedWorkers[index];
   const isToggled = worker ? workerVotes.includes(worker.vote_for) : false;
   if (!worker) return null;
@@ -285,14 +402,14 @@ const WorkerRow = memo(function WorkerRow({
               <Toggle
                 onClick={() => {
                   if (isToggled) {
-                    setWorkerVotes((prev: any) =>
-                      prev.filter((v: any) => v !== worker.vote_for),
+                    setWorkerVotes((prev) =>
+                      prev.filter((v) => v !== worker.vote_for),
                     );
                   } else {
-                    setWorkerVotes((prev: any) => [...prev, worker.vote_for]);
+                    setWorkerVotes((prev) => [...prev, worker.vote_for]);
                   }
                 }}
-                value={isToggled}
+                value={isToggled as unknown as string}
               >
                 {isToggled ? <Check className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" /> : <X className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />}
               </Toggle>
@@ -304,19 +421,23 @@ const WorkerRow = memo(function WorkerRow({
   );
 });
 
+interface VotingProps {
+  [key: string]: unknown;
+}
+
 // @lat: [[ui-components#Governance components]]
-export default function Witnesses(properties: any) {
+export default function Witnesses(properties: VotingProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    () => true as unknown as CurrentUser,
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any,
+    () => true as unknown as StoredBlocklist,
   );
 
   const _chain = useMemo(() => {
@@ -328,14 +449,14 @@ export default function Witnesses(properties: any) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [globalParameters, setGlobalParameters] = useState<any>(null);
-  const [dynamicGlobalParameters, setDynamicGlobalParameters] = useState<any>(null);
-  const [allWitnesses, setAllWitnesses] = useState<any[]>([]);
-  const [allFetchedAccounts, setAllFetchedAccounts] = useState<any>({});
-  const [activeWitnessIds, setActiveWitnessIds] = useState<any[]>([]);
-  const [activeCommitteeMembers, setActiveCommitteeMembers] = useState<any>(null);
-  const [allCommitteeMembers, setAllCommitteeMembers] = useState<any[]>([]);
-  const [allWorkerProposals, setAllWorkerProposals] = useState<any[]>([]);
+  const [globalParameters, setGlobalParameters] = useState<Record<string, unknown> | null>(null);
+  const [dynamicGlobalParameters, setDynamicGlobalParameters] = useState<ChainObject | null>(null);
+  const [allWitnesses, setAllWitnesses] = useState<WitnessObject[]>([]);
+  const [allFetchedAccounts, setAllFetchedAccounts] = useState<Record<string, AccountObject>>({});
+  const [activeWitnessIds, setActiveWitnessIds] = useState<string[]>([]);
+  const [activeCommitteeMembers, setActiveCommitteeMembers] = useState<string[] | null>(null);
+  const [allCommitteeMembers, setAllCommitteeMembers] = useState<CommitteeObject[]>([]);
+  const [allWorkerProposals, setAllWorkerProposals] = useState<WorkerObject[]>([]);
 
   const [filter, setFilter] = useState("");
 
@@ -358,12 +479,12 @@ export default function Witnesses(properties: any) {
           currentNodeUrl,
         ]);
 
-        globalParamsStore.subscribe(({data, error, loading: gpLoading}: any) => {
-          if (data && !error && !gpLoading && data.length === 2) {
-            setActiveWitnessIds(data[0].active_witnesses);
-            setActiveCommitteeMembers(data[0].active_committee_members);
-            setGlobalParameters(data[0].parameters);
-            setDynamicGlobalParameters(data[1]);
+        globalParamsStore.subscribe(({ data, error, loading: gpLoading }: FetcherValue<unknown>) => {
+          if (data && !error && !gpLoading && (data as ChainObject[]).length === 2) {
+            setActiveWitnessIds((data as ChainObject[])[0].active_witnesses as string[]);
+            setActiveCommitteeMembers((data as ChainObject[])[0].active_committee_members as string[]);
+            setGlobalParameters((data as ChainObject[])[0].parameters as Record<string, unknown>);
+            setDynamicGlobalParameters((data as ChainObject[])[1]);
           } else if (error) {
             console.error("Error fetching global parameters:", error);
           }
@@ -374,7 +495,7 @@ export default function Witnesses(properties: any) {
     }
   }, [_chain, currentNodeUrl]);
 
-  const [userData, setUserData] = useState<any>(null);
+  const [userData, setUserData] = useState<UserData | null>(null);
   // 2. Get user votes
   useEffect(() => {
     if (_chain && currentNodeUrl) {
@@ -385,9 +506,9 @@ export default function Witnesses(properties: any) {
           currentNodeUrl,
         ]);
 
-        voteStore.subscribe(({data, error, loading: gpLoading}: any) => {
+        voteStore.subscribe(({ data, error, loading: gpLoading }: FetcherValue<unknown>) => {
           if (data && !error && !gpLoading) {
-            setUserData(data[0]);
+            setUserData((data as ChainObject[])[0] as UserData);
           } else if (error) {
             console.error("Error fetching user votes:", error);
           }
@@ -413,13 +534,13 @@ export default function Witnesses(properties: any) {
           currentNodeUrl,
         ]);
 
-        allWitnessStore.subscribe(({data, error, loading: wLoading}: any) => {
+        allWitnessStore.subscribe(({ data, error, loading: wLoading }: FetcherValue<unknown>) => {
           if (data && !error && !wLoading) {
-            let filteredData = (data as any[]).filter((x: any) => x); // Filter out null/undefined entries
+            let filteredData = (data as WitnessObject[]).filter((x) => x); // Filter out null/undefined entries
             if (_chain === "bitshares") {
               // Apply blocklist filter
               filteredData = filteredData.filter(
-                (witness: any) =>
+                (witness) =>
                   !blocklist.users.includes(
                     toHex(sha256(utf8ToBytes(witness.witness_account))),
                   ),
@@ -447,13 +568,13 @@ export default function Witnesses(properties: any) {
           0, // start from beginning
           currentNodeUrl,
         ]);
-        allCommitteeStore.subscribe(({data, error, loading: cmLoading}: any) => {
+        allCommitteeStore.subscribe(({ data, error, loading: cmLoading }: FetcherValue<unknown>) => {
           if (data && !error && !cmLoading) {
-            let filteredData = (data as any[]).filter((x: any) => x); // Filter out null/undefined entries
+            let filteredData = (data as CommitteeObject[]).filter((x) => x); // Filter out null/undefined entries
             if (_chain === "bitshares") {
               // Apply blocklist filter
               filteredData = filteredData.filter(
-                (comm: any) =>
+                (comm) =>
                   !blocklist.users.includes(
                     toHex(sha256(utf8ToBytes(comm.committee_member_account))),
                   ),
@@ -484,11 +605,11 @@ export default function Witnesses(properties: any) {
         allWorkerProposalStore.subscribe(
           ({ data, error, loading: cmLoading }) => {
             if (data && !error && !cmLoading) {
-              let filteredData = (data as any[]).filter((x: any) => x); // Filter out null/undefined entries
+              let filteredData = (data as WorkerObject[]).filter((x) => x); // Filter out null/undefined entries
               if (_chain === "bitshares") {
                 // Apply blocklist filter
                 filteredData = filteredData.filter(
-                  (comm: any) =>
+                  (comm) =>
                     !blocklist.users.includes(
                       toHex(sha256(utf8ToBytes(comm.worker_account))),
                     ),
@@ -544,11 +665,11 @@ export default function Witnesses(properties: any) {
           currentNodeUrl,
         ]);
 
-        accountsStore.subscribe(({data, error, loading: accLoading}: any) => {
+        accountsStore.subscribe(({ data, error, loading: accLoading }: FetcherValue<unknown>) => {
           if (data && !error && !accLoading) {
-            const accountsMap = data.reduce((acc: any, account: any) => {
+            const accountsMap = (data as ChainObject[]).reduce((acc: Record<string, AccountObject>, account) => {
               if (account) {
-                acc[account.id] = account;
+                acc[account.id] = account as AccountObject;
               }
               return acc;
             }, {});
@@ -569,7 +690,7 @@ export default function Witnesses(properties: any) {
     allWorkerProposals,
   ]); // Depends on allWitnesses & globals
 
-  const processedWitnesses = useMemo(() => {
+  const processedWitnesses = useMemo((): ProcessedWitness[] => {
     if (
       !allWitnesses ||
       !allFetchedAccounts ||
@@ -588,17 +709,17 @@ export default function Witnesses(properties: any) {
           //id: w.id,
           account_id: w.witness_account,
           name: account.name,
-          total_votes: parseInt(w.total_votes, 10),
+          total_votes: parseInt(w.total_votes as string, 10),
           active: activeWitnessIds.includes(w.id),
         };
       })
       .filter(Boolean) // Remove null entries
       .filter((witness) =>
-        witness.name.toLowerCase().includes(filter.toLowerCase()),
-      ); // Apply filter
+        witness!.name.toLowerCase().includes(filter.toLowerCase()),
+      ) as ProcessedWitness[]; // Apply filter
   }, [allWitnesses, allFetchedAccounts, activeWitnessIds, filter]);
 
-  const processedCommitteeMembers = useMemo(() => {
+  const processedCommitteeMembers = useMemo((): ProcessedCommittee[] => {
     return allCommitteeMembers
       .map((cm) => {
         const account = allFetchedAccounts[cm.committee_member_account];
@@ -608,17 +729,17 @@ export default function Witnesses(properties: any) {
           //id: cm.id,
           account_id: cm.committee_member_account,
           name: account.name,
-          total_votes: parseInt(cm.total_votes, 10),
-          active: activeCommitteeMembers.includes(cm.id),
+          total_votes: parseInt(cm.total_votes as string, 10),
+          active: activeCommitteeMembers!.includes(cm.id),
         };
       })
       .filter(Boolean) // Remove null entries
       .filter((member) =>
-        member.name.toLowerCase().includes(filter.toLowerCase()),
-      );
+        member!.name.toLowerCase().includes(filter.toLowerCase()),
+      ) as ProcessedCommittee[];
   }, [allCommitteeMembers, allFetchedAccounts, activeCommitteeMembers, filter]);
 
-  const processedWorkerProposals = useMemo(() => {
+  const processedWorkerProposals = useMemo((): ProcessedWorker[] => {
     if (
       !allWorkerProposals ||
       !allFetchedAccounts ||
@@ -648,7 +769,7 @@ export default function Witnesses(properties: any) {
         return {
           ...wp,
           username: account.name,
-          readablePay: humanReadableFloat(parseInt(wp.daily_pay), 5),
+          readablePay: humanReadableFloat(parseInt(wp.daily_pay as string), 5),
           readableVotesFor: humanReadableFloat(wp.total_votes_for, 5),
           readableVotesAgainst: humanReadableFloat(wp.total_votes_against, 5),
           needed: 0,
@@ -656,8 +777,8 @@ export default function Witnesses(properties: any) {
       })
       .filter(Boolean) // Remove null entries
       .filter((member) =>
-        member.name.toLowerCase().includes(filter.toLowerCase()),
-      );
+        member!.name.toLowerCase().includes(filter.toLowerCase()),
+      ) as ProcessedWorker[];
   }, [allWorkerProposals, allFetchedAccounts, filter]);
 
   const budgetConsumers = useMemo(() => {
@@ -665,7 +786,7 @@ export default function Witnesses(properties: any) {
       return [];
     }
 
-    let _budgetConsumers = [];
+    let _budgetConsumers: BudgetConsumer[] = [];
     let _consumedBudget = 0;
     let dailyBudget = 400000; // TODO: Fetch from global parameters
 
@@ -757,7 +878,7 @@ export default function Witnesses(properties: any) {
     return sorted;
   }, [processedWorkerProposals, workerSortKey, workerSortDirection]);
 
-  const handleWitnessSort = (key: any) => {
+  const handleWitnessSort = (key: string) => {
     if (witnessSortKey === key) {
       setWitnessSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -766,7 +887,7 @@ export default function Witnesses(properties: any) {
     }
   };
 
-  const handleCommitteeSort = (key: any) => {
+  const handleCommitteeSort = (key: string) => {
     if (committeeSortKey === key) {
       setCommitteeSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -775,7 +896,7 @@ export default function Witnesses(properties: any) {
     }
   };
 
-  const handleWorkerSort = (key: any) => {
+  const handleWorkerSort = (key: string) => {
     if (workerSortKey === key) {
       setWorkerSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -785,17 +906,17 @@ export default function Witnesses(properties: any) {
   };
 
   const debouncedFilterChange = useCallback(
-    debounce((value: any) => {
+    debounce((value: string) => {
       setFilter(value);
     }, 300),
     [],
   );
 
-  const calculateNeededVotes = useCallback((_workerProposal: any) => {
+  const calculateNeededVotes = useCallback((_workerProposal: ProcessedWorker) => {
     let totalVotesNeeded = 0;
     let remainingBudget = 400000 - consumedBudget;
     const requiredPay = humanReadableFloat(
-      parseInt(_workerProposal.daily_pay),
+      parseInt(_workerProposal.daily_pay as string),
       5,
     );
     for (let i = budgetConsumers.length - 1; i >= 0; i--) {
@@ -811,9 +932,9 @@ export default function Witnesses(properties: any) {
     return totalVotesNeeded - _workerProposal.readableVotesFor;
   }, [budgetConsumers, consumedBudget]);
 
-  const [committeeVotes, setCommitteeVotes] = useState<any[]>([]);
-  const [witnessVotes, setWitnessVotes] = useState<any[]>([]);
-  const [workerVotes, setWorkerVotes] = useState<any[]>([]);
+  const [committeeVotes, setCommitteeVotes] = useState<string[]>([]);
+  const [witnessVotes, setWitnessVotes] = useState<string[]>([]);
+  const [workerVotes, setWorkerVotes] = useState<string[]>([]);
   const [checkedVotes, setCheckedVotes] = useState(false);
   useEffect(() => {
     if (!userData) return;
@@ -823,13 +944,13 @@ export default function Witnesses(properties: any) {
     // "1:" = witness
     // "2:" = worker
     const _committeeVotes = votes.filter(
-      (v: any) => typeof v === "string" && v.startsWith("0:"),
+      (v) => typeof v === "string" && v.startsWith("0:"),
     );
     const _witnessVotes = votes.filter(
-      (v: any) => typeof v === "string" && v.startsWith("1:"),
+      (v) => typeof v === "string" && v.startsWith("1:"),
     );
     const _workerVotes = votes.filter(
-      (v: any) => typeof v === "string" && v.startsWith("2:"),
+      (v) => typeof v === "string" && v.startsWith("2:"),
     );
     setCommitteeVotes(_committeeVotes);
     setWitnessVotes(_witnessVotes);
@@ -928,10 +1049,10 @@ export default function Witnesses(properties: any) {
               </div>
               <div className="w-full h-[500px]">
                 {sortedWitnesses && sortedWitnesses.length && checkedVotes ? (
-                  <ListAny
+                  <ListAny<WitnessRowProps>
                     height={500}
                     width="100%"
-                    rowComponent={WitnessRow}
+                    rowComponent={WitnessRow as unknown as RowComponent<WitnessRowProps>}
                     rowCount={sortedWitnesses.length}
                     rowHeight={75}
                     rowProps={witnessRowProps}
@@ -969,10 +1090,10 @@ export default function Witnesses(properties: any) {
               </div>
               <div className="w-full h-[500px]">
                 {sortedWitnesses && sortedWitnesses.length && checkedVotes ? (
-                  <ListAny
+                  <ListAny<CommitteeRowProps>
                     height={500}
                     width="100%"
-                    rowComponent={CommitteeRow}
+                    rowComponent={CommitteeRow as unknown as RowComponent<CommitteeRowProps>}
                     rowCount={sortedMembers.length}
                     rowHeight={75}
                     rowProps={committeeRowProps}
@@ -1028,10 +1149,10 @@ export default function Witnesses(properties: any) {
               </div>
               <div className="w-full h-[500px]">
                 {sortedWorkers && sortedWorkers.length && checkedVotes ? (
-                  <ListAny
+                  <ListAny<WorkerRowProps>
                     height={500}
                     width="100%"
-                    rowComponent={WorkerRow}
+                    rowComponent={WorkerRow as unknown as RowComponent<WorkerRowProps>}
                     rowCount={sortedWorkers.length}
                     rowHeight={75}
                     rowProps={workerRowProps}

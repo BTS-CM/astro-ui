@@ -27,7 +27,7 @@ export interface ToasterToast {
   action?: React.ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  [key: string]: any
+  [key: string]: unknown
 }
 
 interface State {
@@ -110,8 +110,6 @@ export const reducer = (state: State, action: Action): State => {
         ...state,
         toasts: state.toasts.filter((t) => t.id !== action.toastId),
       };
-    default:
-      return state
   }
 }
 
@@ -130,7 +128,7 @@ function dispatch(action: Action): void {
 type Toast = Omit<ToasterToast, "id">
 
 // @lat: [[data-layer#React hooks]]
-function toast(props: Toast) {
+function toast({ ...props }: Toast) {
   const id = genId()
 
   const update = (props: ToasterToast) =>

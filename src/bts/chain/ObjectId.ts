@@ -5,9 +5,9 @@ var DB_MAX_INSTANCE_ID = (1n << 48n) - 1n;
 
 // @lat: [[bts-chain#Object model helpers]]
 class ObjectId {
-  space: number;
-  type: number;
-  instance: bigint;
+  declare space: number;
+  declare type: number;
+  declare instance: bigint;
 
   constructor(space: number, type: number, instance: bigint) {
     this.space = space;
@@ -21,14 +21,18 @@ class ObjectId {
     }
   }
 
-  static fromString(value: any): ObjectId {
-    if (value.space !== undefined && value.type !== undefined && value.instance !== undefined) {
-      return value;
+  static fromString(value: ObjectId | string): ObjectId {
+    if (
+      (value as ObjectId).space !== undefined &&
+      (value as ObjectId).type !== undefined &&
+      (value as ObjectId).instance !== undefined
+    ) {
+      return value as ObjectId;
     }
 
     var params = v.require_match(
       /^([0-9]+)\.([0-9]+)\.([0-9]+)$/,
-      v.required(value, "ObjectId"),
+      v.required(value, "ObjectId") as string,
       "ObjectId"
     );
     return new ObjectId(parseInt(params[1]), parseInt(params[2]), BigInt(params[3]));
@@ -49,7 +53,7 @@ class ObjectId {
     return (BigInt(this.space) << 56n) | ((BigInt(this.type) << 48n) | BigInt(this.instance));
   }
 
-  appendByteBuffer(b: ByteBuffer): any {
+  appendByteBuffer(b: ByteBuffer): ByteBuffer {
     return b.writeUint64(this.toLong());
   }
 

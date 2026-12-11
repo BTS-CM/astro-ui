@@ -5,11 +5,76 @@ import React, {
   useEffect,
   useCallback,
 } from "react";
+import type { ReactElement } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import Fuse, { type FuseResult } from "fuse.js";
+import type { FetcherValue } from "@nanostores/query";
+import type { SameTFund } from "@/nanoeffects/SameTFunds";
 import { List } from "react-window";
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps>
+) => ReactElement | null;
+
+/** Row props for lists whose rows only read the injected index/style. */
+type EmptyRowProps = Record<string, never>;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Asset summary passed from the page's content collections. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Compressed market-search entry (`marketData` collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Account balance row (`get_account_balances`). */
+interface UsrBalance {
+  asset_id: string;
+  amount: string;
+  [key: string]: unknown;
+}
+
+/** Account object resolved through `createObjectStore`. */
+interface LenderAccount {
+  id: string;
+  name?: string;
+  lifetime_referrer?: string;
+  [key: string]: unknown;
+}
+
+/** SameT fund enriched for the search index. */
+interface AdjustedFund extends SameTFund {
+  assetSymbol: string;
+  ownerName: string | undefined;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** Persisted `$blockList` value. */
+interface StoredBlocklist {
+  users: string[];
+  timestamp: number;
+}
 import { useStore } from "@nanostores/react";
-import Fuse from "fuse.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { ExclamationTriangleIcon } from "@radix-ui/react-icons";
@@ -79,18 +144,25 @@ import { cn } from "@/lib/utils";
 import ExternalLink from "./common/ExternalLink.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
+interface SameTFundsProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function SameTFunds(properties: any) {
+export default function SameTFunds(properties: SameTFundsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as StoredBlocklist
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -120,7 +192,7 @@ export default function SameTFunds(properties: any) {
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, usr]);
 
-  const [sameTFunds, setSameTFunds] = useState<any>();
+  const [sameTFunds, setSameTFunds] = useState<SameTFund[]>();
   const [loadingFunds, setLoadingFunds] = useState(true);
   useEffect(() => {
     async function fetching() {
@@ -130,12 +202,12 @@ export default function SameTFunds(properties: any) {
         currentNodeUrl || "",
       ]);
 
-      sameTFundsStore.subscribe(({data, error, loading}: any) => {
+      sameTFundsStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
-          let filteredData = data.filter((x: any) => x);
+          let filteredData = (data as SameTFund[]).filter((x) => x);
           if (_chain === "bitshares") {
             filteredData = filteredData.filter(
-              (x: any) =>
+              (x) =>
                 !blocklist.users.includes(
                   toHex(sha256(utf8ToBytes(x.owner_account)))
                 )
@@ -161,26 +233,26 @@ export default function SameTFunds(properties: any) {
     if (view === "all" || view === "search" || view === "create") {
       return sameTFunds;
     } else if (view === "mine") {
-      return sameTFunds.filter((x: any) => x.owner_account === usr.id);
+      return sameTFunds.filter((x) => x.owner_account === usr.id);
     }
   }, [sameTFunds, view, usr]);
 
   const myTFunds = useMemo(() => {
     if (sameTFunds && sameTFunds.length) {
-      return sameTFunds.filter((x: any) => x.owner_account === usr.id);
+      return sameTFunds.filter((x) => x.owner_account === usr.id);
     }
     return [];
   }, [sameTFunds, usr]);
 
   const allUserIDs = useMemo(() => {
     if (sameTFunds && sameTFunds.length) {
-      const uniqueIDs = new Set(sameTFunds.map((x: any) => x.owner_account));
+      const uniqueIDs = new Set(sameTFunds.map((x) => x.owner_account));
       return Array.from(uniqueIDs);
     }
     return [];
   }, [sameTFunds]);
 
-  const [lenderAccounts, setLenderAccounts] = useState<any[]>([]);
+  const [lenderAccounts, setLenderAccounts] = useState<LenderAccount[]>([]);
   useEffect(() => {
     async function fetching() {
       const objectsStore = createObjectStore([
@@ -189,9 +261,9 @@ export default function SameTFunds(properties: any) {
         currentNodeUrl || "",
       ]);
 
-      objectsStore.subscribe(({data, error, loading}: any) => {
+      objectsStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
-          setLenderAccounts(data);
+          setLenderAccounts(data as LenderAccount[]);
         }
       });
     }
@@ -201,7 +273,7 @@ export default function SameTFunds(properties: any) {
     }
   }, [allUserIDs, _chain, currentNodeUrl]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<UsrBalance[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id) {
@@ -210,10 +282,10 @@ export default function SameTFunds(properties: any) {
           usr.id,
           currentNodeUrl || "",
         ]);
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = (data as UsrBalance[]).filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setUsrBalances(filteredData);
           }
@@ -229,7 +301,7 @@ export default function SameTFunds(properties: any) {
 
   const lendingAssetData = useMemo(() => {
     if (assets && lendingAsset) {
-      return assets.find((asset: any) => asset.symbol === lendingAsset);
+      return assets.find((asset) => asset.symbol === lendingAsset);
     }
     return null;
   }, [assets, lendingAsset]);
@@ -239,14 +311,14 @@ export default function SameTFunds(properties: any) {
       return;
     }
 
-    const found = usrBalances.find((x: any) => x.asset_id === lendingAssetData.id);
+    const found = usrBalances.find((x) => x.asset_id === lendingAssetData.id);
     if (found) {
-      return humanReadableFloat(found.amount, lendingAssetData.precision);
+      return humanReadableFloat(found.amount as unknown as number, lendingAssetData.precision);
     }
   }, [lendingAssetData, usrBalances]);
 
   const debouncedPercent = useCallback(
-    debounce((input: any, setCommissionFunction: any) => {
+    debounce((input: string, setCommissionFunction: (value: number) => void) => {
       let parsedInput = parseFloat(input);
       if (isNaN(parsedInput) || parsedInput <= 0) {
         setCommissionFunction(0);
@@ -275,13 +347,13 @@ export default function SameTFunds(properties: any) {
   const defaultCoreSymbol = _chain === "bitshares" ? "BTS" : "TEST";
 
   const [thisInput, setThisInput] = useState("");
-  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [searchResults, setSearchResults] = useState<FuseResult<AdjustedFund>[]>([]);
 
   // ─── Fund Row ───────────────────────────────────────────────────
-  const Row = useCallback(({ index, style }: any) => {
+  const Row = useCallback(({ index, style }: RowComponentProps<EmptyRowProps>) => {
     let fund;
     if (view === "all") {
-      fund = sameTFunds[index];
+      fund = sameTFunds![index];
     } else if (view === "mine") {
       fund = myTFunds[index];
     } else if (view === "search") {
@@ -292,33 +364,33 @@ export default function SameTFunds(properties: any) {
       return null;
     }
 
-    const asset = assets.find((x: any) => x.id === fund.asset_type);
+    const asset = assets.find((x) => x.id === fund.asset_type);
     const assetName = asset ? asset.symbol : fund.asset_type;
-    const balance = humanReadableFloat(fund.balance, asset.precision);
+    const balance = humanReadableFloat(fund.balance as number, asset!.precision);
     const feeRate = fund.fee_rate / 10000;
-    const unpaidAmount = humanReadableFloat(fund.unpaid_amount, asset.precision);
+    const unpaidAmount = humanReadableFloat(fund.unpaid_amount as number, asset!.precision);
     const lender = lenderAccounts.find((x) => x.id === fund.owner_account);
     const available = balance - unpaidAmount;
 
     const [updatePrompt, setUpdatePrompt] = useState(false);
-    const [newAmount, setNewAmount] = useState<any>(balance);
-    const [newFeeRate, setNewFeeRate] = useState<any>(feeRate);
+    const [newAmount, setNewAmount] = useState<number | string>(balance);
+    const [newFeeRate, setNewFeeRate] = useState<number | string>(feeRate);
     const [updateDialog, setUpdateDialog] = useState(false);
     const [deleteDialog, setDeleteDialog] = useState(false);
     const [useBalanceTooltipOpen, setUseBalanceTooltipOpen] = useState(false);
 
     const foundBalance =
       usrBalances && usrBalances.length
-        ? usrBalances.find((x: any) => x.asset_id === fund.asset_type)
+        ? usrBalances.find((x) => x.asset_id === fund.asset_type)
         : null;
 
     const humanReadableAssetBalance =
       foundBalance && asset
-        ? humanReadableFloat(foundBalance.amount, asset.precision)
+        ? humanReadableFloat(foundBalance.amount as unknown as number, asset.precision)
         : 0;
 
     const deltaAmount = useMemo(() => {
-      const target = parseFloat(newAmount as any) || 0;
+      const target = parseFloat(newAmount as unknown as string) || 0;
       const raw = target - balance;
       return parseFloat(raw.toFixed(asset ? asset.precision : 5));
     }, [newAmount, balance, asset]);
@@ -329,7 +401,7 @@ export default function SameTFunds(properties: any) {
     const isInsufficientFunds =
       asset && foundBalance
         ? blockchainFloat(requiredTopUp, asset.precision) >
-          foundBalance.amount
+          (foundBalance.amount as unknown as number)
         : requiredTopUp > humanReadableAssetBalance;
 
     const isOwner = usr.id === fund.owner_account;
@@ -458,7 +530,7 @@ export default function SameTFunds(properties: any) {
               />
               <div className="flex items-center gap-2">
                 <Input
-                  placeholder={(newFeeRate ?? 0) as any}
+                  placeholder={(newFeeRate ?? 0) as string}
                   value={newFeeRate ?? 0}
                   type="number"
                   min="0"
@@ -567,7 +639,7 @@ export default function SameTFunds(properties: any) {
                 </div>
                 <div className="flex items-baseline gap-1">
                   <span className="text-sm font-semibold font-mono tabular-nums dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))]">
-                    {parseFloat(available as any).toLocaleString(undefined, {
+                    {parseFloat(available as unknown as string).toLocaleString(undefined, {
                       maximumFractionDigits: asset ? asset.precision : 4,
                     })}
                   </span>
@@ -608,7 +680,7 @@ export default function SameTFunds(properties: any) {
                   {t("SameTFunds:unpaidAmount")}
                 </div>
                 <div className="text-sm font-mono tabular-nums text-muted-foreground">
-                  {parseFloat(unpaidAmount as any).toLocaleString(undefined, {
+                  {parseFloat(unpaidAmount as unknown as string).toLocaleString(undefined, {
                     maximumFractionDigits: asset ? asset.precision : 4,
                   })}{" "}
                   <span className="text-[10px] text-muted-foreground/60">
@@ -643,10 +715,10 @@ export default function SameTFunds(properties: any) {
                 owner_account: usr.id,
                 fund_id: fund.id,
                 delta_amount: {
-                  amount: blockchainFloat(deltaAmount, asset.precision).toFixed(0),
-                  asset_id: asset.id,
+                  amount: blockchainFloat(deltaAmount, asset!.precision).toFixed(0),
+                  asset_id: asset!.id,
                 },
-                new_fee_rate: newFeeRate * 100,
+                new_fee_rate: (newFeeRate as number) * 100,
                 extensions: {},
               },
             ]}
@@ -679,8 +751,8 @@ export default function SameTFunds(properties: any) {
 
   // ─── Create Fund Dialog ─────────────────────────────────────────
   const [createPrompt, setCreatePrompt] = useState(false);
-  const [createAmount, setCreateAmount] = useState<any>(0);
-  const [createFeeRate, setCreateFeeRate] = useState<any>(0);
+  const [createAmount, setCreateAmount] = useState<number | string>(0);
+  const [createFeeRate, setCreateFeeRate] = useState<number | string>(0);
   const [createDialog, setCreateDialog] = useState(false);
   const [createBalanceTooltipOpen, setCreateBalanceTooltipOpen] = useState(false);
 
@@ -820,7 +892,7 @@ export default function SameTFunds(properties: any) {
             />
             <div className="flex items-center gap-2">
               <Input
-                placeholder={(createFeeRate ?? 0) as any}
+                placeholder={(createFeeRate ?? 0) as string}
                 value={createFeeRate ?? 0}
                 type="number"
                 min="0"
@@ -847,7 +919,7 @@ export default function SameTFunds(properties: any) {
               <Plus className="h-4 w-4" />
               {t("SameTFunds:create")}
             </button>
-            {createAmount > (lendingAssetBalance as any) ? (
+            {(createAmount as unknown as number) > (lendingAssetBalance as unknown as number) ? (
               <Badge variant="destructive" className="gap-1.5">
                 <ExclamationTriangleIcon />
                 {t("Common:insufficient_funds")}
@@ -862,14 +934,14 @@ export default function SameTFunds(properties: any) {
             usrChain={usr.chain}
             userID={usr.id}
             dismissCallback={setCreateDialog}
-            key={`CreatingNewFund_${usr.id}_${lendingAssetData.id}`}
+            key={`CreatingNewFund_${usr.id}_${lendingAssetData!.id}`}
             headerText={t("SameTFunds:createDialog.title")}
             trxJSON={[
               {
                 owner_account: usr.id,
-                asset_type: lendingAssetData.id,
-                balance: blockchainFloat(createAmount, lendingAssetData.precision).toFixed(0),
-                fee_rate: createFeeRate * 100,
+                asset_type: lendingAssetData!.id,
+                balance: blockchainFloat(createAmount as number, lendingAssetData!.precision).toFixed(0),
+                fee_rate: (createFeeRate as number) * 100,
                 extensions: {},
               },
             ]}
@@ -880,7 +952,7 @@ export default function SameTFunds(properties: any) {
   );
 
   // ─── Fund List ──────────────────────────────────────────────────
-  const FundList = ({ funds, emptyKey }: any) => {
+  const FundList = ({ funds, emptyKey }: { funds?: readonly unknown[]; emptyKey: string }) => {
     if (!funds || !funds.length) {
       return (
         <Empty className="mt-4 border border-dashed border-[hsl(var(--accent-1)/0.2)] rounded-xl bg-[hsl(var(--accent-1)/0.03)]">
@@ -945,8 +1017,8 @@ export default function SameTFunds(properties: any) {
       return;
     }
 
-    const adjustedFunds = sameTFunds.map((fund: any) => {
-      const asset = assets.find((a: any) => a.id === fund.asset_type);
+    const adjustedFunds = sameTFunds.map((fund) => {
+      const asset = assets.find((a) => a.id === fund.asset_type);
       const assetSymbol = asset ? asset.symbol : "";
       const owner = lenderAccounts.find((a) => a.id === fund.owner_account);
       const ownerName = owner ? owner.name : "";
@@ -960,7 +1032,7 @@ export default function SameTFunds(properties: any) {
     });
   }, [sameTFunds, lenderAccounts, assets]);
 
-  const isValid = (str: any) => /^[a-zA-Z0-9.-]+$/.test(str);
+  const isValid = (str: string) => /^[a-zA-Z0-9.-]+$/.test(str);
   useEffect(() => {
     if (fundSearch && thisInput) {
       if (!isValid(thisInput)) {

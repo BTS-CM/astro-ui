@@ -6,8 +6,71 @@ import React, {
   useCallback,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { ChainObject } from "@/types/chain";
+// react-window v2 dropped the v1-style `height`/`width` props and types rows
+// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
+// the prop type locally while keeping the runtime `List` untouched.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** `1.5.x` committee member object. */
+interface CommitteeMemberObject extends ChainObject {
+  committee_member_account: string;
+  vote_id: string;
+  total_votes: string | number;
+  url: string;
+}
+
+/** `1.2.x` account fields used for display. */
+interface CommitteeAccount extends ChainObject {
+  name: string;
+  options: { votes: string[]; [key: string]: unknown };
+}
+
+/** `2.0.0` global properties fields used here. */
+interface GlobalParamsObject extends ChainObject {
+  active_committee_members: string[];
+}
+
+/** A committee member joined with account data and its active flag. */
+interface ProcessedMember {
+  id: string;
+  account_id: string;
+  name: string;
+  total_votes: number;
+  active: boolean;
+}
+
+type SortKey = "name" | "votes";
+type SortDirection = "asc" | "desc";
+
+interface CommitteeRowProps {
+  sortedMembers: ProcessedMember[];
+  committeeAccounts: Record<string, CommitteeAccount>;
+  voteIdToCommitteeMap: Map<string, CommitteeMemberObject>;
+  t: TFunction;
+  _chain: string;
+}
+
+interface LightMemberRowProps {
+  filteredVotes: string[];
+  committeeAccounts: Record<string, CommitteeAccount>;
+  voteIdToCommitteeMap: Map<string, CommitteeMemberObject>;
+  isActive: boolean;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -44,14 +107,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { humanReadableFloat, debounce } from "@/lib/common";
 import ExternalLink from "./common/ExternalLink.tsx";
 
-const LightMemberRow = React.memo(function LightMemberRow({
-  index,
-  style,
-  filteredVotes,
-  committeeAccounts,
-  voteIdToCommitteeMap,
-  isActive,
-}: any) {
+const LightMemberRow = React.memo(function LightMemberRow({ index, style, filteredVotes, committeeAccounts, voteIdToCommitteeMap, isActive }: RowComponentProps<LightMemberRowProps>) {
   const currentVote = filteredVotes[index];
   if (!currentVote) return null;
 
@@ -91,20 +147,12 @@ const LightMemberRow = React.memo(function LightMemberRow({
   );
 });
 
-const CommitteeRow = React.memo(function CommitteeRow({
-  index,
-  style,
-  sortedMembers,
-  committeeAccounts,
-  voteIdToCommitteeMap,
-  t,
-  _chain,
-}: any) {
+const CommitteeRow = React.memo(function CommitteeRow({ index, style, sortedMembers, committeeAccounts, voteIdToCommitteeMap, t, _chain }: RowComponentProps<CommitteeRowProps>) {
   const member = sortedMembers[index];
   if (!member) return null;
 
   const votes = committeeAccounts[member.account_id]?.options.votes || [];
-  const filteredVotes = votes.filter((x: any) => parseInt(x.split(":")[0]) === 0);
+  const filteredVotes = votes.filter((x) => parseInt(x.split(":")[0]) === 0);
 
   const innerRowProps = useMemo(
     () => ({
@@ -194,18 +242,20 @@ const CommitteeRow = React.memo(function CommitteeRow({
 });
 
 // @lat: [[ui-components#Governance components]]
-export default function CommitteeMembers(properties: any) {
+export default function CommitteeMembers(properties: Record<string, unknown>) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not the store value.
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const _chain = useMemo(() => {
@@ -217,27 +267,35 @@ export default function CommitteeMembers(properties: any) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [allCommitteeMembers, setAllCommitteeMembers] = useState<any[]>([]);
-  const [committeeAccounts, setCommitteeAccounts] = useState<any>({}); // Store account details keyed by account ID
+  const [allCommitteeMembers, setAllCommitteeMembers] = useState<
+    CommitteeMemberObject[]
+  >([]);
+  const [committeeAccounts, setCommitteeAccounts] = useState<
+    Record<string, CommitteeAccount>
+  >({}); // Store account details keyed by account ID
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState("");
-  const [sortKey, setSortKey] = useState("votes"); // name, votes
-  const [sortDirection, setSortDirection] = useState("desc"); // asc, desc
+  const [sortKey, setSortKey] = useState<SortKey>("votes"); // name, votes
+  const [sortDirection, setSortDirection] = useState<SortDirection>("desc"); // asc, desc
 
-  const [activeCommitteeMembers, setActiveCommitteeMembers] = useState<any>(null);
+  const [activeCommitteeMembers, setActiveCommitteeMembers] = useState<
+    string[] | null
+  >(null);
 
   // 1. Fetch Global Parameters (for active committee list)
   useEffect(() => {
     async function fetchGlobalParams() {
       if (usr && usr.chain && currentNodeUrl) {
-        const globalParamsStore = createObjectStore([
+        const globalParamsStore = createObjectStore<ChainObject[]>([
           usr.chain,
           JSON.stringify(["2.0.0"]),
           currentNodeUrl,
         ]);
-        globalParamsStore.subscribe(({data, error, loading: gpLoading}: any) => {
+        globalParamsStore.subscribe(({data, error, loading: gpLoading}) => {
           if (data && !error && !gpLoading && data[0]) {
-            setActiveCommitteeMembers(data[0].active_committee_members);
+            setActiveCommitteeMembers(
+              (data[0] as GlobalParamsObject).active_committee_members
+            );
           } else if (error) {
             console.error("Error fetching global parameters:", error);
           }
@@ -252,20 +310,20 @@ export default function CommitteeMembers(properties: any) {
   useEffect(() => {
     async function fetchAllCommitteeMembers() {
       if (usr && usr.chain && currentNodeUrl) {
-        const allCommitteeStore = createEveryObjectStore([
+        const allCommitteeStore = createEveryObjectStore<ChainObject[]>([
           usr.chain,
           1, // space_id for protocol objects
           5, // type_id for committee_member
           0, // start from beginning
           currentNodeUrl,
         ]);
-        allCommitteeStore.subscribe(({data, error, loading: cmLoading}: any) => {
+        allCommitteeStore.subscribe(({data, error, loading: cmLoading}) => {
           if (data && !error && !cmLoading) {
-            let filteredData = data.filter((x: any) => x); // Filter out null/undefined entries
+            let filteredData = data.filter((x) => x) as CommitteeMemberObject[]; // Filter out null/undefined entries
             if (_chain === "bitshares") {
               // Apply blocklist filter
               filteredData = filteredData.filter(
-                (comm: any) =>
+                (comm) =>
                   !blocklist.users.includes(
                     toHex(sha256(utf8ToBytes(comm.committee_member_account)))
                   )
@@ -292,21 +350,24 @@ export default function CommitteeMembers(properties: any) {
         const uniqueAccountIds = [...new Set(accountIds)];
 
         // Fetch in chunks if necessary, though createObjectStore handles arrays
-        const accountsStore = createObjectStore([
+        const accountsStore = createObjectStore<ChainObject[]>([
           usr.chain,
           JSON.stringify(uniqueAccountIds),
           currentNodeUrl,
         ]);
 
-        accountsStore.subscribe(({data, error, loading: accLoading}: any) => {
+        accountsStore.subscribe(({data, error, loading: accLoading}) => {
           if (data && !error && !accLoading) {
-            const accountsMap = data.reduce((acc: any, account: any) => {
-              if (account) {
-                // Ensure account data is not null
-                acc[account.id] = account;
-              }
-              return acc;
-            }, {});
+            const accountsMap = (data as CommitteeAccount[]).reduce(
+              (acc, account) => {
+                if (account) {
+                  // Ensure account data is not null
+                  acc[account.id] = account;
+                }
+                return acc;
+              },
+              {} as Record<string, CommitteeAccount>
+            );
             setCommitteeAccounts(accountsMap);
             setLoading(false); // Set loading to false only after accounts are fetched
           } else if (error) {
@@ -331,18 +392,18 @@ export default function CommitteeMembers(properties: any) {
           id: cm.id,
           account_id: cm.committee_member_account,
           name: account.name,
-          total_votes: parseInt(cm.total_votes, 10), // Ensure votes are numbers for sorting
-          active: activeCommitteeMembers.includes(cm.id),
+          total_votes: parseInt(cm.total_votes as string, 10), // Ensure votes are numbers for sorting
+          active: activeCommitteeMembers!.includes(cm.id),
         };
       })
       .filter(Boolean) // Remove null entries
-      .filter((member: any) =>
-        member.name.toLowerCase().includes(filter.toLowerCase())
-      ); // Apply filter
+      .filter((member) =>
+        member!.name.toLowerCase().includes(filter.toLowerCase())
+      ) as ProcessedMember[]; // Apply filter
   }, [allCommitteeMembers, committeeAccounts, activeCommitteeMembers, filter]);
 
   const sortedMembers = useMemo(() => {
-    const sorted = [...processedMembers].sort((a: any, b: any) => {
+    const sorted = [...processedMembers].sort((a, b) => {
       if (sortKey === "name") {
         return sortDirection === "asc"
           ? a.name.localeCompare(b.name)
@@ -357,7 +418,7 @@ export default function CommitteeMembers(properties: any) {
     return sorted;
   }, [processedMembers, sortKey, sortDirection]);
 
-  const handleSort = (key: any) => {
+  const handleSort = (key: SortKey) => {
     if (sortKey === key) {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
@@ -367,7 +428,7 @@ export default function CommitteeMembers(properties: any) {
   };
 
   const debouncedFilterChange = useCallback(
-    debounce((value: any) => {
+    debounce((value: string) => {
       setFilter(value);
     }, 300),
     []

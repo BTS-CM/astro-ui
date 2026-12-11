@@ -38,11 +38,44 @@ import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { humanReadableFloat } from "@/lib/common.ts";
+import type { ChainObject, CreditDeal } from "@/types/chain";
 
 const AUTO_REPAY_OPTIONS = [0, 1, 2];
 
+/** Asset summary row from the asset snapshot collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Fee-schedule entry (`fees` collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data: Record<string, number>;
+}
+
+/** `1.22.x` credit deal as returned by the node. */
+interface CreditDealObject extends CreditDeal {
+  /** Automatic repayment type (0 none, 1 full only, 2 partial allowed). */
+  auto_repay: number;
+  /** Fee rate; denominator is GRAPHENE_FEE_RATE_DENOM (10000). */
+  fee_rate: number;
+}
+
+interface EditCreditDealProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+}
+
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
 // @lat: [[ui-components#DeFi components]]
-function autoRepayLabel(t: any, value: any) {
+function autoRepayLabel(t: TranslateFn, value: number) {
   if (value === 0) return t("CreditOffer:cardContent.noAutoRepayment");
   if (value === 1) return t("CreditOffer:cardContent.onlyFullRepayment");
   if (value === 2) return t("CreditOffer:cardContent.allowPartialRepayment");
@@ -50,7 +83,7 @@ function autoRepayLabel(t: any, value: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function autoRepayMessage(t: any, value: any) {
+function autoRepayMessage(t: TranslateFn, value: number) {
   if (value === 0)
     return t("CreditOffer:cardContent.noAutoRepaymentMessage");
   if (value === 1)
@@ -61,12 +94,13 @@ function autoRepayMessage(t: any, value: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-export default function EditCreditDeal(properties: any) {
+export default function EditCreditDeal(properties: EditCreditDealProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -102,7 +136,7 @@ export default function EditCreditDeal(properties: any) {
 
   const updateFee = useMemo(() => {
     if (globalParams && globalParams.length) {
-      const found = globalParams.find((x: any) => x.id === 76);
+      const found = globalParams.find((x) => x.id === 76);
       if (found && found.data) {
         return humanReadableFloat(found.data.fee, 5);
       }
@@ -110,12 +144,12 @@ export default function EditCreditDeal(properties: any) {
     return null;
   }, [globalParams]);
 
-  const [dealId, setDealId] = useState<any>(null);
-  const [deal, setDeal] = useState<any>(null);
+  const [dealId, setDealId] = useState<string | null>(null);
+  const [deal, setDeal] = useState<CreditDealObject | null>(null);
   const [dealLoading, setDealLoading] = useState(false);
-  const [dealError, setDealError] = useState<any>(null);
+  const [dealError, setDealError] = useState<string | null>(null);
 
-  const [selectedRepay, setSelectedRepay] = useState<any>(null);
+  const [selectedRepay, setSelectedRepay] = useState<number | null>(null);
   const [showDialog, setShowDialog] = useState(false);
 
   useEffect(() => {
@@ -127,7 +161,7 @@ export default function EditCreditDeal(properties: any) {
       } else if (params.get("deal")) {
         setDealError("invalid");
       }
-    } catch (e: any) {
+    } catch (e) {
       console.log(e);
     }
   }, []);
@@ -144,12 +178,12 @@ export default function EditCreditDeal(properties: any) {
       setDealLoading(true);
       setDealError(null);
       try {
-        const store = createObjectStore([
+        const store = createObjectStore<ChainObject[]>([
           _chain ?? "bitshares",
           JSON.stringify([dealId]),
           currentNodeUrl,
         ]);
-        store.subscribe(({data, error, loading}: any) => {
+        store.subscribe(({data, error, loading}) => {
           if (cancelled || loading) {
             return;
           }
@@ -158,7 +192,7 @@ export default function EditCreditDeal(properties: any) {
             setDealError("not_found");
             return;
           }
-          const fetchedDeal = data[0];
+          const fetchedDeal = data[0] as CreditDealObject;
           setDeal(fetchedDeal);
           if (
             fetchedDeal.auto_repay === 0 ||
@@ -168,7 +202,7 @@ export default function EditCreditDeal(properties: any) {
             setSelectedRepay(fetchedDeal.auto_repay);
           }
         });
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
         if (!cancelled) {
           setDealLoading(false);
@@ -184,22 +218,22 @@ export default function EditCreditDeal(properties: any) {
 
   const debtAsset = useMemo(() => {
     if (!deal || !assets || !assets.length) return null;
-    return assets.find((a: any) => a.id === deal.debt_asset) ?? null;
+    return assets.find((a) => a.id === deal.debt_asset) ?? null;
   }, [deal, assets]);
 
   const collateralAsset = useMemo(() => {
     if (!deal || !assets || !assets.length) return null;
-    return assets.find((a: any) => a.id === deal.collateral_asset) ?? null;
+    return assets.find((a) => a.id === deal.collateral_asset) ?? null;
   }, [deal, assets]);
 
   const debtAmount = useMemo(() => {
     if (!deal || !debtAsset) return null;
-    return humanReadableFloat(deal.debt_amount, debtAsset.precision);
+    return humanReadableFloat(deal.debt_amount as number, debtAsset.precision);
   }, [deal, debtAsset]);
 
   const collateralAmount = useMemo(() => {
     if (!deal || !collateralAsset) return null;
-    return humanReadableFloat(deal.collateral_amount, collateralAsset.precision);
+    return humanReadableFloat(deal.collateral_amount as number, collateralAsset.precision);
   }, [deal, collateralAsset]);
 
   const feeRatePercent = useMemo(() => {
@@ -223,7 +257,7 @@ export default function EditCreditDeal(properties: any) {
       !!deal &&
       isBorrower &&
       hasChanges &&
-      AUTO_REPAY_OPTIONS.includes(selectedRepay)
+      AUTO_REPAY_OPTIONS.includes(selectedRepay as number)
     );
   }, [deal, isBorrower, hasChanges, selectedRepay]);
 
@@ -527,7 +561,7 @@ export default function EditCreditDeal(properties: any) {
           trxJSON={[
             {
               account: usr.id,
-              deal_id: deal.id,
+              deal_id: deal!.id,
               auto_repay: selectedRepay,
               extensions: {},
             },

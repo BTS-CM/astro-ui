@@ -1,6 +1,36 @@
 import { nanoquery } from "@nanostores/query";
 import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
+/** Elasticsearch range filter for `block_data.block_time`. */
+interface TimeRange {
+  gte: number | string;
+  lte: number | string;
+  format?: string;
+}
+
+/** One terms-aggregation bucket for a donor, with its summed amount. */
+interface DonorBucket {
+  key: string;
+  doc_count: number;
+  total_sent?: { value?: number };
+}
+
+/** Subset of the Elasticsearch response used here. */
+interface EsDonatorAggResponse {
+  aggregations?: {
+    by_donor?: {
+      buckets?: DonorBucket[];
+    };
+  };
+}
+
+/** One ranked donor: account id, transfer count and total amount sent. */
+export interface TopDonator {
+  id: string;
+  count: number;
+  totalAmount: number;
+}
+
 /**
  * Accounts that transferred the most of a given asset TO a target account
  * over a rolling lookback window.
@@ -39,7 +69,7 @@ const OP_TRANSFER = 0;
  * @returns {{ gte: number|string, lte: string|number, format?: string }}
  *   Elasticsearch range object.
  */
-function timeRange(lookbackDays: number, fromTimestamp?: number) {
+function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
   if (fromTimestamp) {
     return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
   }
@@ -71,7 +101,7 @@ async function getTopDonators(
   limit: number = 100,
   lookbackDays: number = 30,
   fromTimestamp?: number,
-) {
+): Promise<TopDonator[]> {
   if (!targetAccountId || !assetId) return [];
   const body = {
     size: 0,
@@ -104,12 +134,12 @@ async function getTopDonators(
       },
     },
   };
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: EsDonatorAggResponse = await esSearch(ES_OPS_INDEX, body);
   const buckets = json?.aggregations?.by_donor?.buckets;
   if (!Array.isArray(buckets)) return [];
   return buckets
-    .map((b: any) => ({ id: b.key, count: b.doc_count, totalAmount: Number(b.total_sent?.value ?? 0) }))
-    .filter((x: any) => x.id);
+    .map((b) => ({ id: b.key, count: b.doc_count, totalAmount: Number(b.total_sent?.value ?? 0) }))
+    .filter((x) => x.id);
 }
 
 /**

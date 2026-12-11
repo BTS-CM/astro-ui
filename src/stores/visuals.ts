@@ -1,4 +1,4 @@
-import { computed } from "nanostores";
+import { computed, type MapStore } from "nanostores";
 import { persistentMap } from "@nanostores/persistent";
 
 const DEFAULTS = {
@@ -13,6 +13,8 @@ const DEFAULTS = {
   blurAmount: 0,
   ipfsGateway: "https://ipfs.io/ipfs/",
 };
+
+export type VisualSettings = typeof DEFAULTS;
 
 const STORAGE_PREFIX = "visualSettings:";
 
@@ -42,17 +44,35 @@ function migrate() {
 
 migrate();
 
-const $visualSettings = persistentMap(STORAGE_PREFIX, DEFAULTS as any);
+/**
+ * `persistentMap` without an encoder does no serialization (identity), so the
+ * values keep their declared types. Its `setKey` is re-declared with the
+ * key/value correlation intact, which the library's conditional helper type
+ * loses once the key is a generic parameter.
+ */
+type VisualSettingsStore = Omit<MapStore<VisualSettings>, "setKey"> & {
+  setKey<K extends keyof VisualSettings>(key: K, value: VisualSettings[K]): void;
+};
+
+const $visualSettings = (
+  persistentMap as unknown as (
+    name: string,
+    initial: VisualSettings
+  ) => VisualSettingsStore
+)(STORAGE_PREFIX, DEFAULTS);
 
 // @lat: [[stores#Visual preferences]]
-function setVisualSetting(key: string, value: any) {
+function setVisualSetting<K extends keyof VisualSettings>(
+  key: K,
+  value: VisualSettings[K]
+) {
   $visualSettings.setKey(key, value);
 }
 
 // @lat: [[stores#Visual preferences]]
 function resetVisualSettings() {
-  for (const key of Object.keys(DEFAULTS)) {
-    $visualSettings.setKey(key, (DEFAULTS as any)[key]);
+  for (const key of Object.keys(DEFAULTS) as (keyof VisualSettings)[]) {
+    $visualSettings.setKey(key, DEFAULTS[key]);
   }
 }
 
@@ -75,7 +95,8 @@ export type WaveSettings = Pick<typeof DEFAULTS, (typeof WAVE_KEYS)[number]>;
 
 const $waveSettings = computed($visualSettings, (s): WaveSettings => {
   const out = {} as WaveSettings;
-  for (const k of WAVE_KEYS) (out as any)[k] = (s as any)?.[k];
+  for (const k of WAVE_KEYS)
+    (out as Record<string, WaveSettings[keyof WaveSettings]>)[k] = s?.[k];
   return out;
 });
 
@@ -83,7 +104,7 @@ $waveSettings.eq = (a, b) => {
   if (a === b) return true;
   if (!a || !b) return false;
   for (const k of WAVE_KEYS) {
-    if (!Object.is((a as any)[k], (b as any)[k])) return false;
+    if (!Object.is(a[k], b[k])) return false;
   }
   return true;
 };

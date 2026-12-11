@@ -10,8 +10,6 @@ import { useChainObjectsLive } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import { useStore } from "@nanostores/react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
@@ -49,24 +47,150 @@ import { $poolTrackers, updateTrackers } from "@/stores/poolTracker";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { createEveryLiquidityPoolStore } from "@/nanoeffects/LiquidityPools.ts";
 
 import { createMultipleTickerStore } from "@/nanoeffects/MarketTradeHistory.ts";
 import { createAssetCallOrdersStore } from "@/nanoeffects/AssetCallOrders.ts";
+import type { Ticker } from "@/nanoeffects/src/common";
+import type {
+  AssetBitassetData,
+  AssetDynamicData,
+  CallOrder,
+  ChainObject,
+  Int64,
+} from "@/types/chain";
+import type { TFunction } from "i18next";
+import type { CSSProperties } from "react";
+
+/** Asset summary from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Liquidity pool from the `pools` content collection. */
+interface PoolSummary {
+  id: string;
+  asset_a: string;
+  asset_b: string;
+  asset_a_id?: string;
+  asset_b_id?: string;
+  share_asset: string;
+  share_asset_id?: string;
+  balance_a: number | string;
+  balance_b: number | string;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+  [key: string]: unknown;
+}
+
+/** Per-pool 24h statistics returned by the pool data layer. */
+interface LpTradingVolume {
+  id: string;
+  statistics: {
+    _24h_exchange_a2b_amount_a: string;
+    _24h_exchange_b2a_amount_a: string;
+    _24h_exchange_a2b_amount_b: string;
+    _24h_exchange_b2a_amount_b: string;
+    _24h_exchange_fee_a: string;
+    _24h_withdrawal_fee_a: string;
+    _24h_exchange_fee_b: string;
+    _24h_withdrawal_fee_b: string;
+    [key: string]: unknown;
+  };
+}
+
+/** Smartcoin data (2.4.x) with the settlement fields the tracker reads. */
+interface SmartcoinData extends AssetBitassetData {
+  individual_settlement_debt?: Int64;
+  individual_settlement_fund?: Int64;
+}
+
+/** Dynamic data (2.3.x) keyed by asset symbol. */
+type DynamicDataMap = Record<string, AssetDynamicData>;
+/** Bitasset data (2.4.x) keyed by asset symbol. */
+type SmartcoinDataMap = Record<string, SmartcoinData>;
+/** User balance rows keyed by asset symbol. */
+type BalancesMap = Record<string, AccountBalanceAmount>;
+/** Smartcoin call order for the logged-in user, keyed by asset symbol. */
+type CallOrdersMap = Record<string, CallOrder | undefined>;
+
+/** One market price entry derived from tickers/bitasset feeds. */
+interface AssetPriceEntry {
+  price: number;
+  inUSD: boolean;
+  precision: number;
+}
+type AssetPricesMap = Record<string, AssetPriceEntry>;
+type SettlementPricesMap = Record<string, number>;
+/** Staked/owned amounts keyed by asset symbol. */
+type AmountMap = Record<string, number>;
+
+interface FeaturedPoolRowProps {
+  index: number;
+  style: CSSProperties;
+  liquidityPools: PoolSummary[] | undefined;
+  poolShareAssets: AssetSummary[] | undefined;
+  psaDD: AssetDynamicData[] | null;
+  usrBalances: AccountBalanceAmount[] | null | undefined;
+  swappableAssets: AssetSummary[] | undefined;
+  allAssetPrices: AssetPricesMap;
+  lpTradingVolumes: LpTradingVolume[] | undefined;
+  t: TFunction;
+}
+
+interface CustomPoolTrackerProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+  _marketSearchBTS?: unknown;
+  _marketSearchTEST?: unknown;
+}
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** One saved pool tracker configuration (`$poolTrackers`). */
+interface TrackerEntry {
+  pools: string[];
+  name: string;
+  chain: string;
+  id: string;
+}
 
 // @lat: [[ui-components#DeFi components]]
-const convertToSatoshis = (value: any) =>
+const convertToSatoshis = (value: number | string) =>
   value.toString().includes("e-")
-    ? `${(value * 1e8).toFixed(0)} sats`
+    ? `${((value as number) * 1e8).toFixed(0)} sats`
     : value.toString();
 
 // @lat: [[ui-components#DeFi components]]
 const calculateSmartcoinPrice = (
-  smartcoin: any,
-  usdPrice: any,
-  quotePrecision: any,
-  basePrecision: any
+  smartcoin: SmartcoinData | null | undefined,
+  usdPrice: number | null,
+  quotePrecision: number,
+  basePrecision: number
 ) => {
   if (!smartcoin) {
     return 0.0;
@@ -74,7 +198,7 @@ const calculateSmartcoinPrice = (
 
   const _debt = smartcoin.individual_settlement_debt
     ? humanReadableFloat(
-        parseInt(smartcoin.individual_settlement_debt),
+        parseInt(smartcoin.individual_settlement_debt as string),
         basePrecision
       )
     : 0;
@@ -82,36 +206,37 @@ const calculateSmartcoinPrice = (
   const _price = parseFloat(
     humanReadableFloat(
       parseInt(
-        (_debt && _debt > 0
-          ? smartcoin.median_feed.settlement_price.quote.amount
-          : smartcoin.current_feed.settlement_price.quote.amount) as any
+        _debt && _debt > 0
+          ? smartcoin.median_feed.settlement_price.quote.amount as string
+          : smartcoin.current_feed.settlement_price.quote.amount as string
       ),
       quotePrecision
     ) /
       humanReadableFloat(
         parseInt(
           _debt && _debt > 0
-            ? smartcoin.median_feed.settlement_price.base.amount
-            : smartcoin.current_feed.settlement_price.base.amount) as any,
+            ? smartcoin.median_feed.settlement_price.base.amount as string
+            : smartcoin.current_feed.settlement_price.base.amount as string
+        ),
         basePrecision
-      ) as any
+      ) as unknown as string
   );
 
   return usdPrice ? _price / usdPrice : _price;
 };
 
 // @lat: [[ui-components#DeFi components]]
-const calculateStaked = (allUniqueAssets: any, pools: any, ownerships: any, assetId: any) => {
+const calculateStaked = (allUniqueAssets: AssetSummary[], pools: PoolSummary[], ownerships: AmountMap | null, assetId: string) => {
   if (!pools || !ownerships || !assetId) {
     return 0;
   }
 
-  let _calculated = pools.reduce((acc: any, val: any) => {
-    const _asset = allUniqueAssets.find((x: any) => x.id === val.share_asset);
-    const ownership = ownerships[_asset.symbol];
+  let _calculated = pools.reduce((acc: number, val) => {
+    const _asset = allUniqueAssets.find((x) => x.id === val.share_asset);
+    const ownership = ownerships[_asset!.symbol];
     return ownership
       ? acc +
-          parseInt(val.asset_a === assetId ? val.balance_a : val.balance_b) *
+          parseInt(val.asset_a === assetId ? val.balance_a as string : val.balance_b as string) *
             ownership
       : acc;
   }, 0);
@@ -120,36 +245,36 @@ const calculateStaked = (allUniqueAssets: any, pools: any, ownerships: any, asse
 };
 
 
-const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityPools, poolShareAssets, psaDD, usrBalances, swappableAssets, allAssetPrices, lpTradingVolumes, t }: any) {
-  let res = liquidityPools[index];
+const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityPools, poolShareAssets, psaDD, usrBalances, swappableAssets, allAssetPrices, lpTradingVolumes, t }: FeaturedPoolRowProps) {
+  let res = liquidityPools![index];
 
   if (!res) {
     return null;
   }
 
-  const _currentPSA = poolShareAssets.find((x: any) => x.id === res.share_asset);
-  const _psaDD = psaDD.find(
-    (x: any) => x.id === res.share_asset.replace("1.3.", "2.3.")
-  );
+  const _currentPSA = poolShareAssets!.find((x) => x.id === res.share_asset)!;
+  const _psaDD = psaDD!.find(
+    (x) => x.id === res.share_asset.replace("1.3.", "2.3.")
+  )!;
 
   const _psaBalance =
     usrBalances && usrBalances.length
-      ? usrBalances.find((x: any) => x.asset_id === res.share_asset)
+      ? usrBalances.find((x) => x.asset_id === res.share_asset)
       : null;
 
-  const _poolAssetA = swappableAssets.find((x: any) => x.id === res.asset_a);
-  const _poolAssetB = swappableAssets.find((x: any) => x.id === res.asset_b);
+  const _poolAssetA = swappableAssets!.find((x) => x.id === res.asset_a)!;
+  const _poolAssetB = swappableAssets!.find((x) => x.id === res.asset_b)!;
 
   const _assetAPrice = allAssetPrices[_poolAssetA.symbol]?.price || 0;
   const _assetBPrice = allAssetPrices[_poolAssetB.symbol]?.price || 0;
   const _psaPrice = allAssetPrices[_currentPSA.symbol]?.price || 0;
 
-  const _amountA = humanReadableFloat(res.balance_a, _poolAssetA.precision);
-  const _amountB = humanReadableFloat(res.balance_b, _poolAssetB.precision);
+  const _amountA = humanReadableFloat(res.balance_a as number, _poolAssetA.precision);
+  const _amountB = humanReadableFloat(res.balance_b as number, _poolAssetB.precision);
 
   const foundTradingVolume =
     lpTradingVolumes && lpTradingVolumes.length
-      ? lpTradingVolumes.find((x: any) => x.id === res.id)
+      ? lpTradingVolumes.find((x) => x.id === res.id)
       : null;
 
   const _24hVolumeA = foundTradingVolume
@@ -186,16 +311,16 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
 
   const poolOwnershipPercentage =
     _psaBalance && _psaBalance.amount
-      ? _psaBalance.amount / _psaDD.current_supply
+      ? _psaBalance.amount as unknown as number / (_psaDD.current_supply as unknown as number)
       : 0;
 
-  const smartcoinSymbols = swappableAssets
-    .filter((x: any) => x.bitasset_data_id)
-    .map((x: any) => x.symbol);
+  const smartcoinSymbols = swappableAssets!
+    .filter((x) => x.bitasset_data_id)
+    .map((x) => x.symbol);
 
   const _poolTotalUSD =
-    parseFloat(_amountA as any) * parseFloat(_assetAPrice) +
-    parseFloat(_amountB as any) * parseFloat(_assetBPrice);
+    parseFloat(_amountA as unknown as string) * parseFloat(_assetAPrice as unknown as string) +
+    parseFloat(_amountB as unknown as string) * parseFloat(_assetBPrice as unknown as string);
 
   return (
     <div
@@ -372,13 +497,13 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
         <div className="grid grid-cols-1">
           <div>
             🌐{" "}
-            {humanReadableFloat(_psaDD.current_supply, _currentPSA.precision)}
+            {humanReadableFloat(_psaDD.current_supply as number, _currentPSA.precision)}
           </div>
           <div>
             🪙 $
             {(
               humanReadableFloat(
-                _psaDD.current_supply,
+                _psaDD.current_supply as number,
                 _currentPSA.precision
               ) * _psaPrice
             ).toFixed(5)}
@@ -389,7 +514,7 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
       <div className="ml-1 border-l border-border flex items-center justify-center">
         {_psaBalance && _psaBalance.amount ? (
           <>
-            🌐 {humanReadableFloat(_psaBalance.amount, _currentPSA.precision)}
+            🌐 {humanReadableFloat(_psaBalance.amount as unknown as number, _currentPSA.precision)}
             <br />
             📊 {(poolOwnershipPercentage * 100).toFixed(2)}%
           </>
@@ -400,12 +525,12 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
           </>
         )}
       </div>
-      {swappableAssets.map((asset: any, i: any) => {
+      {swappableAssets!.map((asset, i) => {
         let classNameContents =
           "flex justify-center items-center border-border";
         if (i === 0) {
           classNameContents += " border-l";
-        } else if (i === swappableAssets.length - 1) {
+        } else if (i === swappableAssets!.length - 1) {
           classNameContents += " border-r";
         }
         return (
@@ -486,25 +611,25 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
         <Separator />
         A:{" "}
         {_psaBalance && _psaBalance.amount
-          ? (((_24hFeeA as any) / (_amountA as any)) * 100 * 30).toFixed(3)
+          ? (((_24hFeeA as number) / (_amountA as number)) * 100 * 30).toFixed(3)
           : "0.00"}{" "}
         % ~30d
         <br />
         B:{" "}
         {_psaBalance && _psaBalance.amount
-          ? (((_24hFeeB as any) / (_amountB as any)) * 100 * 30).toFixed(3)
+          ? (((_24hFeeB as number) / (_amountB as number)) * 100 * 30).toFixed(3)
           : "0.00"}{" "}
         % ~30d
         <br />
         A:{" "}
         {_psaBalance && _psaBalance.amount
-          ? (((_24hFeeA as any) / (_amountA as any)) * 100 * 365).toFixed(3)
+          ? (((_24hFeeA as number) / (_amountA as number)) * 100 * 365).toFixed(3)
           : "0.00"}{" "}
         % ~1yr
         <br />
         B:{" "}
         {_psaBalance && _psaBalance.amount
-          ? (((_24hFeeB as any) / (_amountB as any)) * 100 * 365).toFixed(3)
+          ? (((_24hFeeB as number) / (_amountB as number)) * 100 * 365).toFixed(3)
           : "0.00"}{" "}
         % ~1yr
       </div>
@@ -513,7 +638,7 @@ const FeaturedPoolRow = memo(function FeaturedPoolRow({ index, style, liquidityP
 });
 
 // @lat: [[ui-components#DeFi components]]
-export default function CustomPoolTracker(properties: any) {
+export default function CustomPoolTracker(properties: CustomPoolTrackerProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);
   const trackers = useStore($poolTrackers);
@@ -521,12 +646,12 @@ export default function CustomPoolTracker(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const {
@@ -547,16 +672,16 @@ export default function CustomPoolTracker(properties: any) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [lpTradingVolumes, setLPTradingVolumes] = useState<any>();
+  const [lpTradingVolumes, setLPTradingVolumes] = useState<LpTradingVolume[]>();
   useEffect(() => {
     async function fetchLPTradingVolumes() {
       if (usr && usr.id && currentNodeUrl) {
-        const lpVolumeStore = createEveryLiquidityPoolStore([
+        const lpVolumeStore = createEveryLiquidityPoolStore<LpTradingVolume[]>([
           usr.chain,
           currentNodeUrl,
         ]);
 
-        lpVolumeStore.subscribe(({data, error, loading}: any) => {
+        lpVolumeStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setLPTradingVolumes(data);
           } else if (error) {
@@ -581,20 +706,20 @@ export default function CustomPoolTracker(properties: any) {
     return _assetsBTS;
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && assets && assets.length && currentNodeUrl) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl,
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets!.find((x) => x.id === balance.asset_id)
             );
             setUsrBalances(filteredData);
           } else if (error) {
@@ -616,9 +741,9 @@ export default function CustomPoolTracker(properties: any) {
       return _poolsTEST;
     }
 
-    const relevantPools = _poolsBTS.filter((pool: any) => {
-      const poolShareAsset = assets.find(
-        (asset: any) => asset.id === pool.share_asset_id
+    const relevantPools = _poolsBTS!.filter((pool) => {
+      const poolShareAsset = assets!.find(
+        (asset) => asset.id === pool.share_asset_id
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
@@ -629,7 +754,7 @@ export default function CustomPoolTracker(properties: any) {
     return relevantPools;
   }, [assets, _poolsBTS, _poolsTEST, _chain]);
 
-  const [poolId, setPoolId] = useState<any>();
+  const [poolId, setPoolId] = useState<string>();
   useEffect(() => {
     async function parseUrlAssets() {
       const urlSearchParams = new URLSearchParams(window.location.search);
@@ -650,40 +775,40 @@ export default function CustomPoolTracker(properties: any) {
   }, [_chain]);
 
   const storedTracker = useMemo(() => {
-    if (_chain && poolId && trackers && (trackers as any)[_chain]) {
-      const chainTrackers = (trackers as any)[_chain];
-      const foundTracker = chainTrackers.find((x: any) => x.id === poolId);
+    if (_chain && poolId && trackers && (trackers as Record<string, TrackerEntry[]>)[_chain]) {
+      const chainTrackers = (trackers as Record<string, TrackerEntry[]>)[_chain];
+      const foundTracker = chainTrackers.find((x) => x.id === poolId);
       return foundTracker;
     }
   }, [_chain, poolId, trackers]);
 
-  const [chosenPools, setChosenPools] = useState<any[]>([]);
+  const [chosenPools, setChosenPools] = useState<PoolSummary[]>([]);
   const filteredLPTradingVolumes = useMemo(() => {
     if (!lpTradingVolumes || !chosenPools) {
       return null;
     }
     const _ids = chosenPools.map((x) => x.id);
-    return lpTradingVolumes.filter((x: any) => _ids.includes(x.id));
+    return lpTradingVolumes.filter((x) => _ids.includes(x.id));
   }, [lpTradingVolumes, chosenPools]);
 
-  const [swappableAssets, setSwappableAssets] = useState<any>();
-  const [poolShareAssets, setPoolShareAssets] = useState<any>();
-  const [name, setName] = useState<any>();
+  const [swappableAssets, setSwappableAssets] = useState<AssetSummary[]>();
+  const [poolShareAssets, setPoolShareAssets] = useState<AssetSummary[]>();
+  const [name, setName] = useState<string>();
   useEffect(() => {
     if (storedTracker && pools && assets) {
-      const poolsInScope = pools.filter((pool: any) =>
+      const poolsInScope = pools.filter((pool) =>
         storedTracker.pools.includes(pool.id)
       );
 
-      const _swappableAssetSymbol: any = []
-      const _swappableAssets: any = []
-      const _poolShareAssets: any = []
+      const _swappableAssetSymbol: string[] = []
+      const _swappableAssets: AssetSummary[] = []
+      const _poolShareAssets: AssetSummary[] = []
 
-      poolsInScope.forEach((pool: any) => {
-        const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-        const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
+      poolsInScope.forEach((pool) => {
+        const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+        const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
         const poolShareAsset = assets.find(
-          (asset: any) => asset.id === pool.share_asset_id
+          (asset) => asset.id === pool.share_asset_id
         );
         if (poolShareAsset) {
           _poolShareAssets.push(poolShareAsset);
@@ -706,16 +831,16 @@ export default function CustomPoolTracker(properties: any) {
   }, [storedTracker, pools, assets]);
 
   // liquidity pool data
-  const [liquidityPools, setLiquidityPools] = useState<any>();
+  const [liquidityPools, setLiquidityPools] = useState<PoolSummary[]>();
 
   // dynamic data
-  const [dynamicData, setDynamicData] = useState<any>();
+  const [dynamicData, setDynamicData] = useState<DynamicDataMap>();
 
   // smartcoin data
-  const [smartcoinData, setSmartcoinData] = useState<any>();
-  const [backingAssets, setBackingAssets] = useState<any>();
+  const [smartcoinData, setSmartcoinData] = useState<SmartcoinDataMap>();
+  const [backingAssets, setBackingAssets] = useState<AssetSummary[]>();
 
-  const [requestResponse, setRequestResponse] = useState<any>();
+  const [requestResponse, setRequestResponse] = useState<ChainObject[]>();
   useEffect(() => {
     async function fetchObjects() {
       if (
@@ -728,13 +853,13 @@ export default function CustomPoolTracker(properties: any) {
         swappableAssets
       ) {
         const _chosenPoolIDs = chosenPools.map((x) => x.id);
-        const _swappableAssetDDID = swappableAssets.map((x: any) =>
+        const _swappableAssetDDID = swappableAssets.map((x) =>
           x.id.replace("1.3.", "2.3.")
         );
-        const _poolShareAssetDDID = poolShareAssets.map((x: any) =>
+        const _poolShareAssetDDID = poolShareAssets.map((x) =>
           x.id.replace("1.3.", "2.3.")
         );
-        const _smartcoinIDs = swappableAssets.filter((x: any) => x.bitasset_data_id);
+        const _smartcoinIDs = swappableAssets.filter((x) => x.bitasset_data_id);
 
         const objectParams = [
           // liquidity pool data
@@ -746,27 +871,27 @@ export default function CustomPoolTracker(properties: any) {
           // smartcoin data
           ...[
             ...new Set([
-              ..._smartcoinIDs.map((x: any) => x.bitasset_data_id), // user-configured
+              ..._smartcoinIDs.map((x) => x.bitasset_data_id), // user-configured
               "2.4.294", // always include honest.usd for USD price references
             ]),
           ],
         ];
 
         try {
-          const objStore = createObjectStore([
+          const objStore = createObjectStore<ChainObject[]>([
             _chain,
             JSON.stringify(objectParams),
             currentNodeUrl || "",
           ]);
 
-          objStore.subscribe(({data, error, loading}: any) => {
+          objStore.subscribe(({data, error, loading}) => {
             if (data && !error && !loading) {
               setRequestResponse(data);
             } else if (error) {
               console.log({ error, location: "objStore" });
             }
           });
-        } catch (e: any) {
+        } catch (e) {
           console.log({ e });
         }
       }
@@ -781,13 +906,13 @@ export default function CustomPoolTracker(properties: any) {
     if (!chosenPools || !swappableAssets || !poolShareAssets) return [];
     return [
       ...chosenPools.map((x) => x.id),
-      ...swappableAssets.map((x: any) => x.id.replace("1.3.", "2.3.")),
-      ...poolShareAssets.map((x: any) => x.id.replace("1.3.", "2.3.")),
+      ...swappableAssets.map((x) => x.id.replace("1.3.", "2.3.")),
+      ...poolShareAssets.map((x) => x.id.replace("1.3.", "2.3.")),
       ...[
         ...new Set([
           ...swappableAssets
-            .filter((x: any) => x.bitasset_data_id)
-            .map((x: any) => x.bitasset_data_id),
+            .filter((x) => x.bitasset_data_id)
+            .map((x) => x.bitasset_data_id as string),
           "2.4.294",
         ]),
       ],
@@ -807,18 +932,18 @@ export default function CustomPoolTracker(properties: any) {
     if (!liveMap || !Object.keys(liveMap).length) return;
 
       // overlay pools
-      setLiquidityPools((prev: any) =>
+      setLiquidityPools((prev) =>
         prev
-          ? prev.map((p: any) => (liveMap[p.id] ? { ...p, ...liveMap[p.id] } : p))
+          ? prev.map((p) => (liveMap[p.id] ? { ...p, ...liveMap[p.id] } : p))
           : prev
       );
 
       // overlay dynamic data keyed by symbol
-      setDynamicData((prev: any) => {
+      setDynamicData((prev) => {
         if (!prev) return prev;
         const next = { ...prev };
         for (const symbol of Object.keys(next)) {
-          const asset = assets.find((y: any) => y.symbol === symbol);
+          const asset = assets!.find((y) => y.symbol === symbol);
           if (asset) {
             const ddId = asset.id.replace("1.3.", "2.3.");
             if (liveMap[ddId]) {
@@ -834,81 +959,81 @@ export default function CustomPoolTracker(properties: any) {
     if (chosenPools && requestResponse) {
       // liquidity pool data
       const lpLength = chosenPools.length;
-      const liquidityPoolSlice = requestResponse.slice(0, lpLength);
+      const liquidityPoolSlice = requestResponse.slice(0, lpLength) as unknown as PoolSummary[];
       //console.log({liquidityPoolSlice})
       setLiquidityPools(liquidityPoolSlice);
 
       // dynamic asset data
-      const maddLength = swappableAssets.length;
-      const psaLength = poolShareAssets.length;
-      let _dd: any = {}
+      const maddLength = swappableAssets!.length;
+      const psaLength = poolShareAssets!.length;
+      let _dd: DynamicDataMap = {}
 
       const _mainAssetDataSlice = requestResponse.slice(
         lpLength,
         lpLength + maddLength
-      );
+      ) as unknown as AssetDynamicData[];
       const _poolShareAssetDataSlice = requestResponse.slice(
         lpLength + maddLength,
         lpLength + maddLength + psaLength
-      );
+      ) as unknown as AssetDynamicData[];
 
       //console.log({ _mainAssetDataSlice, _poolShareAssetDataSlice })
 
-      _mainAssetDataSlice.forEach((x: any) => {
+      _mainAssetDataSlice.forEach((x) => {
         // main assets
         const _key = x.id.replace("2.3.", "1.3.");
-        const _asset = assets.find((y: any) => y.id === _key);
-        _dd[_asset.symbol] = x;
+        const _asset = assets!.find((y) => y.id === _key);
+        _dd[_asset!.symbol] = x;
       });
 
-      _poolShareAssetDataSlice.forEach((x: any) => {
+      _poolShareAssetDataSlice.forEach((x) => {
         // pool share assets
         const _key = x.id.replace("2.3.", "1.3.");
-        const _asset = assets.find((y: any) => y.id === _key);
-        _dd[_asset.symbol] = x;
+        const _asset = assets!.find((y) => y.id === _key);
+        _dd[_asset!.symbol] = x;
       });
 
       setDynamicData(_dd);
 
       // smartcoin data
-      const _smartcoinIDs = swappableAssets.filter((x: any) => x.bitasset_data_id);
+      const _smartcoinIDs = swappableAssets!.filter((x) => x.bitasset_data_id);
       const scLength = [...new Set([..._smartcoinIDs, "2.4.294"])].length; // always include honest.usd for price reference points
-      const _sc: any = {}
+      const _sc: SmartcoinDataMap = {}
       const _smartcoinData = requestResponse.slice(
         lpLength + maddLength + psaLength,
         lpLength + maddLength + psaLength + scLength
-      );
-      _smartcoinData.forEach((_smartcoin: any) => {
-        const _asset = assets.find((y: any) => y.id === _smartcoin.asset_id);
-        _sc[_asset.symbol] = _smartcoin;
+      ) as unknown as SmartcoinData[];
+      _smartcoinData.forEach((_smartcoin) => {
+        const _asset = assets!.find((y) => y.id === _smartcoin.asset_id);
+        _sc[_asset!.symbol] = _smartcoin;
       });
       setSmartcoinData(_sc);
 
       const _backingAssetIDs = [
-        ...new Set(_smartcoinData.map((x: any) => x.options.short_backing_asset)),
+        ...new Set(_smartcoinData.map((x) => x.options.short_backing_asset)),
       ];
-      setBackingAssets(assets.filter((x: any) => _backingAssetIDs.includes(x.id)));
+      setBackingAssets(assets!.filter((x) => _backingAssetIDs.includes(x.id)));
     }
   }, [chosenPools, requestResponse]);
 
-  const [backingAssetDD, setBackingAssetDD] = useState<any>();
+  const [backingAssetDD, setBackingAssetDD] = useState<DynamicDataMap>();
   useEffect(() => {
     async function fetchBackingAssetDD() {
       if (_chain && currentNodeUrl && backingAssets && backingAssets.length) {
-        const objStore = createObjectStore([
+        const objStore = createObjectStore<AssetDynamicData[]>([
           _chain,
           JSON.stringify([
-            ...backingAssets.map((x: any) => x.id.replace("1.3.", "2.3.")),
+            ...backingAssets.map((x) => x.id.replace("1.3.", "2.3.")),
           ]),
-          currentNodeUrl || null,
+          currentNodeUrl || (null as unknown as string),
         ]);
 
-        objStore.subscribe(({data, error, loading}: any) => {
+        objStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const _backingAssets: any = {}
-            data.forEach((x: any) => {
+            const _backingAssets: DynamicDataMap = {}
+            data.forEach((x) => {
               const _refID = x.id.replace("2.3.", "1.3.");
-              const _symbol = backingAssets.find((x: any) => x.id === _refID).symbol;
+              const _symbol = backingAssets.find((x) => x.id === _refID)!.symbol;
               _backingAssets[_symbol] = x;
             });
             //console.log({ _backingAssets });
@@ -930,7 +1055,7 @@ export default function CustomPoolTracker(properties: any) {
       return null;
     }
 
-    let _combined: any = {}
+    let _combined: DynamicDataMap = {}
     Object.keys(dynamicData).forEach((key) => {
       _combined[key] = dynamicData[key];
     });
@@ -941,9 +1066,9 @@ export default function CustomPoolTracker(properties: any) {
     return _combined;
   }, [dynamicData, backingAssetDD]);
 
-  const uniqueAssets = (assets: any) => {
-    const seen = new Set();
-    return assets.filter((asset: any) => {
+  const uniqueAssets = (assets: AssetSummary[]) => {
+    const seen = new Set<string>();
+    return assets.filter((asset) => {
       const duplicate = seen.has(asset.id);
       seen.add(asset.id);
       return !duplicate;
@@ -955,7 +1080,7 @@ export default function CustomPoolTracker(properties: any) {
       return null;
     }
 
-    let _inputs: any = []
+    let _inputs: AssetSummary[] = []
     if (swappableAssets) {
       _inputs = _inputs.concat(swappableAssets);
     }
@@ -969,24 +1094,24 @@ export default function CustomPoolTracker(properties: any) {
     return uniqueAssets(_inputs);
   }, [assets, swappableAssets, poolShareAssets, backingAssets]);
 
-  const balances = useMemo(() => {
+  const balances = useMemo<BalancesMap | null>(() => {
     if (!allUniqueAssets || !allUniqueAssets.length) {
       return null;
     }
 
     if (!usrBalances || !usrBalances.length) {
-      return [];
+      return [] as unknown as BalancesMap;
     }
 
-    let _targetIDs = allUniqueAssets.map((x: any) => x.id);
+    let _targetIDs = allUniqueAssets.map((x) => x.id);
     let _ids = [...new Set(_targetIDs)];
 
-    let _result: any = {}
+    let _result: BalancesMap = {}
     _ids.forEach((id) => {
-      const balance = usrBalances.find((x: any) => x.asset_id === id);
-      const _asset = allUniqueAssets.find((x: any) => x.id === id);
+      const balance = usrBalances.find((x) => x.asset_id === id);
+      const _asset = allUniqueAssets.find((x) => x.id === id);
       if (balance) {
-        _result[_asset.symbol] = balance;
+        _result[_asset!.symbol] = balance;
       }
     });
 
@@ -998,16 +1123,16 @@ export default function CustomPoolTracker(properties: any) {
       return null;
     }
 
-    const calculateOwnership = (supply: any, balance: any) => {
-      return supply && balance ? parseInt(balance) / parseInt(supply) : 0;
+    const calculateOwnership = (supply: Int64, balance: Int64) => {
+      return supply && balance ? parseInt(balance as string) / parseInt(supply as string) : 0;
     };
 
-    let ownerships: any = {}
+    let ownerships: AmountMap = {}
     // iterate over keys
     Object.keys(combinedAssetDynamicData).forEach((key) => {
-      const _asset = allUniqueAssets.find((x: any) => x.symbol === key);
-      const _balance = balances[_asset.symbol] ?? null;
-      ownerships[_asset.symbol] = calculateOwnership(
+      const _asset = allUniqueAssets.find((x) => x.symbol === key);
+      const _balance = balances[_asset!.symbol] ?? null;
+      ownerships[_asset!.symbol] = calculateOwnership(
         combinedAssetDynamicData[key].current_supply,
         _balance ? _balance.amount : 0
       );
@@ -1027,10 +1152,10 @@ export default function CustomPoolTracker(properties: any) {
       return null;
     }
 
-    let _stakedAssets: any = {}
-    swappableAssets.forEach((asset: any) => {
+    let _stakedAssets: AmountMap = {}
+    swappableAssets.forEach((asset) => {
       const filteredPools = liquidityPools.filter(
-        (x: any) => x.asset_a === asset.id || x.asset_b === asset.id
+        (x) => x.asset_a === asset.id || x.asset_b === asset.id
       );
       const _stakedAmount = calculateStaked(
         allUniqueAssets,
@@ -1050,35 +1175,35 @@ export default function CustomPoolTracker(properties: any) {
       return null;
     }
     const _result = poolShareAssets
-      .map((x: any) => x.symbol)
-      .map((x: any) => combinedAssetDynamicData[x]);
+      .map((x) => x.symbol)
+      .map((x) => combinedAssetDynamicData[x]);
     return _result;
   }, [combinedAssetDynamicData, poolShareAssets]);
 
-  const [smartcoinCallOrders, setSmartcoinCallOrders] = useState<any>();
+  const [smartcoinCallOrders, setSmartcoinCallOrders] = useState<CallOrdersMap>();
   useEffect(() => {
     async function fetchSmartcoinCallOrders() {
       if (currentNodeUrl && usr && usr.id && assets && swappableAssets) {
         const _inputs = swappableAssets
-          .filter((x: any) => x.bitasset_data_id)
-          .map((x: any) => x.id);
-        const _assetStore = createAssetCallOrdersStore([
+          .filter((x) => x.bitasset_data_id)
+          .map((x) => x.id);
+        const _assetStore = createAssetCallOrdersStore<Record<string, CallOrder[]>[]>([
           _chain,
           JSON.stringify(_inputs),
           currentNodeUrl,
         ]);
 
-        _assetStore.subscribe(({data, error, loading}: any) => {
+        _assetStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const userCallOrders: any = {}
-            data.forEach((x: any) => {
-              const _callOrders: any = Object.values(x)[0];
+            const userCallOrders: CallOrdersMap = {}
+            data.forEach((x) => {
+              const _callOrders = Object.values(x)[0] as CallOrder[];
               const _foundCallOrders = _callOrders.find(
-                (y: any) => y.borrower === usr.id
+                (y) => y.borrower === usr.id
               );
 
               const _key = Object.keys(x)[0]; // Extract the key from the current element
-              const _refAsset = assets.find((x: any) => x.id === _key);
+              const _refAsset = assets.find((x) => x.id === _key)!;
               userCallOrders[_refAsset.symbol] = _foundCallOrders;
             });
             setSmartcoinCallOrders(userCallOrders);
@@ -1092,7 +1217,7 @@ export default function CustomPoolTracker(properties: any) {
     fetchSmartcoinCallOrders();
   }, [currentNodeUrl, usr, assets, swappableAssets]);
 
-  const [allAssetsMarketTickers, setAllAssetsMarketTickers] = useState<any>();
+  const [allAssetsMarketTickers, setAllAssetsMarketTickers] = useState<Record<string, Ticker>>();
   useEffect(() => {
     async function fetchAllAssetTickers() {
       if (
@@ -1103,9 +1228,9 @@ export default function CustomPoolTracker(properties: any) {
         swappableAssets &&
         poolShareAssets
       ) {
-        let allTradingPairs: any = []
+        let allTradingPairs: string[] = []
 
-        swappableAssets.forEach((x: any) => {
+        swappableAssets.forEach((x) => {
           const _coreAsset = usr.chain === "bitshares" ? "BTS" : "TEST";
           const _coreTradeAsset =
             usr.chain === "bitshares" ? "HONEST.USD" : "NFTEA"; // TODO: Replace with other assets?
@@ -1116,14 +1241,14 @@ export default function CustomPoolTracker(properties: any) {
           );
         });
 
-        poolShareAssets.forEach((x: any) => {
+        poolShareAssets.forEach((x) => {
           allTradingPairs.push(
             `${x.symbol}_${usr.chain === "bitshares" ? "BTS" : "TEST"}`
           );
         });
 
         if (backingAssets) {
-          backingAssets.forEach((x: any) => {
+          backingAssets.forEach((x) => {
             const _coreAsset = usr.chain === "bitshares" ? "BTS" : "TEST";
             const _coreTradeAsset =
               usr.chain === "bitshares" ? "HONEST.USD" : "NFTEA"; // TODO: Replace with other assets?
@@ -1135,13 +1260,13 @@ export default function CustomPoolTracker(properties: any) {
           });
         }
 
-        const assetTickerStore = createMultipleTickerStore([
+        const assetTickerStore = createMultipleTickerStore<Record<string, Ticker>>([
           usr.chain,
           JSON.stringify([...new Set(allTradingPairs)]),
           currentNodeUrl,
         ]);
 
-        assetTickerStore.subscribe(({data, error, loading}: any) => {
+        assetTickerStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             // { "BTS_HONEST.USD": { tickerdata } }
             //console.log({data})
@@ -1163,8 +1288,8 @@ export default function CustomPoolTracker(properties: any) {
     backingAssets,
   ]);
 
-  const [allAssetPrices, setAllAssetPrices] = useState<any>({});
-  const [allSettlementPrices, setAllSettlementPrices] = useState<any>({});
+  const [allAssetPrices, setAllAssetPrices] = useState<AssetPricesMap>({});
+  const [allSettlementPrices, setAllSettlementPrices] = useState<SettlementPricesMap>({});
   useEffect(() => {
     if (!allAssetsMarketTickers || !smartcoinData || !backingAssets) {
       return;
@@ -1177,12 +1302,12 @@ export default function CustomPoolTracker(properties: any) {
       4
     );
 
-    const _prices: any = {}
-    const _settlementPrices: any = {}
+    const _prices: AssetPricesMap = {}
+    const _settlementPrices: SettlementPricesMap = {}
 
     Object.keys(allAssetsMarketTickers).forEach((key) => {
       const _ticker = allAssetsMarketTickers[key];
-      const _asset = assets.find((x: any) => x.symbol === key.split("_")[0]);
+      const _asset = assets!.find((x) => x.symbol === key.split("_")[0]);
 
       if (!_asset) {
         console.warn(`Asset not found for key: ${key}`);
@@ -1193,7 +1318,7 @@ export default function CustomPoolTracker(properties: any) {
         const _bitassetData = smartcoinData[_asset.symbol];
         const _backingAssetID = _bitassetData.options.short_backing_asset;
         const _backingAsset = backingAssets.find(
-          (x: any) => x.id === _backingAssetID
+          (x) => x.id === _backingAssetID
         );
 
         if (!_backingAsset) {
@@ -1212,10 +1337,10 @@ export default function CustomPoolTracker(properties: any) {
           price: parseFloat(
             calculateSmartcoinPrice(
               _bitassetData,
-              honestUSDPrice as any,
+              honestUSDPrice,
               _backingAsset.precision,
               _asset.precision
-            ) as any
+            ) as unknown as string
           ),
           inUSD: _asset.symbol !== "HONEST.USD" ? true : false,
           precision: _asset.precision,
@@ -1224,8 +1349,8 @@ export default function CustomPoolTracker(properties: any) {
         if (_asset.symbol === "BTS") {
           _prices[_asset.symbol] = {
             price:
-              _ticker.latest && parseFloat(honestUSDPrice as any) > 0
-                ? parseFloat((1 / parseFloat(honestUSDPrice as any)) as any)
+              _ticker.latest && parseFloat(honestUSDPrice as unknown as string) > 0
+                ? parseFloat(1 / parseFloat(honestUSDPrice as unknown as string) as unknown as string)
                 : 0,
             inUSD: true,
             precision: _asset.precision,
@@ -1233,9 +1358,9 @@ export default function CustomPoolTracker(properties: any) {
         } else {
           _prices[_asset.symbol] = {
             price:
-              _ticker.latest && parseFloat(_ticker.latest as any) > 0
-                ? parseFloat((1 / parseFloat(_ticker.latest as any)) as any) *
-                  parseFloat((1 / parseFloat(honestUSDPrice as any)) as any)
+              _ticker.latest && parseFloat(_ticker.latest) > 0
+                ? parseFloat(1 / parseFloat(_ticker.latest) as unknown as string) *
+                  parseFloat(1 / parseFloat(honestUSDPrice as unknown as string) as unknown as string)
                 : 0,
             inUSD: false,
             precision: _asset.precision,
@@ -1248,30 +1373,30 @@ export default function CustomPoolTracker(properties: any) {
     setAllSettlementPrices(_settlementPrices);
   }, [allAssetsMarketTickers, smartcoinData, backingAssets, assets]);
 
-  let [totalBalances, setTotalBalances] = useState<any>();
+  let [totalBalances, setTotalBalances] = useState<AmountMap>();
   useEffect(() => {
     if (!swappableAssets || !poolShareAssets || !assets) {
       return;
     }
 
-    let _assetIDs: any = []
-    _assetIDs = _assetIDs.concat(swappableAssets.map((x: any) => x.id));
-    _assetIDs = _assetIDs.concat(poolShareAssets.map((x: any) => x.id));
+    let _assetIDs: string[] = []
+    _assetIDs = _assetIDs.concat(swappableAssets.map((x) => x.id));
+    _assetIDs = _assetIDs.concat(poolShareAssets.map((x) => x.id));
 
     if (backingAssets && backingAssets.length) {
-      _assetIDs = _assetIDs.concat(backingAssets.map((x: any) => x.id));
+      _assetIDs = _assetIDs.concat(backingAssets.map((x) => x.id));
     }
 
     let allAssetIDs = [...new Set(_assetIDs)];
 
-    let _totalBalances: any = {}
+    let _totalBalances: AmountMap = {}
     allAssetIDs.forEach((id) => {
-      const _asset = assets.find((x: any) => x.id === id);
+      const _asset = assets.find((x) => x.id === id)!;
 
       // Check liquid balances
       if (balances && balances[_asset.symbol]) {
         const _liquidAmount = humanReadableFloat(
-          balances[_asset.symbol].amount,
+          balances[_asset.symbol].amount as unknown as number,
           _asset.precision
         );
         _totalBalances[_asset.symbol] = _liquidAmount;
@@ -1279,7 +1404,7 @@ export default function CustomPoolTracker(properties: any) {
 
       // Check balance staked in liquidity pools
       if (stakedAssets && stakedAssets[_asset.symbol]) {
-        const _stakedAmount = parseFloat(stakedAssets[_asset.symbol]);
+        const _stakedAmount = parseFloat(stakedAssets[_asset.symbol] as unknown as string);
         _totalBalances[_asset.symbol] = _totalBalances[_asset.symbol]
           ? _totalBalances[_asset.symbol] + _stakedAmount
           : _stakedAmount;
@@ -1287,17 +1412,17 @@ export default function CustomPoolTracker(properties: any) {
 
       // Check balance held in collateral positions
       if (smartcoinCallOrders && smartcoinCallOrders[_asset.symbol]) {
-        const _currentSmartcoin = smartcoinData[_asset.symbol];
+        const _currentSmartcoin = smartcoinData![_asset.symbol];
         const _backingAsset = assets.find(
-          (x: any) => x.id === _currentSmartcoin.options.short_backing_asset
-        );
+          (x) => x.id === _currentSmartcoin.options.short_backing_asset
+        )!;
         const smartcoinCollateral = parseFloat(
           humanReadableFloat(
-            smartcoinCallOrders[_asset.symbol]
-              ? smartcoinCallOrders[_asset.symbol].collateral
+            smartcoinCallOrders[_asset.symbol]!
+              ? smartcoinCallOrders[_asset.symbol]!.collateral as number
               : 0,
             _backingAsset.precision
-          ) as any
+          ) as unknown as string
         );
         _totalBalances[_backingAsset.symbol] = _totalBalances[
           _backingAsset.symbol
@@ -1322,11 +1447,11 @@ export default function CustomPoolTracker(properties: any) {
 
     if (totalBalances && allAssetPrices) {
       const honestUSDPrice = allAssetPrices["HONEST.USD"]
-        ? parseFloat(allAssetPrices["HONEST.USD"].price)
+        ? parseFloat(allAssetPrices["HONEST.USD"].price as unknown as string)
         : 0.001; // should never occur
 
       const btsPrice = allAssetPrices["BTS"]
-        ? parseFloat(allAssetPrices["BTS"].price)
+        ? parseFloat(allAssetPrices["BTS"].price as unknown as string)
         : parseFloat((1 / honestUSDPrice).toFixed(4));
 
       Object.keys(totalBalances).forEach((key) => {
@@ -1334,8 +1459,8 @@ export default function CustomPoolTracker(properties: any) {
         const balance = totalBalances[key];
 
         if (assetPrice && balance) {
-          const price = parseFloat(assetPrice.price);
-          const balanceValue = parseFloat(balance);
+          const price = parseFloat(assetPrice.price as unknown as string);
+          const balanceValue = parseFloat(balance as unknown as string);
 
           if (!isNaN(price) && !isNaN(balanceValue)) {
             if (assetPrice.inUSD && balanceValue && price) {
@@ -1410,7 +1535,7 @@ export default function CustomPoolTracker(properties: any) {
                   </div>
                   <div className="text-center">{t("PoolTracker:balance")}</div>
                   {swappableAssets && swappableAssets.length
-                    ? swappableAssets.map((x: any) => (
+                    ? swappableAssets.map((x) => (
                         <div
                           key={`swappable${x.id.replaceAll(".", "_")}`}
                           className="text-center"
@@ -1447,14 +1572,14 @@ export default function CustomPoolTracker(properties: any) {
                   <div className="col-span-6 text-center border border-border">
                     <div className={`grid grid-cols-6`}>
                       <div></div>
-                      {swappableAssets.map((asset: any) => (
+                      {swappableAssets.map((asset) => (
                         <div key={`staked${asset.symbol}`}>
                           <b>{t("PoolTracker:inPool")}</b>
                           <br />
-                          📊 {stakedAssets[asset.symbol]}
+                          📊 {stakedAssets![asset.symbol]}
                           <br />$
                           {(
-                            stakedAssets[asset.symbol] *
+                            stakedAssets![asset.symbol] * 
                             (allAssetPrices[asset.symbol]?.price || 0)
                           ).toFixed(4)}
                         </div>
@@ -1472,13 +1597,13 @@ export default function CustomPoolTracker(properties: any) {
                     </div>
                     <div className={`grid grid-cols-6 mt-2`}>
                       <div></div>
-                      {swappableAssets.map((asset: any) => (
+                      {swappableAssets.map((asset) => (
                         <div key={`liquid${asset.symbol}`}>
                           <b>{t("PoolTracker:liquid")}</b>
                           <br />
                           {balances && balances[asset.symbol]
                             ? humanReadableFloat(
-                                balances[asset.symbol].amount,
+                                balances[asset.symbol].amount as unknown as number,
                                 asset.precision
                               )
                             : 0}
@@ -1486,7 +1611,7 @@ export default function CustomPoolTracker(properties: any) {
                           {balances && balances[asset.symbol]
                             ? (
                                 humanReadableFloat(
-                                  balances[asset.symbol].amount,
+                                  balances[asset.symbol].amount as unknown as number,
                                   asset.precision
                                 ) * (allAssetPrices[asset.symbol]?.price || 0)
                               ).toFixed(4)
@@ -1506,7 +1631,7 @@ export default function CustomPoolTracker(properties: any) {
                     </div>
                     <div className={`grid grid-cols-6 mt-3`}>
                       <div></div>
-                      {swappableAssets.map((asset: any) => (
+                      {swappableAssets.map((asset) => (
                         <div key={`debt${asset.symbol}`}>
                           {asset.bitasset_data_id &&
                           smartcoinCallOrders &&
@@ -1519,7 +1644,7 @@ export default function CustomPoolTracker(properties: any) {
                           {smartcoinCallOrders &&
                           smartcoinCallOrders[asset.symbol]
                             ? humanReadableFloat(
-                                smartcoinCallOrders[asset.symbol].debt,
+                                smartcoinCallOrders![asset.symbol]!.debt as number,
                                 asset.precision
                               )
                             : null}
@@ -1538,7 +1663,7 @@ export default function CustomPoolTracker(properties: any) {
                     </div>
                     <div className={`grid grid-cols-6 mt-3`}>
                       <div></div>
-                      {swappableAssets.map((asset: any) => {
+                      {swappableAssets.map((asset) => {
                         const _display =
                           asset.bitasset_data_id &&
                           smartcoinData &&
@@ -1546,8 +1671,8 @@ export default function CustomPoolTracker(properties: any) {
                           smartcoinCallOrders[asset.symbol];
 
                         const _collateralAsset = _display
-                          ? allUniqueAssets.find(
-                              (x: any) =>
+                          ? allUniqueAssets!.find(
+                              (x) =>
                                 x.id ===
                                 smartcoinData[asset.symbol].options
                                   .short_backing_asset
@@ -1557,14 +1682,14 @@ export default function CustomPoolTracker(properties: any) {
                         const _collateralAmount =
                           _display && _collateralAsset
                             ? humanReadableFloat(
-                                smartcoinCallOrders[asset.symbol].collateral,
+                                smartcoinCallOrders![asset.symbol]!.collateral as number,
                                 _collateralAsset.precision
                               )
                             : 0;
 
                         const _debtAmount = _display
                           ? humanReadableFloat(
-                              smartcoinCallOrders[asset.symbol].debt,
+                              smartcoinCallOrders![asset.symbol]!.debt as number,
                               asset.precision
                             )
                           : 0;
@@ -1609,15 +1734,15 @@ export default function CustomPoolTracker(properties: any) {
                         <br />
                         {t("PoolTracker:supplyPercent")}
                       </div>
-                      {swappableAssets.map((asset: any) => {
+                      {swappableAssets.map((asset) => {
                         const _currentSupply =
                           dynamicData && dynamicData[asset.symbol]
                             ? humanReadableFloat(
-                                dynamicData[asset.symbol].current_supply,
+                                dynamicData[asset.symbol].current_supply as number,
                                 asset.precision
                               )
                             : 0;
-                        const _total = totalBalances[asset.symbol] || 0;
+                        const _total = totalBalances![asset.symbol] || 0;
                         return (
                           <div key={`totals${asset.symbol}`}>
                             <b>{t("PoolTracker:total")}</b>
@@ -1653,15 +1778,15 @@ export default function CustomPoolTracker(properties: any) {
                         </span>
                         <br />
                       </div>
-                      {swappableAssets.map((asset: any) => (
+                      {swappableAssets.map((asset) => (
                         <div key={`usd${asset.symbol}`}>
                           <b>
                             $
                             {allAssetPrices[asset.symbol] &&
                             allAssetPrices[asset.symbol].price
                               ? (
-                                  parseFloat(totalBalances[asset.symbol]) *
-                                  parseFloat(allAssetPrices[asset.symbol].price)
+                                  parseFloat(totalBalances![asset.symbol] as unknown as string) *
+                                  parseFloat(allAssetPrices[asset.symbol].price as unknown as string)
                                 ).toFixed(4)
                               : 0}
                           </b>
@@ -1688,12 +1813,12 @@ export default function CustomPoolTracker(properties: any) {
                         $
                         {swappableAssets
                           .reduce(
-                            (acc: any, asset: any) =>
+                            (acc: number, asset) =>
                               acc +
                               (allAssetPrices[asset.symbol] &&
                               allAssetPrices[asset.symbol].price
-                                ? parseFloat(totalBalances[asset.symbol]) *
-                                  parseFloat(allAssetPrices[asset.symbol].price)
+                                ? parseFloat(totalBalances![asset.symbol] as unknown as string) *
+                                  parseFloat(allAssetPrices[asset.symbol].price as unknown as string)
                                 : 0),
                             0
                           )

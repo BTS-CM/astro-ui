@@ -2,8 +2,167 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from "react"
 import { useSyncExternalStore } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { List } from "react-window";
+import type { ReactElement } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { FetcherValue } from "@nanostores/query";
+import type {
+  Asset,
+  AssetAmount,
+  AssetDynamicData,
+  ChainObject,
+  Int64,
+  Price,
+  PriceFeed,
+} from "@/types/chain";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances";
+import type { CollateralBid } from "@/nanoeffects/CollateralBids";
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Compressed market-search entry (`marketData` collection). */
+interface MarketAssetSummary {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Fee-schedule entry (`fees` collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data: Record<string, number>;
+}
+
+/** Minified bitasset collection entry (`minBitassetData.json`). */
+interface MinBitassetData {
+  id: string;
+  assetID: string;
+  issuer: { id: string; ltm: boolean; name: string };
+  feeds: unknown[];
+  collateral: string;
+  mcr: number;
+  mssr: number;
+  icr: number;
+}
+
+/**
+ * A `collateral_bid_object` as this page consumes it. The object exposes
+ * `inv_swan_price`; legacy call sites also read a `bid` price leg.
+ */
+interface SettlementBid extends CollateralBid {
+  bid?: Price;
+}
+
+/**
+ * The `1.4.x` bitasset object fetched from the node, with the extra fields
+ * this page reads (individual settlement pool, option extensions).
+ */
+interface SettlementBitassetData extends ChainObject {
+  current_feed: PriceFeed & { initial_collateral_ratio?: number };
+  settlement_price: Price;
+  settlement_fund: Int64;
+  is_prediction_market: boolean;
+  options: {
+    extensions?: {
+      force_settle_fee_percent?: number;
+      black_swan_response_method?: number;
+      [key: string]: unknown;
+    };
+    [key: string]: unknown;
+  };
+  individual_settlement_debt?: Int64;
+  individual_settlement_fund?: Int64;
+}
+
+/** A bid reduced to raw (satoshi) legs for the revival simulation. */
+interface RawBid {
+  collateral: bigint;
+  debt: bigint;
+  bidder?: string | null;
+  isEntered?: boolean;
+}
+
+/** The first bid that fails the collateral-ratio check. */
+interface FailingBid extends RawBid {
+  fundPortion: bigint;
+  total: bigint;
+  debtInBid: bigint;
+  sortedIndex: number;
+}
+
+type RevivalReason =
+  | "no-feed"
+  | "prediction-market"
+  | "no-supply"
+  | "bad-settlement"
+  | "bad-ratio"
+  | "insufficient-collateral"
+  | "insufficient-debt"
+  | "ok"
+  | "zero-supply"
+  | "no-bids";
+
+interface SimulationParams {
+  supplyRaw: bigint;
+  settlementBaseRaw: bigint | null;
+  settlementQuoteRaw: bigint | null;
+  feedBaseRaw: bigint | null;
+  feedQuoteRaw: bigint | null;
+  reviveRatioRaw: bigint | null;
+  bidsRaw: RawBid[] | null;
+  isPredictionMarket: boolean;
+}
+
+interface SimulationResult {
+  willRevive: boolean;
+  coveredDebt: bigint;
+  sorted: RawBid[];
+  includedCount: number;
+  failingBid: FailingBid | null;
+  failingIndex: number;
+  reason: RevivalReason;
+}
+
+/** A bid priced in human units for the reference-wallet revive estimate. */
+interface PricedBid {
+  collateral: number;
+  debt: number;
+  price: number;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** Fields handled by the react-hook-form instance on this page. */
+interface ForceSettleForm {
+  account: string;
+  ForceSettleAmount: string;
+  totalReceiving: number;
+}
+
+interface SettlementBidRowProps {
+  collateralBids: SettlementBid[];
+  parsedCollateralAsset: MarketAssetSummary;
+  parsedAsset: MarketAssetSummary;
+  t: TFunction;
+  userId?: string;
+  bidderNames: Record<string, string>;
+  onViewBid?: (bid: SettlementBid) => void;
+  onRemoveBid?: (bid: SettlementBid) => void;
+}
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -92,7 +251,7 @@ import {
 
 
 // @lat: [[ui-components#DeFi components]]
-function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset, parsedAsset, t, userId, bidderNames, onViewBid, onRemoveBid }: any) {
+function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset, parsedAsset, t, userId, bidderNames, onViewBid, onRemoveBid }: RowComponentProps<SettlementBidRowProps>) {
     const _bid = collateralBids[index];
     // Bids/feeds can arrive in unexpected shapes (empty feeds, missing legs);
     // never throw inside a virtualized row — render a dash row instead.
@@ -117,7 +276,7 @@ function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset,
         _debtLeg = _quoteLeg;
       }
     }
-    const _precOf = (leg: any, fallback: any) => {
+    const _precOf = (leg: AssetAmount | null, fallback: number) => {
       if (!leg) return fallback ?? 5;
       if (_colId && leg.asset_id === _colId) return parsedCollateralAsset.p;
       if (_debtId && leg.asset_id === _debtId) return parsedAsset.p;
@@ -160,11 +319,11 @@ function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset,
       );
     }
     const _collateral = humanReadableFloat(
-      _colLeg.amount,
+      _colLeg.amount as number,
       _precOf(_colLeg, parsedCollateralAsset.p)
     );
     const _debt = humanReadableFloat(
-      _debtLeg.amount,
+      _debtLeg.amount as number,
       _precOf(_debtLeg, parsedAsset.p)
     );
     const _price = _debt > 0
@@ -219,7 +378,11 @@ const MemoSettlementBidRow = React.memo(SettlementBidRow);
 // Raw (satoshi) collateral/debt legs of a collateral_bid object. Legs are
 // matched by asset id with the chain positional fallback (base =
 // collateral, quote = debt); null when a leg is missing or malformed.
-function getBidRawAmounts(bid: any, collateralId: any, debtId: any) {
+function getBidRawAmounts(
+  bid: SettlementBid,
+  collateralId: string,
+  debtId: string
+): { collateral: number; debt: number } | null {
   const priceObj = bid?.inv_swan_price ?? bid?.bid ?? null;
   const baseLeg = priceObj?.base ?? null;
   const quoteLeg = priceObj?.quote ?? null;
@@ -259,7 +422,10 @@ function getBidRawAmounts(bid: any, collateralId: any, debtId: any) {
 // The actual revive verdict does NOT use this — see simulateRevival() which
 // replicates bitshares-core `process_bids` including the per-bid
 // collateral-adequacy (ICR) check.
-function analyzeBidsForRevive(pricedBids: any, supplyRaw: any) {
+function analyzeBidsForRevive(
+  pricedBids: PricedBid[],
+  supplyRaw: number
+): { collateral: number; debt: number } {
   let accCollateral = 0;
   let accDebt = 0;
   const sorted = [...pricedBids].sort((a, b) => b.price - a.price);
@@ -291,7 +457,10 @@ function analyzeBidsForRevive(pricedBids: any, supplyRaw: any) {
 const REVIVE_RATIO_DENOM = 1000n;
 
 // @lat: [[ui-components#DeFi components]]
-function parseHumanToRawBigInt(value: any, precision: any) {
+function parseHumanToRawBigInt(
+  value: string,
+  precision: number
+): bigint | null {
   if (value === null || value === undefined || value === "") return null;
   const str = String(value).trim();
   if (!str || str === "." || str === "-") return null;
@@ -309,7 +478,7 @@ function parseHumanToRawBigInt(value: any, precision: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function toBigIntAmount(amount: any) {
+function toBigIntAmount(amount: Int64 | undefined): bigint | null {
   if (amount === undefined || amount === null) return null;
   try {
     const s = String(amount).trim();
@@ -325,7 +494,11 @@ function toBigIntAmount(amount: any) {
 
 // @lat: [[ui-components#DeFi components]]
 // BigInt variant of getBidRawAmounts: { collateral: BigInt, debt: BigInt }.
-function getBidRawAmountsBigInt(bid: any, collateralId: any, debtId: any) {
+function getBidRawAmountsBigInt(
+  bid: SettlementBid,
+  collateralId: string,
+  debtId: string
+): { collateral: bigint; debt: bigint } | null {
   const priceObj = bid?.inv_swan_price ?? bid?.bid ?? null;
   const baseLeg = priceObj?.base ?? null;
   const quoteLeg = priceObj?.quote ?? null;
@@ -349,7 +522,9 @@ function getBidRawAmountsBigInt(bid: any, collateralId: any, debtId: any) {
 // @lat: [[ui-components#DeFi components]]
 // Revive collateral ratio: prefer current_feed ICR (HF-2290), fall back to
 // MCR. Returns { ratioRaw: BigInt, kind: "ICR"|"MCR" } or null.
-function getReviveRatioRaw(finalBitasset: any) {
+function getReviveRatioRaw(
+  finalBitasset: SettlementBitassetData | undefined
+): { ratioRaw: bigint; kind: "ICR" | "MCR" } | null {
   const feed = finalBitasset?.current_feed;
   if (!feed) return null;
   const icr = Number(feed.initial_collateral_ratio);
@@ -366,7 +541,11 @@ function getReviveRatioRaw(finalBitasset: any) {
 // @lat: [[ui-components#DeFi components]]
 // Extract debt/collateral raw legs by asset id (robust to leg order).
 // Returns { baseRaw, quoteRaw } with baseRaw=debt, quoteRaw=collateral.
-function getDebtCollateralLegs(priceObj: any, debtId: any, collateralId: any) {
+function getDebtCollateralLegs(
+  priceObj: Price | undefined,
+  debtId: string,
+  collateralId: string
+): { baseRaw: bigint; quoteRaw: bigint } | null {
   const base = priceObj?.base ?? null;
   const quote = priceObj?.quote ?? null;
   if (!base || !quote) return null;
@@ -385,7 +564,7 @@ function getDebtCollateralLegs(priceObj: any, debtId: any, collateralId: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function compareBidPriceDesc(a: any, b: any) {
+function compareBidPriceDesc(a: RawBid, b: RawBid): number {
   // Compare a.collateral/a.debt vs b.collateral/b.debt via cross product.
   // Zero-debt bids sort last (they cover nothing).
   const aZero = a.debt <= 0n;
@@ -417,7 +596,7 @@ function simulateRevival({
   reviveRatioRaw,
   bidsRaw,
   isPredictionMarket,
-}: any) {
+}: SimulationParams): SimulationResult {
   if (isPredictionMarket) {
     return {
       willRevive: false,
@@ -429,7 +608,7 @@ function simulateRevival({
       reason: "prediction-market",
     };
   }
-  if (!(feedBaseRaw > 0n) || !(feedQuoteRaw > 0n)) {
+  if (!(feedBaseRaw! > 0n) || !(feedQuoteRaw! > 0n)) {
     return {
       willRevive: false,
       coveredDebt: 0n,
@@ -451,7 +630,7 @@ function simulateRevival({
       reason: supplyRaw === 0n ? "zero-supply" : "no-supply",
     };
   }
-  if (!(settlementBaseRaw > 0n) || !(settlementQuoteRaw > 0n)) {
+  if (!(settlementBaseRaw! > 0n) || !(settlementQuoteRaw! > 0n)) {
     return {
       willRevive: false,
       coveredDebt: 0n,
@@ -462,7 +641,7 @@ function simulateRevival({
       reason: "bad-settlement",
     };
   }
-  if (!(reviveRatioRaw > 0n)) {
+  if (!(reviveRatioRaw! > 0n)) {
     return {
       willRevive: false,
       coveredDebt: 0n,
@@ -499,11 +678,11 @@ function simulateRevival({
     if (!(debtInBid > 0n)) continue;
     // asset * price rounds down on-chain: floor(debt * quote / base).
     const fundPortion =
-      (debtInBid * settlementQuoteRaw) / settlementBaseRaw;
+      (debtInBid * settlementQuoteRaw!) / settlementBaseRaw!;
     const total = fundPortion + bid.collateral;
     // CR > ratio  <=>  total * feedBase * 1000 > debt * feedQuote * ratio
-    const lhs: any = (total as any) * (feedBaseRaw as any) * (REVIVE_RATIO_DENOM as any);
-    const rhs = debtInBid * feedQuoteRaw * reviveRatioRaw;
+    const lhs: bigint = total * feedBaseRaw! * REVIVE_RATIO_DENOM;
+    const rhs = debtInBid * feedQuoteRaw! * reviveRatioRaw!;
     if (!(lhs > rhs)) {
       failingBid = { ...bid, fundPortion, total, debtInBid, sortedIndex: i };
       failingIndex = i;
@@ -550,15 +729,20 @@ function simulateRevival({
 // Additional collateral shortfall for a failing bid to reach CR > ratio:
 //   required = floor? ceil(debt*feedQuote*ratio / (feedBase*1000) - fundPortion) + 1 - additional
 // Core uses strict >, so add 1 satoshi on exact equality.
-function collateralShortfallRaw(failingBid: any, feedBaseRaw: any, feedQuoteRaw: any, reviveRatioRaw: any) {
+function collateralShortfallRaw(
+  failingBid: FailingBid | null,
+  feedBaseRaw: bigint | null,
+  feedQuoteRaw: bigint | null,
+  reviveRatioRaw: bigint | null
+): bigint | null {
   if (!failingBid) return null;
   const { debtInBid, fundPortion, collateral } = failingBid;
-  if (!(debtInBid > 0n) || !(feedBaseRaw > 0n)) return null;
-  const denom = feedBaseRaw * REVIVE_RATIO_DENOM;
-  const numer = debtInBid * feedQuoteRaw * reviveRatioRaw;
+  if (!(debtInBid > 0n) || !(feedBaseRaw! > 0n)) return null;
+  const denom = feedBaseRaw! * REVIVE_RATIO_DENOM;
+  const numer = debtInBid * feedQuoteRaw! * reviveRatioRaw!;
   // ceil(numer / denom) - fundPortion + (exact? 1 : 0) - collateral
-  const ceilNeed = ((numer as any) + denom - 1n) / denom;
-  const exact = (numer as any) % denom === 0n;
+  const ceilNeed = (numer + denom - 1n) / denom;
+  const exact = numer % denom === 0n;
   const needTotal = ceilNeed + (exact ? 1n : 0n);
   const shortfall = needTotal - fundPortion - collateral;
   return shortfall > 0n ? shortfall : 0n;
@@ -570,7 +754,10 @@ function collateralShortfallRaw(failingBid: any, feedBaseRaw: any, feedQuoteRaw:
 // no valid feed exists yet: covering the outstanding debt now cures the
 // black-swan overhang, and full revival follows once fresh feeds are
 // published and the ICR check can pass at maintenance.
-function debtCoveredRaw(bidsRaw: any, supplyRaw: any) {
+function debtCoveredRaw(
+  bidsRaw: RawBid[] | null,
+  supplyRaw: bigint
+): bigint {
   if (!(supplyRaw > 0n)) return 0n;
   const sorted = [...(bidsRaw ?? [])]
     .filter((b) => b && b.debt > 0n)
@@ -586,21 +773,31 @@ function debtCoveredRaw(bidsRaw: any, supplyRaw: any) {
   return covered;
 }
 
+interface SettlementProps {
+  find?: unknown;
+  _marketSearchBTS: MarketAssetSummary[];
+  _marketSearchTEST: MarketAssetSummary[];
+  _bitAssetDataBTS: MinBitassetData[];
+  _bitAssetDataTEST: MinBitassetData[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function Settlement(properties: any & { find?: any }) {
+export default function Settlement(properties: SettlementProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<ForceSettleForm>({
     defaultValues: {
       account: "",
     },
-    // The form uses ad-hoc fields beyond `account`; keep them untyped
-  }) as any;
+    // The form also holds the force-settle fields declared in ForceSettleForm
+  });
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
 
   const {
@@ -642,16 +839,16 @@ export default function Settlement(properties: any & { find?: any }) {
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, _chain]);
 
-  const [finalAsset, setFinalAsset] = useState<any>();
-  const [finalBitasset, setFinalBitasset] = useState<any>();
-  const [finalCollateralAsset, setFinalCollateralAsset] = useState<any>();
+  const [finalAsset, setFinalAsset] = useState<Asset>();
+  const [finalBitasset, setFinalBitasset] = useState<SettlementBitassetData>();
+  const [finalCollateralAsset, setFinalCollateralAsset] = useState<Asset>();
 
   const [bidFee, setBidFee] = useState(0);
   const [settleFee, setSettleFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee1 = globalParams.find((x: any) => x.id === 45);
-      const foundFee2 = globalParams.find((x: any) => x.id === 17);
+      const foundFee1 = globalParams.find((x) => x.id === 45);
+      const foundFee2 = globalParams.find((x) => x.id === 17);
       if (foundFee1?.data?.fee !== undefined) {
         setBidFee(humanReadableFloat(foundFee1.data.fee, 5));
       }
@@ -688,7 +885,7 @@ export default function Settlement(properties: any & { find?: any }) {
 
       const assetIDs =
         marketSearch && marketSearch.length
-          ? marketSearch.map((x: any) => x.id)
+          ? marketSearch.map((x) => x.id)
           : [];
       if (!assetIDs.includes(foundParamter)) {
         console.log("Invalid parameter");
@@ -699,18 +896,20 @@ export default function Settlement(properties: any & { find?: any }) {
     }
   }, [marketSearch]);
 
+  // Asserted non-null: the settlement/bid cards that read these only render
+  // once the global-settlement data (which requires both) has resolved.
   const parsedAsset = useMemo(() => {
     if (parsedUrlParams && parsedUrlParams.length && marketSearch) {
-      const foundAsset = marketSearch.find((x: any) => x.id === parsedUrlParams);
+      const foundAsset = marketSearch.find((x) => x.id === parsedUrlParams);
       return foundAsset;
     }
     return null;
-  }, [parsedUrlParams, marketSearch]);
+  }, [parsedUrlParams, marketSearch]) as MarketAssetSummary;
 
   const parsedBitasset = useMemo(() => {
     if (parsedAsset && bitAssetData) {
       const foundBitasset = bitAssetData.find(
-        (x: any) => x.assetID === parsedAsset.id
+        (x) => x.assetID === parsedAsset.id
       );
       return foundBitasset;
     }
@@ -720,11 +919,11 @@ export default function Settlement(properties: any & { find?: any }) {
   const parsedCollateralAsset = useMemo(() => {
     if (parsedBitasset && bitAssetData) {
       const foundAsset = marketSearch.find(
-        (x: any) => x.id === parsedBitasset.collateral
+        (x) => x.id === parsedBitasset.collateral
       );
       return foundAsset;
     }
-  }, [parsedBitasset, bitAssetData]);
+  }, [parsedBitasset, bitAssetData]) as MarketAssetSummary;
 
   const currentFeedSettlementPrice = useMemo(() => {
     // Feeds can be empty (no publishers yet) or miss a leg — optional-chain
@@ -741,10 +940,10 @@ export default function Settlement(properties: any & { find?: any }) {
       parsedAsset
     ) {
       const _q = humanReadableFloat(
-        parseInt(_quote),
+        parseInt(_quote as string),
         parsedCollateralAsset.p
       );
-      const _b = humanReadableFloat(parseInt(_base), parsedAsset.p);
+      const _b = humanReadableFloat(parseInt(_base as string), parsedAsset.p);
       if (!_b) return 0;
       return parseFloat((_q / _b).toFixed(parsedCollateralAsset.p));
     }
@@ -770,12 +969,12 @@ export default function Settlement(properties: any & { find?: any }) {
       parsedCollateralAsset
     ) {
       const finalSettlementFund = humanReadableFloat(
-        parseInt(_fund),
+        parseInt(_fund as string),
         parsedCollateralAsset.p
       );
 
-      const _q = humanReadableFloat(parseInt(_sq), parsedCollateralAsset.p);
-      const _b = humanReadableFloat(parseInt(_sb), parsedAsset.p);
+      const _q = humanReadableFloat(parseInt(_sq as string), parsedCollateralAsset.p);
+      const _b = humanReadableFloat(parseInt(_sb as string), parsedAsset.p);
       if (!(_q > 0) || !(_b > 0)) return null;
 
       const finalSettlementPrice = _b / _q;
@@ -792,7 +991,7 @@ export default function Settlement(properties: any & { find?: any }) {
   // trailing zeros cut (toLocaleString never pads without minimums).
   // Fixed asset precision would crush small but real prices
   // (e.g. 0.0000288 → "0.0000").
-  const fmtSettlementPrice = (v: any) => {
+  const fmtSettlementPrice = (v: number): string => {
     if (!Number.isFinite(v) || v <= 0) return "—";
     return v.toLocaleString(undefined, { maximumFractionDigits: 8 });
   };
@@ -808,11 +1007,11 @@ export default function Settlement(properties: any & { find?: any }) {
       parsedCollateralAsset
     ) {
       const _debt = humanReadableFloat(
-        parseInt(finalBitasset.individual_settlement_debt),
+        parseInt(finalBitasset.individual_settlement_debt as string),
         parsedAsset.p
       );
       const _fund = humanReadableFloat(
-        parseInt(finalBitasset.individual_settlement_fund),
+        parseInt(finalBitasset.individual_settlement_fund as string),
         parsedCollateralAsset.p
       );
       return {
@@ -828,7 +1027,7 @@ export default function Settlement(properties: any & { find?: any }) {
   // covered by visible fund accounting.)
   // NOTE: declared before autoRevivePrice below — memos execute in order
   // during render, so consumers must never sit above their inputs (TDZ).
-  const [finalDynamicData, setFinalDynamicData] = useState<any>(null);
+  const [finalDynamicData, setFinalDynamicData] = useState<AssetDynamicData | null>(null);
   useEffect(() => {
     const dynId = finalAsset?.dynamic_asset_data_id;
     if (!usr?.chain || !dynId) return;
@@ -836,11 +1035,11 @@ export default function Settlement(properties: any & { find?: any }) {
     const dynStore = createObjectStore([
       usr.chain,
       JSON.stringify([dynId]),
-      currentNodeUrl || null,
+      currentNodeUrl || (null as unknown as string),
     ]);
-    const unsub = dynStore.subscribe(({data, error, loading}: any) => {
+    const unsub = dynStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
       if (cancelled || loading || error) return;
-      if (data && data[0]) setFinalDynamicData(data[0]);
+      if (data && (data as AssetDynamicData[])[0]) setFinalDynamicData((data as AssetDynamicData[])[0]);
     });
     return () => {
       cancelled = true;
@@ -851,10 +1050,10 @@ export default function Settlement(properties: any & { find?: any }) {
   const debtSupply = useMemo(() => {
     const raw = finalDynamicData?.current_supply;
     if (raw === undefined || !parsedAsset) return null;
-    return humanReadableFloat(parseInt(raw), parsedAsset.p);
+    return humanReadableFloat(parseInt(raw as string), parsedAsset.p);
   }, [finalDynamicData, parsedAsset]);
 
-  const [collateralBids, setCollateralBids] = useState<any>();
+  const [collateralBids, setCollateralBids] = useState<SettlementBid[]>();
 
   // Auto revive price (bitshares-ui reference wallet definition, shown in
   // this page's debt-per-collateral orientation, e.g. USD/BTS):
@@ -885,8 +1084,8 @@ export default function Settlement(properties: any & { find?: any }) {
     if (!(sq > 0) || !(sb > 0)) {
       return null;
     }
-    const q = humanReadableFloat(parseInt(sq as any, 10), parsedCollateralAsset.p);
-    const b = humanReadableFloat(parseInt(sb as any, 10), parsedAsset.p);
+    const q = humanReadableFloat(parseInt(sq as unknown as string, 10), parsedCollateralAsset.p);
+    const b = humanReadableFloat(parseInt(sb as unknown as string, 10), parsedAsset.p);
     if (!(q > 0) || !(b > 0)) {
       return null;
     }
@@ -988,20 +1187,20 @@ export default function Settlement(properties: any & { find?: any }) {
           parsedBitasset.collateral,
           parsedBitasset.id,
         ]),
-        currentNodeUrl || null,
+        currentNodeUrl || (null as unknown as string),
       ]);
-      smartcoinDataStore.subscribe(({data, error, loading}: any) => {
+      smartcoinDataStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
-          setFinalAsset(data[0]);
-          setFinalCollateralAsset(data[1]);
-          setFinalBitasset(data[2]);
+          setFinalAsset((data as ChainObject[])[0] as Asset);
+          setFinalCollateralAsset((data as ChainObject[])[1] as Asset);
+          setFinalBitasset((data as ChainObject[])[2] as SettlementBitassetData);
         }
       });
     }
   }, [parsedAsset, parsedBitasset, usr]);
 
   useEffect(() => {
-    let unsub: any;
+    let unsub: (() => void) | undefined;
 
     if (parsedAsset && usr && usr.chain) {
       const collateralBidsStore = createCollateralBidStore([
@@ -1010,9 +1209,9 @@ export default function Settlement(properties: any & { find?: any }) {
         currentNodeUrl || "",
       ]);
 
-      unsub = collateralBidsStore.subscribe(({data, error, loading}: any) => {
+      unsub = collateralBidsStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
-          setCollateralBids(data);
+          setCollateralBids(data as SettlementBid[]);
         }
       });
     }
@@ -1029,7 +1228,7 @@ export default function Settlement(properties: any & { find?: any }) {
   useEffect(() => {
     const ids = [
       ...new Set(
-        (collateralBids ?? []).map((b: any) => b?.bidder).filter(Boolean)
+        (collateralBids ?? []).map((b) => b?.bidder).filter(Boolean)
       ),
     ];
     if (!usr?.chain || !ids.length) {
@@ -1041,13 +1240,13 @@ export default function Settlement(properties: any & { find?: any }) {
       JSON.stringify(ids),
       currentNodeUrl || "",
     ]);
-    const unsub = bidderStore.subscribe(({data, error, loading}: any) => {
+    const unsub = bidderStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
       if (cancelled || loading || error) {
         return;
       }
       if (data) {
-        const names: any = {};
-        for (const account of data) {
+        const names: Record<string, string> = {};
+        for (const account of data as { id?: string; name?: string }[]) {
           if (account?.id && account?.name) {
             names[account.id] = account.name;
           }
@@ -1078,7 +1277,7 @@ export default function Settlement(properties: any & { find?: any }) {
     if (bidTouchedRef.current) {
       return;
     }
-    const own = collateralBids.find((b: any) => b?.bidder === usr.id);
+    const own = collateralBids.find((b) => b?.bidder === usr.id);
     if (!own) {
       return;
     }
@@ -1154,8 +1353,8 @@ export default function Settlement(properties: any & { find?: any }) {
   // Our spendable balances of the smartcoin itself (drives the holder
   // force-settle card) and of its backing collateral (max reference for
   // bidding). Human units; null while unknown.
-  const [holderBalance, setHolderBalance] = useState<any>(null);
-  const [collateralBalance, setCollateralBalance] = useState<any>(null);
+  const [holderBalance, setHolderBalance] = useState<number | null>(null);
+  const [collateralBalance, setCollateralBalance] = useState<number | null>(null);
   useEffect(() => {
     if (!parsedAsset?.id || !parsedCollateralAsset?.id || !usr?.chain || !usr?.id) {
       setHolderBalance(null);
@@ -1171,11 +1370,11 @@ export default function Settlement(properties: any & { find?: any }) {
         if (cancelled) {
           return;
         }
-        const foundDebt = ((balances || []) as any[]).find(
-          (b: any) => b.asset_id === parsedAsset.id
+        const foundDebt = ((balances || []) as AccountBalanceAmount[]).find(
+          (b) => b.asset_id === parsedAsset.id
         );
-        const foundCol = ((balances || []) as any[]).find(
-          (b: any) => b.asset_id === parsedCollateralAsset.id
+        const foundCol = ((balances || []) as AccountBalanceAmount[]).find(
+          (b) => b.asset_id === parsedCollateralAsset.id
         );
         setHolderBalance(
           foundDebt
@@ -1210,8 +1409,8 @@ export default function Settlement(properties: any & { find?: any }) {
   const [showForceSettleDialog, setShowForceSettleDialog] = useState(false);
 
   // Force settlement
-  const [forceSettleAmount, setForceSettleAmount] = useState(0);
-  const [totalReceiving, setTotalReceiving] = useState(0);
+  const [forceSettleAmount, setForceSettleAmount] = useState<number | string>(0);
+  const [totalReceiving, setTotalReceiving] = useState<number | string>(0);
 
   // Global settlement bid form: price-first tri-field model (DEX limit order
   // pattern — price × debt = collateral). `bidPrice` is collateral-per-debt
@@ -1234,7 +1433,7 @@ export default function Settlement(properties: any & { find?: any }) {
 
   // Trim a positive number to `precision` decimals, stripping trailing zeros
   // so recalculated fields stay typeable and chain-precise.
-  const trimToPrecision = (value: any, precision: any) => {
+  const trimToPrecision = (value: number, precision: number): string => {
     if (!Number.isFinite(value) || !(value > 0)) return "";
     return String(parseFloat(value.toFixed(precision)));
   };
@@ -1248,7 +1447,7 @@ export default function Settlement(properties: any & { find?: any }) {
   // price itself is unlocked (collateral/debt locked) in which case they
   // re-derive the price.
   const applyBidPrice = useCallback(
-    (raw: any) => {
+    (raw: string) => {
       const price = parseFloat(raw);
       setBidPrice(raw);
       bidTouchedRef.current = true;
@@ -1288,7 +1487,7 @@ export default function Settlement(properties: any & { find?: any }) {
   );
 
   const applyBidCollateral = useCallback(
-    (raw: any) => {
+    (raw: string) => {
       const col = parseFloat(raw);
       setAdditionalCollateral(raw);
       bidTouchedRef.current = true;
@@ -1306,7 +1505,7 @@ export default function Settlement(properties: any & { find?: any }) {
   );
 
   const applyBidDebt = useCallback(
-    (raw: any) => {
+    (raw: string) => {
       const debt = parseFloat(raw);
       setDebtCovered(raw);
       bidTouchedRef.current = true;
@@ -1361,19 +1560,19 @@ export default function Settlement(properties: any & { find?: any }) {
   // here; settlementRate and bestBidPrice are already collateral-per-debt.
   const bidPriceChips = useMemo(() => {
     const autoRevive =
-      (autoRevivePrice?.without as any) > 0
+      (autoRevivePrice?.without as number) > 0
         ? trimToPrecision(1 / autoRevivePrice!.without, 8)
         : null;
     const withBids =
-      (autoRevivePrice?.withBids as any) > 0
-        ? trimToPrecision(1 / (autoRevivePrice!.withBids as any), 8)
+      (autoRevivePrice?.withBids as number) > 0
+        ? trimToPrecision(1 / (autoRevivePrice!.withBids as number), 8)
         : null;
     const settlementRate =
-      (settlementFund?.settlementRate as any) > 0
+      (settlementFund?.settlementRate as number) > 0
         ? trimToPrecision(settlementFund!.settlementRate, 8)
         : null;
     const bestBid =
-      (bestBidPrice as any) > 0 ? trimToPrecision(bestBidPrice, 8) : null;
+      (bestBidPrice as number) > 0 ? trimToPrecision(bestBidPrice as number, 8) : null;
     return { autoRevive, withBids, settlementRate, bestBid };
   }, [autoRevivePrice, settlementFund, bestBidPrice]);
 
@@ -1398,7 +1597,7 @@ export default function Settlement(properties: any & { find?: any }) {
   // exist. Never overwrites an existing-bid prefill or user input.
   const hasOwnBid = useMemo(() => {
     if (!collateralBids?.length || !usr?.id) return false;
-    return collateralBids.some((b: any) => b?.bidder === usr.id);
+    return collateralBids.some((b) => b?.bidder === usr.id);
   }, [collateralBids, usr]);
   useEffect(() => {
     if (hasOwnBid || bidTouchedRef.current) return;
@@ -1478,8 +1677,8 @@ export default function Settlement(properties: any & { find?: any }) {
     const hasValidFeed =
       (feedLegs?.baseRaw ?? null) !== null &&
       (feedLegs?.quoteRaw ?? null) !== null &&
-      (feedLegs!.baseRaw as any) > 0n &&
-      (feedLegs!.quoteRaw as any) > 0n;
+      feedLegs!.baseRaw > 0n &&
+      feedLegs!.quoteRaw > 0n;
     if (!hasEntered) {
       return {
         ...baseParams,
@@ -1603,7 +1802,7 @@ export default function Settlement(properties: any & { find?: any }) {
         debtShortfallRaw = null;
       }
     }
-    const toHuman = (raw: any, precision: any) => {
+    const toHuman = (raw: bigint | null, precision: number): number | null => {
       if (raw === null || raw === undefined) return null;
       try {
         return humanReadableFloat(Number(raw), precision);
@@ -1654,7 +1853,7 @@ export default function Settlement(properties: any & { find?: any }) {
   // Raw chain-object JSON viewer (same pattern as IssuedAssets): the card
   // button shows the bitasset data object, bidder cells show that bid object.
   const [viewJSON, setViewJSON] = useState(false);
-  const [jsonData, setJsonData] = useState<any>(null);
+  const [jsonData, setJsonData] = useState<unknown>(null);
 
   // True while the dialog was opened to remove (zero) our own bid, so the
   // header reflects removal instead of bidding. Reset on dialog close.
@@ -1670,7 +1869,7 @@ export default function Settlement(properties: any & { find?: any }) {
     setShowDialog(true);
   }, []);
 
-  const bidRowProps = useMemo(() => ({ collateralBids, parsedCollateralAsset, parsedAsset, t, userId: usr?.id, bidderNames, onViewBid: (bid: any) => { setJsonData(bid); setViewJSON(true); }, onRemoveBid: (bid: any) => { (handleRemoveBid as any)(bid); } }), [collateralBids, parsedCollateralAsset, parsedAsset, t, usr, bidderNames, handleRemoveBid]);
+  const bidRowProps = useMemo(() => ({ collateralBids: collateralBids as SettlementBid[], parsedCollateralAsset, parsedAsset, t, userId: usr?.id, bidderNames, onViewBid: (bid: SettlementBid) => { setJsonData(bid); setViewJSON(true); }, onRemoveBid: (bid: SettlementBid) => { (handleRemoveBid as (bid: SettlementBid) => void)(bid); } }), [collateralBids, parsedCollateralAsset, parsedAsset, t, usr, bidderNames, handleRemoveBid]);
 
   return (
     <>
@@ -2159,7 +2358,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                         type="button"
                                         onClick={() => {
                                           applyBidPrice(
-                                            bidPriceChips.autoRevive
+                                            bidPriceChips.autoRevive as string
                                           );
                                         }}
                                         className="rounded-md border border-[hsl(var(--accent-1)/0.25)] bg-[hsl(var(--accent-1)/0.08)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.12)] transition-colors"
@@ -2173,7 +2372,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          applyBidPrice(bidPriceChips.withBids);
+                                          applyBidPrice(bidPriceChips.withBids as string);
                                         }}
                                         className="rounded-md border border-[hsl(var(--accent-1)/0.25)] bg-[hsl(var(--accent-1)/0.08)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.12)] transition-colors"
                                       >
@@ -2187,7 +2386,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                         type="button"
                                         onClick={() => {
                                           applyBidPrice(
-                                            bidPriceChips.settlementRate
+                                            bidPriceChips.settlementRate as string
                                           );
                                         }}
                                         className="rounded-md border border-[hsl(var(--accent-1)/0.25)] bg-[hsl(var(--accent-1)/0.08)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.12)] transition-colors"
@@ -2201,7 +2400,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                       <button
                                         type="button"
                                         onClick={() => {
-                                          applyBidPrice(bidPriceChips.bestBid);
+                                          applyBidPrice(bidPriceChips.bestBid as string);
                                         }}
                                         className="rounded-md border border-[hsl(var(--accent-1)/0.25)] bg-[hsl(var(--accent-1)/0.08)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.12)] transition-colors"
                                       >
@@ -2899,7 +3098,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                     name="ForceSettleAmount"
                                     render={({ field }) => (
                                       <Input
-                                        placeholder={forceSettleAmount as any}
+                                        placeholder={forceSettleAmount as string}
                                         className="mb-2 mt-1"
                                         value={field.value ?? ""}
                                         onChange={(event) => {
@@ -2921,7 +3120,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                                   (
                                                     (individualSettlementFund._debt /
                                                       individualSettlementFund._fund) *
-                                                    (input as any)
+                                                    (input as unknown as number)
                                                   ).toFixed(parsedCollateralAsset.p)
                                                 )
                                               : 0;
@@ -2942,7 +3141,7 @@ export default function Settlement(properties: any & { find?: any }) {
                         </FieldContent>
                         {forceSettleAmount &&
                         individualSettlementFund._debt &&
-                        forceSettleAmount > individualSettlementFund._debt ? (
+                        (forceSettleAmount as unknown as number) > individualSettlementFund._debt ? (
                           <FieldError
                             errors={[
                               {
@@ -2993,7 +3192,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                     name="totalReceiving"
                                     render={({ field }) => (
                                       <Input
-                                        placeholder={totalReceiving as any}
+                                        placeholder={totalReceiving as string}
                                         className="mb-2 mt-1"
                                         value={field.value ?? ""}
                                         onChange={(event) => {
@@ -3010,14 +3209,14 @@ export default function Settlement(properties: any & { find?: any }) {
                                             setTotalReceiving(
                                               parseFloat(input).toFixed(
                                                 parsedCollateralAsset.p
-                                              ) as any
+                                              )
                                             );
 
                                             const _fsAmont = (
-                                              (input as any) / (currentFeedSettlementPrice as any)
+                                              (input as unknown as number) / currentFeedSettlementPrice
                                             ).toFixed(parsedAsset.p);
 
-                                            setForceSettleAmount(_fsAmont as any);
+                                            setForceSettleAmount(_fsAmont);
                                             form.setValue(
                                               "ForceSettleAmount",
                                               _fsAmont
@@ -3168,7 +3367,7 @@ export default function Settlement(properties: any & { find?: any }) {
                                 setHolderReceiving(
                                   Number.isFinite(rate) && rate > 0
                                     ? parseFloat(
-                                        (holderBalance * rate).toFixed(
+                                        (holderBalance! * rate).toFixed(
                                           parsedCollateralAsset.p
                                         )
                                       )
@@ -3222,7 +3421,7 @@ export default function Settlement(properties: any & { find?: any }) {
                         />
                       </FieldContent>
                       {holderBalance !== null &&
-                      holderSettleAmount > holderBalance ? (
+                      (holderSettleAmount as unknown as number) > holderBalance ? (
                         <FieldError
                           errors={[
                             {
@@ -3293,7 +3492,7 @@ export default function Settlement(properties: any & { find?: any }) {
                     type="button"
                     onClick={() => setShowForceSettleDialog(true)}
                     disabled={
-                      !((holderSettleAmount as any) > 0 && (holderSettleAmount as any) <= holderBalance)
+                      !((holderSettleAmount as unknown as number) > 0 && (holderSettleAmount as unknown as number) <= (holderBalance as number))
                     }
                     className="w-full h-11 text-sm font-semibold rounded-2xl bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_8px_32px_-12px_hsl(var(--accent-1)/0.35)] transition-all"
                   >
@@ -3367,10 +3566,10 @@ export default function Settlement(properties: any & { find?: any }) {
                   <div className="flex-1 text-right">{t("Settlement:bidPrice")}</div>
                 </div>
                 <div className="w-full h-[400px] -mx-2 pt-2">
-                  <ListAny
+                  <ListAny<SettlementBidRowProps>
                     height={400}
                     width="100%"
-                    rowComponent={MemoSettlementBidRow}
+                    rowComponent={MemoSettlementBidRow as unknown as RowComponent<SettlementBidRowProps>}
                     rowCount={collateralBids.length}
                     rowHeight={48}
                     rowProps={bidRowProps}
@@ -3390,7 +3589,7 @@ export default function Settlement(properties: any & { find?: any }) {
               username={usr.username}
               usrChain={usr.chain}
               userID={usr.id}
-              dismissCallback={(open: any) => {
+              dismissCallback={(open: boolean) => {
                 setShowDialog(open);
                 if (!open) {
                   setIsRemovingBid(false);
@@ -3425,13 +3624,13 @@ export default function Settlement(properties: any & { find?: any }) {
                       bidder: usr.id,
                       additional_collateral: {
                         amount: blockchainFloat(
-                          additionalCollateral as any,
+                          additionalCollateral as unknown as number,
                           parsedCollateralAsset.p
                         ),
                         asset_id: parsedCollateralAsset.id,
                       },
                       debt_covered: {
-                        amount: blockchainFloat(debtCovered as any, parsedAsset.p),
+                        amount: blockchainFloat(debtCovered as unknown as number, parsedAsset.p),
                         asset_id: parsedAsset.id,
                       },
                       extensions: [],
@@ -3440,7 +3639,7 @@ export default function Settlement(properties: any & { find?: any }) {
                       account: usr.id,
                       amount: {
                         amount: blockchainFloat(
-                          forceSettleAmount,
+                          forceSettleAmount as number,
                           parsedAsset.p
                         ),
                         asset_id: parsedAsset.id,
@@ -3470,7 +3669,7 @@ export default function Settlement(properties: any & { find?: any }) {
                   account: usr.id,
                   amount: {
                     amount: blockchainFloat(
-                      holderSettleAmount as any,
+                      holderSettleAmount as unknown as number,
                       parsedAsset.p
                     ),
                     asset_id: parsedAsset.id,

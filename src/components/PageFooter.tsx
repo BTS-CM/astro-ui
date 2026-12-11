@@ -5,8 +5,13 @@ import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 import ExternalLink from "./common/ExternalLink.tsx";
 
+interface PageFooterProps {
+  /** Repository URL of the page source, linked from the license line. */
+  sourceURL?: string;
+}
+
 // @lat: [[ui-components#Shared widgets]]
-export default function PageFooter(properties: any) {
+export default function PageFooter(properties: PageFooterProps) {
   const { sourceURL } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
 

@@ -1,7 +1,7 @@
 import path from "node:path";
 import os from "os";
 import url from "node:url";
-import { createConnection } from "node:net";
+import { createConnection, type Socket } from "node:net";
 import { performance } from "node:perf_hooks";
 import { readFile } from "fs/promises";
 import mime from "mime-types";
@@ -24,9 +24,22 @@ import {
   globalShortcut,
 } from "electron";
 
+import type { AssetAmount, DynamicGlobalProperties } from "@/types/chain";
 import { initApplicationMenu } from "./lib/applicationMenu.ts";
 import { generateDeepLink, generateTotpDeepLink } from "./lib/deeplink.ts";
 import { generateQRContents } from "./lib/qr.ts";
+
+type ApiInstance = ReturnType<typeof Apis.instance>;
+
+/** `chains` keyed by chain name, for indexing with a runtime string. */
+type ChainConfigMap = Record<string, (typeof chains)[keyof typeof chains]>;
+
+/** Signed graphene block as returned by `get_block`. */
+interface SignedBlock {
+  timestamp?: string;
+  transactions?: unknown[];
+  [key: string]: unknown;
+}
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -119,17 +132,17 @@ const createWindow = async () => {
   let continueFetching = false;
   let latestBlockNumber = 0;
   let isFetching = false;
-  let apisInstance: any = null;
+  let apisInstance: ApiInstance | null = null;
   let fetchTimeout: NodeJS.Timeout | null = null;
 
   const fetchBlocks = async () => {
     isFetching = true;
     while (continueFetching) {
-      let currentBlock;
+      let currentBlock: SignedBlock;
       try {
-        currentBlock = await apisInstance
+        currentBlock = await apisInstance!
           .db_api()
-          .exec("get_block", [latestBlockNumber]);
+          .exec<SignedBlock>("get_block", [latestBlockNumber]);
       } catch (error) {
         console.log({ error });
         continueFetching = false;
@@ -176,17 +189,17 @@ const createWindow = async () => {
     continueFetching = true;
     isFetching = false;
 
-    const nodeUrls = [];
+    const nodeUrls: string[] = [];
     if (url) nodeUrls.push(url);
     const configured =
-      ((chains as any)[chain] && (chains as any)[chain].nodeList) || [];
+      ((chains as ChainConfigMap)[chain] && (chains as ChainConfigMap)[chain].nodeList) || [];
     for (const n of configured) {
       if (n && n.url && !nodeUrls.includes(n.url)) {
         nodeUrls.push(n.url);
       }
     }
 
-    let lastConnectError = null;
+    let lastConnectError: unknown = null;
     for (const nodeUrl of nodeUrls) {
       try {
         apisInstance = Apis.instance(nodeUrl, true);
@@ -218,9 +231,9 @@ const createWindow = async () => {
       return;
     }
 
-    let globalProperties;
+    let globalProperties: DynamicGlobalProperties;
     try {
-      globalProperties = await apisInstance.db_api().exec("get_dynamic_global_properties", []);
+      globalProperties = await apisInstance.db_api().exec<DynamicGlobalProperties>("get_dynamic_global_properties", []);
     } catch (error) {
       console.log({ error, location: "globalProperties", url });
       continueFetching = false;
@@ -230,12 +243,12 @@ const createWindow = async () => {
 
     latestBlockNumber = globalProperties.head_block_number;
 
-    const blockPromises = [];
+    const blockPromises: Promise<SignedBlock>[] = [];
     for (let i = latestBlockNumber - 1; i > latestBlockNumber - 31; i--) {
-      blockPromises.push(apisInstance.db_api().exec("get_block", [i]));
+      blockPromises.push(apisInstance.db_api().exec<SignedBlock>("get_block", [i]));
     }
 
-    let lastFewBlocks = [];
+    let lastFewBlocks: SignedBlock[] = [];
     try {
       lastFewBlocks = await Promise.all(blockPromises);
     } catch (error) {
@@ -296,7 +309,7 @@ const createWindow = async () => {
       return { owner, active, memo };
     } catch (error) {
       console.log({ error, location: "generatePasswordKeys" });
-      return { success: false, error: (error as any).message };
+      return { success: false, error: (error as Error).message };
     }
   });
 
@@ -304,7 +317,7 @@ const createWindow = async () => {
   ipcMain.handle("genAccount", async (event, arg) => {
     const { userID, username, password, method, nodeURL } = arg;
 
-    let apiInstance;
+    let apiInstance: ApiInstance | null;
     try {
       apiInstance = Apis.instance(nodeURL, true);
     } catch (error) {
@@ -562,7 +575,7 @@ const createWindow = async () => {
       typeof labels === "object" &&
       Object.keys(labels).length > 0
     ) {
-      initApplicationMenu(mainWindow, labels);
+      initApplicationMenu(mainWindow!, labels);
     }
   });
 
@@ -571,7 +584,7 @@ const createWindow = async () => {
     const NOTIFICATION_TITLE = localizedNotificationTitle;
     const NOTIFICATION_BODY = arg;
 
-    if ((os.platform as any) === "win32") {
+    if ((os.platform as unknown as string) === "win32") {
       app.setAppUserModelId(app.name);
     }
 
@@ -593,8 +606,8 @@ const createWindow = async () => {
   ipcMain.handle("faucetRegistration", async (event, arg) => {
     const { chain, bodyParameters } = arg;
 
-    function createAccountWithPassword(chain: string, bodyParameters: any) {
-      return new Promise((resolve, reject) => {
+    function createAccountWithPassword(chain: string, bodyParameters: string) {
+      return new Promise<Record<string, unknown>>((resolve, reject) => {
         const faucetAddress =
           chain === "bitshares"
             ? "https://faucet.xbts.io/"
@@ -609,8 +622,8 @@ const createWindow = async () => {
           },
           body: bodyParameters,
         })
-          .then((response) => response.json())
-          .then((res: any) => {
+          .then((response) => response.json() as Promise<Record<string, unknown>>)
+          .then((res) => {
             if (!res || (res && res.error)) {
               reject(res.error);
             } else {
@@ -634,14 +647,14 @@ const createWindow = async () => {
   ipcMain.handle("calculateOperationFees", async (event, arg) => {
     const { nodeURL, trxJSON } = arg;
 
-    let currentAPI;
+    let currentAPI: ApiInstance | null;
     try {
       currentAPI = await Apis.instance(
         nodeURL.url,
         true,
         4000,
         { enableDatabase: true },
-        (error: any) => console.log({ error }),
+        (error: Error) => console.log({ error }),
       );
     } catch (error) {
       console.log({ error });
@@ -656,7 +669,7 @@ const createWindow = async () => {
 
     delete _op.fee;
 
-    let fee;
+    let fee: AssetAmount[] | undefined;
     try {
       fee = await currentAPI
         .db_api()
@@ -670,14 +683,14 @@ const createWindow = async () => {
     currentAPI.close();
     currentAPI = null;
 
-    return fee && fee.length ? fee[0].amount : null;
+    return fee && fee.length ? (fee[0].amount as number) : null;
   });
 
 // @lat: [[app-shell#Electron main process#IPC surface]]
   ipcMain.handle("generateDeepLink", async (event, arg) => {
     const { usrChain, nodeURL, operationNames, trxJSON } = arg;
 
-    let deeplink;
+    let deeplink: string | undefined;
     try {
       deeplink = await generateDeepLink(
         usrChain,
@@ -696,7 +709,7 @@ const createWindow = async () => {
   ipcMain.handle("generateTotpDeepLink", async (event, arg) => {
     const { usrChain, nodeURL, operationNames, trxJSON, totpCode } = arg;
 
-    let deeplink;
+    let deeplink: string | undefined;
     try {
       deeplink = await generateTotpDeepLink(
         usrChain,
@@ -716,7 +729,7 @@ const createWindow = async () => {
   ipcMain.handle("generateQRContents", async (event, arg) => {
     const { usrChain, nodeURL, currentNode, operationNames, trxJSON } = arg;
 
-    let qr;
+    let qr: Record<string, unknown> | undefined;
     try {
       qr = await generateQRContents(
         usrChain,
@@ -734,14 +747,14 @@ const createWindow = async () => {
 // @lat: [[app-shell#Electron main process#IPC surface]]
   // Ping handler: perform a TCP connect to the host/port to measure latency using node:net
   // Returns { ok: true, ms: <number> } on success, or { ok: false, error: <string> } on failure
-  ipcMain.handle("ping", async (event, urlToPing) => {
+  ipcMain.handle("ping", async (event, urlToPing: string) => {
     if (!urlToPing) return { ok: false, error: "missing_url" };
 
-    let parsed;
+    let parsed: URL;
     try {
       parsed = new url.URL(urlToPing);
     } catch (err) {
-      return { ok: false, error: `invalid_url: ${(err as any) && (err as any).message}` };
+      return { ok: false, error: `invalid_url: ${(err as Error) && (err as Error).message}` };
     }
 
     // Determine host and port for the TCP connection. For ws/wss default to 80/443.
@@ -761,7 +774,7 @@ const createWindow = async () => {
       let settled = false;
       const start = performance.now();
 
-      let socket: any;
+      let socket: Socket;
       try {
         socket = createConnection({ host: hostname, port }, () => {
           if (settled) return;
@@ -775,7 +788,7 @@ const createWindow = async () => {
       } catch (err) {
         if (!settled) {
           settled = true;
-          resolve({ ok: false, error: `connect_error: ${(err as any) && (err as any).message}` });
+          resolve({ ok: false, error: `connect_error: ${(err as Error) && (err as Error).message}` });
         }
         return;
       }
@@ -795,7 +808,7 @@ const createWindow = async () => {
         resolve({ ok: false, error: "timeout" });
       });
 
-      socket.on("error", (err: any) => {
+      socket.on("error", (err: Error) => {
         if (settled) return;
         settled = true;
         cleanup();
@@ -839,7 +852,7 @@ const createWindow = async () => {
         console.error(`Rejected opening URL with unsafe domain: ${domain}`);
       }
     } catch (err) {
-      console.error(`Failed to open URL: ${(err as any).message}`);
+      console.error(`Failed to open URL: ${(err as Error).message}`);
     }
   });
 
@@ -871,7 +884,7 @@ if (currentOS === "win32" || currentOS === "linux") {
     .whenReady()
     .then(() => {
       protocol.handle("file", async (req) => {
-        let pathname;
+        let pathname: string;
         try {
           pathname = decodeURIComponent(new URL(req.url).pathname);
         } catch {
@@ -923,9 +936,9 @@ if (currentOS === "win32" || currentOS === "linux") {
           candidates.push(`${fullPath}.html`);
         }
 
-        let fileBuf;
+        let fileBuf: Buffer | undefined;
         let resolvedPath = candidates[0];
-        let lastError: any;
+        let lastError: Error | undefined;
         for (const cand of candidates) {
           try {
             fileBuf = await readFile(cand);
@@ -933,7 +946,7 @@ if (currentOS === "win32" || currentOS === "linux") {
             lastError = undefined;
             break;
           } catch (error) {
-            lastError = error;
+            lastError = error as Error;
           }
         }
 
@@ -952,7 +965,7 @@ if (currentOS === "win32" || currentOS === "linux") {
             reqHost = "";
           }
           const assetRoots = ["/pagefind/", "/_astro/"];
-          let resolvedVia = null;
+          let resolvedVia: string | null = null;
           for (const root of assetRoots) {
             const idx = pathname.lastIndexOf(root);
             if (idx < 0) continue;
@@ -976,7 +989,7 @@ if (currentOS === "win32" || currentOS === "linux") {
               resolvedVia = `suffix-fallback:${root}`;
               break;
             } catch (error) {
-              lastError = error;
+              lastError = error as Error;
             }
           }
           if (lastError || fileBuf === undefined) {
@@ -1032,7 +1045,7 @@ if (currentOS === "win32" || currentOS === "linux") {
     .whenReady()
     .then(() => {
       protocol.handle("file", async (req) => {
-        let pathname;
+        let pathname: string;
         try {
           pathname = decodeURIComponent(new URL(req.url).pathname);
         } catch {
@@ -1084,9 +1097,9 @@ if (currentOS === "win32" || currentOS === "linux") {
           candidates.push(`${fullPath}.html`);
         }
 
-        let fileBuf;
+        let fileBuf: Buffer | undefined;
         let resolvedPath = candidates[0];
-        let lastError: any;
+        let lastError: Error | undefined;
         for (const cand of candidates) {
           try {
             fileBuf = await readFile(cand);
@@ -1094,7 +1107,7 @@ if (currentOS === "win32" || currentOS === "linux") {
             lastError = undefined;
             break;
           } catch (error) {
-            lastError = error;
+            lastError = error as Error;
           }
         }
 
@@ -1113,7 +1126,7 @@ if (currentOS === "win32" || currentOS === "linux") {
             reqHost = "";
           }
           const assetRoots = ["/pagefind/", "/_astro/"];
-          let resolvedVia = null;
+          let resolvedVia: string | null = null;
           for (const root of assetRoots) {
             const idx = pathname.lastIndexOf(root);
             if (idx < 0) continue;
@@ -1137,7 +1150,7 @@ if (currentOS === "win32" || currentOS === "linux") {
               resolvedVia = `suffix-fallback:${root}`;
               break;
             } catch (error) {
-              lastError = error;
+              lastError = error as Error;
             }
           }
           if (lastError || fileBuf === undefined) {

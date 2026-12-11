@@ -1,6 +1,10 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ObjectId } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
 
 // @lat: [[data-layer#Explorer and ledger]]
 // Get the latest ID for an object in the blockchain
@@ -13,9 +17,9 @@ async function getMaxObjectIDs(
   return new Promise<number>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -32,18 +36,18 @@ async function getMaxObjectIDs(
           chain,
           space_id,
           type_id,
-          (chains as any)[chain].nodeList
-            .map((x: any) => x.url)
+          chains[chain as ChainKey].nodeList
+            .map((x) => x.url)
             .filter((x: string) => x !== node)[0]
         )
       );
     }
 
-    let nextObjectId;
+    let nextObjectId: ObjectId;
     try {
       nextObjectId = await currentAPI
         .db_api()
-        .exec("get_next_object_id", [space_id, type_id, false]);
+        .exec<ObjectId>("get_next_object_id", [space_id, type_id, false]);
     } catch (error) {
       console.log({ error, space_id, type_id });
       currentAPI.close();
@@ -54,8 +58,8 @@ async function getMaxObjectIDs(
           chain,
           space_id,
           type_id,
-          (chains as any)[chain].nodeList
-            .map((x: any) => x.url)
+          chains[chain as ChainKey].nodeList
+            .map((x) => x.url)
             .filter((x: string) => x !== node)[0]
         )
       );
@@ -75,7 +79,7 @@ const [createMaxObjectIDStore] = nanoquery({
     const type_id = args[2] as number;
     const specificNode = args[3] ? (args[3] as string) : null;
 
-    let response;
+    let response: number | undefined;
     try {
       response = await getMaxObjectIDs(chain, space_id, type_id, specificNode);
     } catch (error) {

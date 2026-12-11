@@ -9,28 +9,48 @@ const SOCKET_DEBUG = false;
 const MAX_SEND_LIFE = 5;
 const MAX_RECV_LIFE = MAX_SEND_LIFE * 2;
 
+/** Connection status reported to the status callback. */
+export type StatusCallback = (status: string) => void;
+/** Callback registered through the node's subscription mechanism. */
+export type SubscriptionCallback = (payload: unknown) => void;
+/** `[api, method, args]` tuple sent on the wire. */
+export type RpcCallParams = [apiId: number | string, method: string, params: unknown[]];
+
+/** JSON-RPC reply (or subscription notice) from the node. */
+interface RpcResponse {
+  id?: number;
+  method?: string;
+  params?: unknown[];
+  result?: unknown;
+  error?: unknown;
+}
+
+interface PendingCall {
+  time?: Date;
+  resolve?: (value?: unknown) => void;
+  reject?: (reason?: unknown) => void;
+}
+
 // @lat: [[bts-ws#ChainWebSocket]]
 class ChainWebSocket {
   public url: string;
-  public statusCb: any = null;
-  public on_reconnect: any = null;
-  public on_close: any = null;
-  public keepAliveCb: any = null;
+  public statusCb: StatusCallback | null = null;
+  public on_reconnect: (() => void) | null = null;
+  public on_close: (() => void) | null = null;
+  public keepAliveCb: ((closed: boolean) => void) | null = null;
 
-  private current_reject: ((reason?: any) => void) | null = null;
+  private current_reject: ((reason?: unknown) => void) | null = null;
   private current_resolve: (() => void) | null = null;
   private closed = false;
   private send_life = MAX_SEND_LIFE;
   private recv_life = MAX_RECV_LIFE;
-  private connectionTimeout: any = null;
-  private keepalive_timer: any = null;
+  private connectionTimeout: ReturnType<typeof setTimeout> | null = null;
+  private keepalive_timer: ReturnType<typeof setInterval> | null | undefined = null;
 
   private cbId = 0;
   private responseCbId = 0;
-  private cbs: {
-    [key: number]: { time?: any; resolve?: (v?: any) => void; reject?: (r?: any) => void };
-  } = {};
-  private subs: { [key: number]: { callback: any } } = {};
+  private cbs: { [key: number]: PendingCall } = {};
+  private subs: { [key: number]: { callback: SubscriptionCallback } } = {};
   private unsub: { [key: number]: number } = {};
 
   public ws: WebSocket | null = null;
@@ -38,10 +58,10 @@ class ChainWebSocket {
 
   constructor(
     ws_server: string,
-    statusCb: any = null,
+    statusCb: StatusCallback | null = null,
     connectTimeout: number = 5000,
     autoReconnect: boolean = true,
-    keepAliveCb: any = null
+    keepAliveCb: ((closed: boolean) => void) | null = null
   ) {
     this.url = ws_server;
     this.statusCb = statusCb;
@@ -58,15 +78,15 @@ class ChainWebSocket {
       try {
         this.ws = new WebSocket(server);
       } catch (error) {
-        this.ws = { readyState: 3, close: () => {} } as any; // DISCONNECTED
+        this.ws = { readyState: 3, close: () => {} } as unknown as WebSocket; // DISCONNECTED
         reject(new Error("Invalid url " + server + " closed"));
         return;
       }
 
-      (this.ws as any).onopen = this.onOpen;
-      (this.ws as any).onerror = this.onError;
-      (this.ws as any).onmessage = this.onMessage;
-      (this.ws as any).onclose = this.onClose;
+      this.ws.onopen = this.onOpen;
+      this.ws.onerror = this.onError;
+      this.ws.onmessage = this.onMessage;
+      this.ws.onclose = this.onClose;
 
       this.connectionTimeout = setTimeout(() => {
         if (this.current_reject) {
@@ -82,7 +102,7 @@ class ChainWebSocket {
     });
 
   private onOpen = () => {
-    clearTimeout(this.connectionTimeout);
+    clearTimeout(this.connectionTimeout!);
     if (this.statusCb) this.statusCb("open");
     if (this.on_reconnect) this.on_reconnect();
     this.keepalive_timer = setInterval(() => {
@@ -104,12 +124,12 @@ class ChainWebSocket {
     this.current_resolve && this.current_resolve();
   };
 
-  private onError = (error: any) => {
+  private onError = (error: Event) => {
     if (this.keepalive_timer) {
       clearInterval(this.keepalive_timer);
       this.keepalive_timer = undefined;
     }
-    clearTimeout(this.connectionTimeout);
+    clearTimeout(this.connectionTimeout!);
     if (this.statusCb) this.statusCb("error");
 
     if (this.current_reject) {
@@ -117,7 +137,7 @@ class ChainWebSocket {
     }
   };
 
-  private onMessage = (message: any) => {
+  private onMessage = (message: MessageEvent) => {
     this.recv_life = MAX_RECV_LIFE;
     this.listener(JSON.parse(message.data));
   };
@@ -146,13 +166,13 @@ class ChainWebSocket {
     if (this.on_close) this.on_close();
   };
 
-  public call = (params: any[]): Promise<any> => {
+  public call = (params: RpcCallParams): Promise<unknown> => {
     if (!this.ws) {
       return Promise.reject(new Error("websocket is not connected"));
     }
-    if ((this.ws as any).readyState !== 1) {
+    if (this.ws.readyState !== 1) {
       return Promise.reject(
-        new Error("websocket state error:" + (this.ws as any).readyState)
+        new Error("websocket state error:" + this.ws.readyState)
       );
     }
     const method = params[1];
@@ -174,7 +194,7 @@ class ChainWebSocket {
       ].includes(method)
     ) {
       this.subs[this.cbId] = {
-        callback: params[2][0],
+        callback: params[2][0] as SubscriptionCallback,
       };
       params[2][0] = this.cbId;
     }
@@ -198,7 +218,7 @@ class ChainWebSocket {
       }
     }
 
-    const request: any = {
+    const request: { method: string; params: unknown[]; id?: number } = {
       method: "call",
       params: params,
     };
@@ -211,11 +231,11 @@ class ChainWebSocket {
         resolve: resolve,
         reject: reject,
       };
-      (this.ws as any).send(JSON.stringify(request));
+      this.ws!.send(JSON.stringify(request));
     });
   };
 
-  private listener = (response: any) => {
+  private listener = (response: RpcResponse) => {
     if (SOCKET_DEBUG)
       console.log(
         "[ChainWebSocket] <---- reply ----<",
@@ -223,43 +243,43 @@ class ChainWebSocket {
       );
 
     let sub = false;
-    let callback: any = null;
+    let callback: PendingCall | SubscriptionCallback | null = null;
 
     if (response.method === "notice") {
       sub = true;
-      response.id = response.params[0];
+      response.id = response.params![0] as number;
     }
 
     if (!sub) {
-      callback = this.cbs[response.id];
-      this.responseCbId = response.id;
+      callback = this.cbs[response.id!];
+      this.responseCbId = response.id!;
     } else {
-      callback = this.subs[response.id].callback;
+      callback = this.subs[response.id!].callback;
     }
 
     if (callback && !sub) {
       if (response.error) {
-        callback.reject(response.error);
+        (callback as PendingCall).reject!(response.error);
       } else {
-        callback.resolve(response.result);
+        (callback as PendingCall).resolve!(response.result);
       }
-      delete this.cbs[response.id];
+      delete this.cbs[response.id!];
 
-      if (this.unsub[response.id]) {
-        delete this.subs[this.unsub[response.id]];
-        delete this.unsub[response.id];
+      if (this.unsub[response.id!]) {
+        delete this.subs[this.unsub[response.id!]];
+        delete this.unsub[response.id!];
       }
     } else if (callback && sub) {
-      callback(response.params[1]);
+      (callback as SubscriptionCallback)(response.params![1]);
     } else {
       console.log("Warning: unknown websocket response: ", response);
     }
   };
 
-  public login = (user: string, password: string): Promise<any> =>
+  public login = (user: string, password: string): Promise<unknown> =>
     this.connect_promise.then(() => this.call([1, "login", [user, password]]));
 
-  private _closeCb: any = null;
+  private _closeCb: (() => void) | null = null;
 
   public close = (): Promise<void> =>
     new Promise<void>((res) => {
@@ -278,13 +298,13 @@ class ChainWebSocket {
         return res();
       }
 
-      if ((this.ws as any).terminate) {
-        (this.ws as any).terminate();
+      if ((this.ws as WebSocket & { terminate?: () => void }).terminate) {
+        (this.ws as WebSocket & { terminate?: () => void }).terminate!();
       } else {
-        (this.ws as any).close();
+        this.ws.close();
       }
 
-      if ((this.ws as any).readyState === 3) res();
+      if (this.ws.readyState === 3) res();
     });
 }
 

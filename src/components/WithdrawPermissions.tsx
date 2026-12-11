@@ -4,9 +4,9 @@ import React, {
   useSyncExternalStore,
   useMemo,
 } from "react";
+import type { CSSProperties } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { TFunction } from "i18next";
 
 import { format } from "date-fns";
 import { useTranslation } from "react-i18next";
@@ -43,29 +43,117 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 import { humanReadableFloat, blockchainFloat } from "@/lib/common";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
-import { createWithdrawPermissionsStore } from "@/nanoeffects/WithdrawPermissions.ts";
+import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
+import { createWithdrawPermissionsStore, type WithdrawPermissionsResult } from "@/nanoeffects/WithdrawPermissions.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
+import type { WithdrawPermission } from "@/nanoeffects/WithdrawPermissionReciever";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import WithdrawDialog from "./WithdrawDialog.tsx";
 
 import { Shield, ShieldCheck, ShieldAlert, Clock, ArrowUpRight, ArrowDownLeft, Trash2, FileCheck } from "lucide-react";
 
+import type { Account } from "@/types/chain";
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data: { fee: number; [key: string]: unknown };
+  [key: string]: unknown;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+/** Shared state handed to the edit dialog from a paying-permission row. */
+interface EditDialogData {
+  usr: CurrentUser;
+  assets: AssetSummary[] | undefined;
+  marketSearch: MarketSearchAsset[] | undefined;
+  balances: AccountBalanceAmount[] | undefined;
+  globalParams: FeeScheduleEntry[] | undefined;
+  showEditDialog: boolean;
+  setShowEditDialog: (open: boolean) => void;
+}
+
+interface PayingWithdrawPermissionRowProps {
+  index: number;
+  style: CSSProperties;
+  payerWithdrawalPermissions: WithdrawPermission[] | undefined;
+  assets: AssetSummary[] | undefined;
+  accounts: Account[];
+  t: TFunction;
+  onEdit: EditDialogData;
+}
+
+interface ReceivingWithdrawPermissionRowProps {
+  index: number;
+  style: CSSProperties;
+  receivingWithdrawalPermissions: WithdrawPermission[] | undefined;
+  assets: AssetSummary[] | undefined;
+  t: TFunction;
+  usr: CurrentUser;
+}
+
+interface WithdrawPermissionsProps {
+  id?: string;
+  name?: string;
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _globalParamsBTS?: FeeScheduleEntry[];
+  _globalParamsTEST?: FeeScheduleEntry[];
+}
+
 
 // @lat: [[ui-components#Account and wallet components]]
-function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions, assets, accounts, t, onEdit }: any) {
-    const currentWithdrawPermission = payerWithdrawalPermissions[index];
-    const withdrawAsset = assets.find(
-      (x: any) => x.id === currentWithdrawPermission.withdrawal_limit.asset_id
-    );
+function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions, assets, accounts, t, onEdit }: PayingWithdrawPermissionRowProps) {
+    const currentWithdrawPermission = payerWithdrawalPermissions![index];
+    const withdrawAsset = assets!.find(
+      (x) => x.id === currentWithdrawPermission.withdrawal_limit.asset_id
+    )!;
     const withdrawAmount = humanReadableFloat(
-      currentWithdrawPermission.withdrawal_limit.amount,
+      currentWithdrawPermission.withdrawal_limit.amount as number,
       withdrawAsset.precision
     );
 
     const withdrawAccount = currentWithdrawPermission.authorized_account;
-    const withdrawAccountData = accounts.find((x: any) => x.id === withdrawAccount);
+    const withdrawAccountData = accounts.find((x) => x.id === withdrawAccount);
     if (!withdrawAccountData) {
       return null;
     }
@@ -73,7 +161,7 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
     const id = currentWithdrawPermission.id;
 
     const claimed_this_period = humanReadableFloat(
-      currentWithdrawPermission.claimed_this_period,
+      currentWithdrawPermission.claimed_this_period as number,
       withdrawAsset.precision
     );
 
@@ -116,7 +204,7 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
     const maximumClaimable = (
       withdrawAmount -
       claimed_this_period +
-      (remainingPeriods as any) * withdrawAmount
+      (remainingPeriods as unknown as number) * withdrawAmount
     ).toFixed(withdrawAsset.precision);
 
     return (
@@ -194,9 +282,9 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
             <div className="grid grid-cols-2 gap-5 mt-2">
               <WithdrawDialog
                 usr={onEdit.usr}
-                assets={onEdit.assets}
+                assets={onEdit.assets!}
                 marketSearch={onEdit.marketSearch}
-                balances={onEdit.balances}
+                balances={onEdit.balances as unknown as React.ComponentProps<typeof WithdrawDialog>["balances"]}
                 globalParams={onEdit.globalParams}
                 showDialog={onEdit.showEditDialog}
                 setShowDialog={onEdit.setShowEditDialog}
@@ -251,13 +339,13 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
 const MemoPayingWithdrawPermissionRow = React.memo(PayingWithdrawPermissionRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermissions, assets, t, usr }: any) {
-    const currentWithdrawPermission = receivingWithdrawalPermissions[index];
-    const withdrawAsset = assets.find(
-      (x: any) => x.id === currentWithdrawPermission.withdrawal_limit.asset_id
-    );
+function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermissions, assets, t, usr }: ReceivingWithdrawPermissionRowProps) {
+    const currentWithdrawPermission = receivingWithdrawalPermissions![index];
+    const withdrawAsset = assets!.find(
+      (x) => x.id === currentWithdrawPermission.withdrawal_limit.asset_id
+    )!;
     const withdrawAmount = humanReadableFloat(
-      currentWithdrawPermission.withdrawal_limit.amount,
+      currentWithdrawPermission.withdrawal_limit.amount as number,
       withdrawAsset.precision
     );
 
@@ -265,7 +353,7 @@ function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermi
     const id = currentWithdrawPermission.id;
 
     const claimed_this_period = humanReadableFloat(
-      currentWithdrawPermission.claimed_this_period,
+      currentWithdrawPermission.claimed_this_period as number,
       withdrawAsset.precision
     );
 
@@ -306,7 +394,7 @@ function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermi
     const maximumClaimable = (
       withdrawAmount -
       claimed_this_period +
-      (remainingPeriods as any) * withdrawAmount
+      (remainingPeriods as unknown as number) * withdrawAmount
     ).toFixed(withdrawAsset.precision);
 
     const [openClaimDialog, setOpenClaimDialog] = useState(false);
@@ -439,7 +527,7 @@ function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermi
 const MemoReceivingWithdrawPermissionRow = React.memo(ReceivingWithdrawPermissionRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function WithdrawPermissions(properties: any & { id?: any; name?: any }) {
+export default function WithdrawPermissions(properties: WithdrawPermissionsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -447,12 +535,12 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showEditDialog, setShowEditDialog] = useState(false);
-  const [createPrefillTarget, setCreatePrefillTarget] = useState<any>(null);
+  const [createPrefillTarget, setCreatePrefillTarget] = useState<{ id: string; name: string } | null>(null);
 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const {
@@ -497,7 +585,7 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 0);
+      const foundFee = globalParams.find((x) => x.id === 0);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
@@ -511,7 +599,7 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
     const toName = params.get("to");
     if (toName && /^[a-zA-Z0-9.-]+$/.test(toName)) {
       accountSearch(usr.chain, toName, currentNodeUrl || null)
-        .then((acct: any) => {
+        .then((acct) => {
           if (acct && acct.id && acct.name) {
             setCreatePrefillTarget({ id: acct.id, name: acct.name });
             setShowCreateDialog(true);
@@ -522,20 +610,20 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
   }, [usr, currentNodeUrl]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -547,18 +635,18 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
   }, [usr, assets, currentNodeUrl, balanceCounter]);
 
   const [payerWithdrawalPermissions, setPayerWithdrawalPermissions] =
-    useState<any>();
+    useState<WithdrawPermission[]>();
   const [receivingWithdrawalPermissions, setReceivingWithdrawalPermissions] =
-    useState<any>();
+    useState<WithdrawPermission[]>();
   useEffect(() => {
     async function fetchWithdrawPermissions() {
       if (usr && usr.chain && currentNodeUrl) {
-        const withdrawPermissionsStore = createWithdrawPermissionsStore([
+        const withdrawPermissionsStore = createWithdrawPermissionsStore<WithdrawPermissionsResult | undefined>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
-        withdrawPermissionsStore.subscribe(({data, error, loading}: any) => {
+        withdrawPermissionsStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             if (data.recieving) {
               setReceivingWithdrawalPermissions(data.recieving);
@@ -578,7 +666,7 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
     fetchWithdrawPermissions();
   }, [usr, currentNodeUrl]);
 
-  const [accounts, setAccounts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
   useEffect(() => {
     async function fetchAccounts() {
       if (
@@ -603,13 +691,13 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
           ...new Set([...authorized_account, ...withdraw_from_account]),
         ];
 
-        const userStore = createObjectStore([
+        const userStore = createObjectStore<Account[]>([
           usr.chain,
           JSON.stringify(allAccounts),
           currentNodeUrl || "",
         ]);
 
-        userStore.subscribe(({data, error, loading}: any) => {
+        userStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setAccounts(data);
           }
@@ -636,9 +724,9 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
     <WithdrawDialog
       key={createPrefillTarget ? `create-${createPrefillTarget.id}` : "create"}
       usr={usr}
-      assets={assets}
+      assets={assets!}
       marketSearch={marketSearch}
-      balances={balances}
+      balances={balances as unknown as React.ComponentProps<typeof WithdrawDialog>["balances"]}
       globalParams={globalParams}
       showDialog={showCreateDialog}
       setShowDialog={setShowCreateDialog}
@@ -800,7 +888,7 @@ export default function WithdrawPermissions(properties: any & { id?: any; name?:
 
 // @lat: [[ui-components#Account and wallet components]]
 // Helper function to format seconds into human-readable duration
-function formatDuration(seconds: any) {
+function formatDuration(seconds: number) {
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);

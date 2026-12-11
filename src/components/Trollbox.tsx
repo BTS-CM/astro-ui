@@ -8,10 +8,36 @@ import React, {
 import { useStore } from "@nanostores/react";
 import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type RowBaseProps = {
+  ariaAttributes: {
+    "aria-posinset": number;
+    "aria-setsize": number;
+    role: "listitem";
+  };
+  index: number;
+  style: React.CSSProperties;
+};
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  style?: React.CSSProperties;
+  overscanCount?: number;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>
+) => React.ReactElement;
 
 import {
   Card,
@@ -125,11 +151,21 @@ import {
   trollboxCatalog,
   verifyAttachmentOnChain,
 } from "@/nanoeffects/Trollbox.ts";
+import type {
+  TrollboxMessage,
+  TrollboxRoles,
+} from "@/nanoeffects/Trollbox.ts";
 import {
   attachKind,
   fullObjectId,
   resolveAttachmentMeta,
   validateAttachmentShape,
+} from "@/lib/trollboxAttach.ts";
+import type {
+  AttachKind,
+  AttachmentShape,
+  PoolLike,
+  ResolvedAttachment,
 } from "@/lib/trollboxAttach.ts";
 import { attachmentNoun } from "@/lib/forumPost.ts";
 import { humanReadableFloat } from "@/lib/common.ts";
@@ -162,6 +198,10 @@ import TipDialog from "@/components/common/TipDialog.tsx";
 import TrollboxAttachDialog from "@/components/TrollboxAttachDialog.tsx";
 import TrollboxRisks from "@/components/TrollboxRisks.tsx";
 import { stableArray } from "@/lib/stableData.ts";
+import type { Asset } from "@/types/chain";
+import type { Asset as FavouriteAsset } from "@/stores/favourites.ts";
+import type { RemoveOperation } from "@/lib/customRemove.ts";
+import type { TopDonator } from "@/nanoeffects/TopDonators.ts";
 import { Avatar } from "@/components/Avatar.tsx";
 import { getObjects } from "@/nanoeffects/src/common";
 
@@ -198,8 +238,43 @@ const TROLLBOX_MIN_ROWS = 7;
 const TROLLBOX_MAX_ROWS = 9;
 const TROLLBOX_PREVIEW_CHARS = 140;
 
+/** Compressed market-search row (id, symbol, issuer name, precision). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: { fee?: number; price_per_kbyte?: number };
+}
+
+/** A staged attachment plus its display label (and optional escrow agent name). */
+interface PendingAttach {
+  attach: AttachmentShape;
+  label: string;
+  agentName?: string | null;
+}
+
+/** One entry of the resolved attachment action menu (navigation or callback). */
+interface TrollboxAttachAction {
+  key: string;
+  href?: string;
+  label?: string;
+  onSelect?: () => void;
+}
+
+/** Node-support probe result for the custom_operations plugin. */
+interface TrollboxProbeState {
+  state: "probing" | "live" | "unsupported" | "error" | "none";
+  node: string;
+}
+
 // @lat: [[ui-components#Social components]]
-function truncatePreview(text: any, max = TROLLBOX_PREVIEW_CHARS) {
+function truncatePreview(text: string, max = TROLLBOX_PREVIEW_CHARS) {
   if (!text) {
     return "";
   }
@@ -207,7 +282,7 @@ function truncatePreview(text: any, max = TROLLBOX_PREVIEW_CHARS) {
 }
 
 // @lat: [[ui-components#Social components]]
-function AttachTypeIcon({ type, className }: any) {
+function AttachTypeIcon({ type, className }: { type: AttachKind; className?: string }) {
   const Icon =
     type === "pair"
       ? ArrowLeftRight
@@ -221,7 +296,7 @@ function AttachTypeIcon({ type, className }: any) {
   return <Icon className={className ?? "h-3 w-3"} />;
 }
 
-const ATTACH_ACTION_LABELS = {
+const ATTACH_ACTION_LABELS: Record<string, string | null> = {
   trade: "attachActionTrade",
   borrow: "attachActionBorrow",
   lend: "attachActionLend",
@@ -236,17 +311,17 @@ const ATTACH_ACTION_LABELS = {
 };
 
 // @lat: [[ui-components#Social components]]
-function attachActionLabel(t: any, action: any) {
+function attachActionLabel(t: TFunction, action: TrollboxAttachAction) {
   if (action.key === "favourite") {
     return action.label;
   }
-  const key = (ATTACH_ACTION_LABELS as any)[action.key];
+  const key = ATTACH_ACTION_LABELS[action.key];
   return key ? t(`Trollbox:${key}`, action.key) : action.key;
 }
 
 // @lat: [[ui-components#Social components]]
-function buildDonorRankMap(donors: any) {
-  const rank: any = {};
+function buildDonorRankMap(donors: TopDonator[] | unknown) {
+  const rank: Record<string, number> = {};
   if (!Array.isArray(donors)) {
     return rank;
   }
@@ -259,7 +334,10 @@ function buildDonorRankMap(donors: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function getDonorBadgeInfo(accountId: any, donorRank: any) {
+function getDonorBadgeInfo(
+  accountId: string,
+  donorRank: Record<string, number>
+): { kind: "top" | "donor"; rank: number } | null {
   const rank = donorRank ? donorRank[accountId] : undefined;
   if (!rank) {
     return null;
@@ -271,7 +349,7 @@ function getDonorBadgeInfo(accountId: any, donorRank: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function donorMedal(rank: any) {
+function donorMedal(rank: number) {
   if (rank === 1) {
     return "🥇";
   }
@@ -285,7 +363,7 @@ function donorMedal(rank: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function donorBadgeClassName(rank: any) {
+function donorBadgeClassName(rank: number) {
   const base =
     "inline-flex shrink-0 items-center rounded border px-1.5 py-px text-[10px] font-medium";
   if (rank === 1) {
@@ -301,7 +379,7 @@ function donorBadgeClassName(rank: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function donorBadgeDialogClassName(rank: any) {
+function donorBadgeDialogClassName(rank: number) {
   if (rank === 1) {
     return "shrink-0 border-[hsl(var(--accent-warning)/0.6)] bg-[hsl(var(--accent-warning)/0.15)] text-[11px] text-[hsl(var(--accent-warning-fg))]";
   }
@@ -312,6 +390,28 @@ function donorBadgeDialogClassName(rank: any) {
     return "shrink-0 border-[hsl(var(--accent-warning)/0.5)] bg-[hsl(var(--accent-warning)/0.08)] text-[11px] text-[hsl(var(--accent-warning-fg))]";
   }
   return "shrink-0 border-[hsl(var(--accent-success)/0.4)] bg-[hsl(var(--accent-success)/0.1)] text-[11px] text-[hsl(var(--accent-success-fg))]";
+}
+
+interface TrollboxMessageRowProps extends RowBaseProps {
+  visibleMessages: TrollboxMessage[];
+  canBlock: boolean;
+  currentUserId: string | null;
+  blockLabel: string;
+  blockSelfLabel: string;
+  ltmLabel: string;
+  roleWitnessIds: string[];
+  roleCommitteeIds: string[];
+  roleWitnessLabel: string;
+  roleCommitteeLabel: string;
+  donorRank: Record<string, number>;
+  donorLabel: string;
+  topDonorLabel: string;
+  donorTitle: string;
+  topDonorTitle: string;
+  attachMetas: Record<string, ResolvedAttachment>;
+  attachBadgeLabel: (meta: ResolvedAttachment) => string | undefined;
+  onBlockUser: (m: TrollboxMessage) => void;
+  onOpenMessage: (m: TrollboxMessage) => void;
 }
 
 const TrollboxMessageRow = React.memo(function TrollboxMessageRow({
@@ -336,7 +436,7 @@ const TrollboxMessageRow = React.memo(function TrollboxMessageRow({
   attachBadgeLabel,
   onBlockUser,
   onOpenMessage,
-}: any) {
+}: TrollboxMessageRowProps) {
   const m = visibleMessages[index];
   if (!m) {
     return null;
@@ -412,7 +512,7 @@ const TrollboxMessageRow = React.memo(function TrollboxMessageRow({
                 ) : null}
                 {donorBadge ? (
                   <span
-                    title={donorBadgeTitle}
+                    title={donorBadgeTitle as string}
                     className={donorBadgeClassName(donorBadge.rank)}
                   >
                     {donorBadgeLabel}
@@ -461,8 +561,24 @@ const TrollboxMessageRow = React.memo(function TrollboxMessageRow({
   );
 });
 
+interface TrollboxProps {
+  _assetsBTS?: Asset[];
+  _assetsTEST?: Asset[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _poolsBTS?: PoolLike[];
+  _poolsTEST?: PoolLike[];
+  _feeScheduleBTS?: FeeScheduleEntry[];
+  _feeScheduleTEST?: FeeScheduleEntry[];
+  initialChannel?: string | null;
+  embedded?: boolean;
+  channelLabel?: string | null;
+  headerActions?: React.ReactNode;
+  hideEmbeddedRisksButton?: boolean;
+}
+
 // @lat: [[ui-components#Social components]]
-export default function Trollbox(properties: any) {
+export default function Trollbox(properties: TrollboxProps) {
   const {
     _assetsBTS = [],
     _assetsTEST = [],
@@ -555,28 +671,31 @@ export default function Trollbox(properties: any) {
   );
   const allowedAttachTypes = attachTypesFor(activeChannel);
   const [draft, setDraft] = useState("");
-  const [probe, setProbe] = useState({ state: "probing", node: nodeUrl });
-  const [messages, setMessages] = useState<any[]>([]);
+  const [probe, setProbe] = useState<TrollboxProbeState>({ state: "probing", node: nodeUrl });
+  const [messages, setMessages] = useState<TrollboxMessage[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
-  const [messagesError, setMessagesError] = useState<any>(null);
+  const [messagesError, setMessagesError] = useState<unknown>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [composeError, setComposeError] = useState<any>(null);
-  const [pendingOp, setPendingOp] = useState<any>(null);
+  const [composeError, setComposeError] = useState<string | null>(null);
+  const [pendingOp, setPendingOp] = useState<RemoveOperation[] | null>(null);
   const [showDialog, setShowDialog] = useState(false);
-  const [openMessage, setOpenMessage] = useState<any>(null);
-  const [tipTarget, setTipTarget] = useState<any>(null);
-  const [blockTarget, setBlockTarget] = useState<any>(null);
-  const [removeTarget, setRemoveTarget] = useState<any>(null);
-  const [removePendingOp, setRemovePendingOp] = useState<any>(null);
+  const [openMessage, setOpenMessage] = useState<TrollboxMessage | null>(null);
+  const [tipTarget, setTipTarget] = useState<{ account: string; name: string } | null>(null);
+  const [blockTarget, setBlockTarget] = useState<{
+    account: string;
+    displayAuthor: string;
+  } | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<TrollboxMessage | null>(null);
+  const [removePendingOp, setRemovePendingOp] = useState<RemoveOperation[] | null>(null);
   const [showRemoveDialog, setShowRemoveDialog] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [pendingAttach, setPendingAttach] = useState<any>(null); // {attach, label}
+  const [pendingAttach, setPendingAttach] = useState<PendingAttach | null>(null); // {attach, label}
   const [verifyingAttach, setVerifyingAttach] = useState(false);
   const [showFriends, setShowFriends] = useState(false);
   const [showRisks, setShowRisks] = useState(false);
   const [maxBytes, setMaxBytes] = useState(() => maxMessageBytes());
-  const [roleIds, setRoleIds] = useState<any>({ witnesses: [], committee: [] });
-  const [donorRank, setDonorRank] = useState({});
+  const [roleIds, setRoleIds] = useState<TrollboxRoles>({ witnesses: [], committee: [] });
+  const [donorRank, setDonorRank] = useState<Record<string, number>>({});
 
   // Active witness / committee account IDs (decorative only; failures
   // silently yield no badges).
@@ -793,7 +912,7 @@ export default function Trollbox(properties: any) {
   // airdrop estimator: fee + price_per_kbyte * ceil(bytes / 1000)).
   const customFeeSchedule = useMemo(() => {
     const list = chain === "bitshares" ? _feeScheduleBTS : _feeScheduleTEST;
-    const found = (list || []).find((x: any) => x && x.id === CUSTOM_OPERATION_ID);
+    const found = (list || []).find((x) => x && x.id === CUSTOM_OPERATION_ID);
     return {
       fee: found?.data?.fee ?? 0,
       pricePerKbyte: found?.data?.price_per_kbyte ?? 0,
@@ -967,8 +1086,8 @@ export default function Trollbox(properties: any) {
         },
       ]);
       setShowDialog(true);
-    } catch (error: any) {
-      setComposeError(error?.message ?? String(error));
+    } catch (error) {
+      setComposeError((error as Error)?.message ?? String(error));
     }
   };
 
@@ -1086,7 +1205,7 @@ export default function Trollbox(properties: any) {
   // Counterparty (message author) is passed so barter actions can link
   // to a prefilled trade with them.
   const attachMetas = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, ResolvedAttachment> = {};
     for (const m of visibleMessages) {
       if (m.attach) {
         const meta = resolveAttachmentMeta(
@@ -1106,7 +1225,7 @@ export default function Trollbox(properties: any) {
   }, [visibleMessages, chainAssets, chainPools]);
 
   const attachBadgeLabel = useCallback(
-    (meta: any) =>
+    (meta: ResolvedAttachment) =>
       meta.type === "barter"
         ? t("Trollbox:attachTypeBarter", "Barter")
         : meta.label,
@@ -1122,17 +1241,17 @@ export default function Trollbox(properties: any) {
   const topDonorLabel = t("Trollbox:topDonorBadge", "top donor");
   const donorTitle = t("Trollbox:donorBadgeTitle", "Monthly donor");
   const topDonorTitle = t("Trollbox:topDonorBadgeTitle", "Top donor #{{rank}}");
-  const handleOpenMessage = useCallback((m: any) => {
+  const handleOpenMessage = useCallback((m: TrollboxMessage) => {
     setOpenMessage(m);
   }, []);
-  const handleBlockUser = useCallback((m: any) => {
+  const handleBlockUser = useCallback((m: TrollboxMessage) => {
     if (!m || !m.account) {
       return;
     }
     setBlockTarget(m);
   }, []);
   const handleConfirmBlock = useCallback(() => {
-    setBlockTarget((target: any) => {
+    setBlockTarget((target) => {
       if (target && target.account) {
         addBlockedUser(chain, {
           name: target.displayAuthor,
@@ -1159,8 +1278,8 @@ export default function Trollbox(properties: any) {
       setRemovePendingOp(op);
       setShowRemoveDialog(true);
       setRemoveTarget(null);
-    } catch (error: any) {
-      setComposeError(error?.message ?? String(error));
+    } catch (error) {
+      setComposeError((error as Error)?.message ?? String(error));
       setRemoveTarget(null);
     }
   }, [removeTarget, currentUser]);
@@ -1266,7 +1385,7 @@ export default function Trollbox(properties: any) {
     );
   }, [openMessage, chainAssets, chainPools]);
 
-  const [offerVerified, setOfferVerified] = useState<any>(null);
+  const [offerVerified, setOfferVerified] = useState<number | false | null>(null);
   useEffect(() => {
     setOfferVerified(null);
     if (
@@ -1277,11 +1396,11 @@ export default function Trollbox(properties: any) {
       return undefined;
     }
     let cancelled = false;
-    const offerId = openMessage.attach.id;
+    const offerId = (openMessage.attach as AttachmentShape).id as number;
     verifyAttachmentOnChain(
       chain,
       probe.state === "live" ? probe.node : nodeUrl,
-      openMessage.attach
+      openMessage.attach as AttachmentShape
     ).then((ok) => {
       if (!cancelled) {
         setOfferVerified(ok ? offerId : false);
@@ -1295,7 +1414,7 @@ export default function Trollbox(properties: any) {
   // Escrow agent display name for an opened barter attachment (display
   // only; identity is always the stored 1.2.x id). Resolved live; falls
   // back to the raw id while loading or when the lookup fails.
-  const [escrowAgentName, setEscrowAgentName] = useState<any>(null);
+  const [escrowAgentName, setEscrowAgentName] = useState<string | null>(null);
   // The node store rehydrates after first render and may belong to the other
   // chain — never look an account up on a mismatched node (null falls back
   // to this chain's default node inside getObjects).
@@ -1339,11 +1458,11 @@ export default function Trollbox(properties: any) {
     ) {
       return [];
     }
-    const actions: any[] = [...openAttachMeta.actions];
+    const actions: TrollboxAttachAction[] = [...openAttachMeta.actions];
     const attach = openMessage.attach;
     if (openAttachMeta.type === "asset") {
       const fullId = fullObjectId(3, attach.id);
-      const asset = chainAssets.find((a: any) => a && a.id === fullId);
+      const asset = chainAssets.find((a) => a && a.id === fullId);
       const isFav = ((favouriteAssets && favouriteAssets[chain]) || []).some(
         (a) => a.id === fullId
       );
@@ -1353,9 +1472,9 @@ export default function Trollbox(properties: any) {
           ? t("Trollbox:unfavourite", "Unfavourite")
           : t("Trollbox:favourite", "Favourite"),
         onSelect: () => {
-          const entry: any = {
-            symbol: asset ? asset.symbol : fullId,
-            id: fullId,
+          const entry: FavouriteAsset = {
+            symbol: asset ? asset.symbol : (fullId as string),
+            id: fullId as string,
             issuer: (asset && asset.issuer) || "",
           };
           if (isFav) {
@@ -1368,10 +1487,10 @@ export default function Trollbox(properties: any) {
     }
     if (openAttachMeta.type === "pair") {
       const aSym = chainAssets.find(
-        (a: any) => a && a.id === fullObjectId(3, attach.a)
+        (a) => a && a.id === fullObjectId(3, attach.a)
       )?.symbol;
       const bSym = chainAssets.find(
-        (a: any) => a && a.id === fullObjectId(3, attach.b)
+        (a) => a && a.id === fullObjectId(3, attach.b)
       )?.symbol;
       if (aSym && bSym) {
         const pairKey = `${aSym}_${bSym}`.toUpperCase();
@@ -1931,7 +2050,7 @@ export default function Trollbox(properties: any) {
             pools={chainPools}
             allowedTypes={allowedAttachTypes}
             initialValue={pendingAttach}
-            onAttach={(picked: any) => setPendingAttach(picked)}
+            onAttach={(picked: PendingAttach) => setPendingAttach(picked)}
           />
         </CardContent>
       </Card>
@@ -2016,7 +2135,7 @@ export default function Trollbox(properties: any) {
                     {openDonorBadge ? (
                       <Badge
                         variant="outline"
-                        title={openDonorTitle as any}
+                        title={openDonorTitle as string}
                         className={donorBadgeDialogClassName(openDonorBadge.rank)}
                       >
                         {openDonorLabel}
@@ -2186,7 +2305,7 @@ export default function Trollbox(properties: any) {
 
       <TipDialog
         open={!!tipTarget}
-        onOpenChange={(open: any) => {
+        onOpenChange={(open: boolean) => {
           if (!open) {
             setTipTarget(null);
           }

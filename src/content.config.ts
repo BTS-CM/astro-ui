@@ -6,14 +6,44 @@ import { docsSchema } from '@astrojs/starlight/schema';
 import bts_assetIssuers from "@/data/bitshares/assetIssuers.json";
 import test_assetIssuers from "@/data/bitshares_testnet/assetIssuers.json";
 
+/** One `[operationId, feeParams]` entry of fees.json. */
+interface FeeScheduleEntry {
+  id: number;
+  data: Record<string, number>;
+}
+
+/** Asset row from allAssets.json used by the market search collection. */
+interface MarketDataAsset {
+  id: string;
+  symbol: string;
+  issuer: string;
+  precision: number;
+}
+
+/** Issuer row from assetIssuers.json. */
+interface MarketDataIssuer {
+  id: string;
+  name: string;
+  ltm: boolean;
+}
+
+/** Raw offer row from allOffers.json before the schema validates it. */
+interface RawOffer {
+  enabled?: boolean;
+  fee_rate?: number;
+  [key: string]: unknown;
+}
+
+// The fee schedule is raw JSON with per-operation parameter names that vary
+// across hardforks; it is consumed as `any` by the fee UI components.
 const feeSchema = z.any();
 
 const btsFeeSchedule = defineCollection({
   loader: file("./src/data/bitshares/fees.json", {
     parser: (text) => {
       try {
-        const data = JSON.parse(text);
-        const preprocessedData = data.map((x: any) => {
+        const data = JSON.parse(text) as [number, Record<string, number>][];
+        const preprocessedData = data.map((x) => {
           return {
             id: x[0],
             data: x[1],
@@ -37,8 +67,8 @@ const testFeeSchedule = defineCollection({
   loader: file("./src/data/bitshares_testnet/fees.json", {
     parser: (text) => {
       try {
-        const data = JSON.parse(text);
-        const preprocessedData = data.map((x: any) => {
+        const data = JSON.parse(text) as [number, Record<string, number>][];
+        const preprocessedData = data.map((x) => {
           return {
             id: x[0],
             data: x[1],
@@ -91,10 +121,10 @@ const offerSchema = z.object({
 const btsOffers = defineCollection({
   loader: file("./src/data/bitshares/allOffers.json", {
     parser: (text) => {
-      const offers = JSON.parse(text);
+      const offers = JSON.parse(text) as RawOffer[];
       return offers
-        .filter((x: any) => x.enabled === true)
-        .filter((x: any) => x.fee_rate < 500000); // max fee rate of 50%
+        .filter((x) => x.enabled === true)
+        .filter((x) => x.fee_rate! < 500000); // max fee rate of 50%
     },
   }),
   schema: offerSchema,
@@ -103,8 +133,8 @@ const btsOffers = defineCollection({
 const testOffers = defineCollection({
   loader: file("./src/data/bitshares_testnet/allOffers.json", {
     parser: (text) => {
-      const offers = JSON.parse(text);
-      return offers.filter((x: any) => x.enabled === true);
+      const offers = JSON.parse(text) as RawOffer[];
+      return offers.filter((x) => x.enabled === true);
     },
   }),
   schema: offerSchema,
@@ -372,10 +402,13 @@ const marketDataSchema = z.object({
 });
 
 // @lat: [[data-pipeline#Content collections]]
-const compressMarketData = (assets: any, issuers: any) => {
-  return assets.map((asset: any) => {
+const compressMarketData = (
+  assets: MarketDataAsset[],
+  issuers: MarketDataIssuer[],
+) => {
+  return assets.map((asset) => {
     const thisIssuer = issuers.find(
-      (issuer: any) => issuer.id === asset.issuer,
+      (issuer) => issuer.id === asset.issuer,
     );
     const issuerString = `${thisIssuer?.name ?? "???"} (${asset.issuer}) ${
       thisIssuer?.ltm ? "(LTM)" : ""
@@ -393,7 +426,7 @@ const btsMarketData = defineCollection({
   loader: file("./src/data/bitshares/allAssets.json", {
     parser: (text) => {
       try {
-        const assets = JSON.parse(text);
+        const assets = JSON.parse(text) as MarketDataAsset[];
         console.log(
           "Successfully parsed assets for btsMarketData:",
           assets.length,
@@ -415,7 +448,7 @@ const testMarketData = defineCollection({
   loader: file("./src/data/bitshares_testnet/allAssets.json", {
     parser: (text) => {
       try {
-        const assets = JSON.parse(text);
+        const assets = JSON.parse(text) as MarketDataAsset[];
         console.log(
           "Successfully parsed assets for testMarketData:",
           assets.length,

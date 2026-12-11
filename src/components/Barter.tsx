@@ -5,6 +5,15 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
+import type {
+  ComponentType,
+  Dispatch,
+  ReactElement,
+  SetStateAction,
+} from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { FetcherValue } from "@nanostores/query";
 import { useStore } from "@nanostores/react";
 import { List } from "react-window";
 import { CrossCircledIcon } from "@radix-ui/react-icons";
@@ -63,7 +72,91 @@ import { Avatar as Av, AvatarFallback } from "@/components/ui/avatar";
 
 // react-window v2 dropped the height/width props from its List types;
 // they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Asset summary passed from the page's content collections. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+}
+
+/** Compressed market-search entry (`marketData` collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Fee-schedule entry (`fees` collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data: Record<string, number>;
+}
+
+/** One asset leg of an offer. */
+interface OfferEntry {
+  amount: string;
+  asset: AssetSummary;
+}
+
+/** Asset legs keyed by asset id. */
+type OfferMap = Record<string, OfferEntry>;
+
+/** Account reference used by the counterparty/escrow pickers. */
+interface AccountRef {
+  id: string;
+  name: string;
+  username?: string;
+}
+
+/** Account balance row (`get_account_balances`). */
+interface UsrBalance {
+  asset_id: string;
+  amount: string;
+  [key: string]: unknown;
+}
+
+/** An offer whose amount exceeds the available balance. */
+interface Shortfall {
+  symbol: string;
+  amount: string;
+  balance: number;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** One transaction operation tuple. */
+type OperationTuple = [number, Record<string, unknown>];
+
+interface BarterFromRowProps {
+  fromAssets: OfferMap;
+  onRemove: (assetId: string, party: string) => void;
+  onEdit: (assetId: string, party: string) => void;
+  t: TFunction;
+}
+
+interface BarterToRowProps {
+  toAssets: OfferMap;
+  onRemove: (assetId: string, party: string) => void;
+  onEdit: (assetId: string, party: string) => void;
+  t: TFunction;
+}
 
 const operationNumbers = {
   transfer: 0,
@@ -74,20 +167,34 @@ const OFFER_ROW_HEIGHT = 60;
 const OFFER_LIST_MAX_HEIGHT = 300;
 
 // @lat: [[ui-components#Trading and market components]]
-const getBalance = (balances: any, assetId: any, precision: any) => {
+const getBalance = (
+  balances: UsrBalance[] | null,
+  assetId: string,
+  precision: number
+) => {
   if (!balances || !assetId) return 0;
-  const balanceObj = balances.find((b: any) => b.asset_id === assetId);
-  return balanceObj ? humanReadableFloat(balanceObj.amount, precision) : 0;
+  const balanceObj = balances.find((b) => b.asset_id === assetId);
+  return balanceObj
+    ? humanReadableFloat(balanceObj.amount as unknown as number, precision)
+    : 0;
 };
 
 // @lat: [[ui-components#Trading and market components]]
-const getListHeight = (count: any) => {
+const getListHeight = (count: number) => {
   if (!count) return 0;
   return Math.min(count * OFFER_ROW_HEIGHT, OFFER_LIST_MAX_HEIGHT);
 };
 
 // @lat: [[ui-components#Trading and market components]]
-function OfferRowActions({ symbol, onEdit, onRemove, editLabel, removeLabel }: any) {
+interface OfferRowActionsProps {
+  symbol?: string;
+  onEdit: () => void;
+  onRemove: () => void;
+  editLabel?: string;
+  removeLabel?: string;
+}
+
+function OfferRowActions({ symbol, onEdit, onRemove, editLabel, removeLabel }: OfferRowActionsProps) {
   return (
     <div className="flex items-center justify-center gap-1">
       <Button
@@ -115,8 +222,8 @@ function OfferRowActions({ symbol, onEdit, onRemove, editLabel, removeLabel }: a
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function BarterFromRow({ index, style, fromAssets, onRemove, onEdit, t }: any & { asset?: any; amount?: any }) {
-  const item: any = Object.values(fromAssets)[index];
+function BarterFromRow({ index, style, fromAssets, onRemove, onEdit, t }: RowComponentProps<BarterFromRowProps>) {
+  const item = Object.values(fromAssets)[index];
   if (!item) return null;
   const assetData = item.asset;
   return (
@@ -155,8 +262,8 @@ function BarterFromRow({ index, style, fromAssets, onRemove, onEdit, t }: any & 
 const MemoBarterFromRow = React.memo(BarterFromRow);
 
 // @lat: [[ui-components#Trading and market components]]
-function BarterToRow({ index, style, toAssets, onRemove, onEdit, t }: any & { asset?: any; amount?: any }) {
-  const item: any = Object.values(toAssets)[index];
+function BarterToRow({ index, style, toAssets, onRemove, onEdit, t }: RowComponentProps<BarterToRowProps>) {
+  const item = Object.values(toAssets)[index];
   if (!item) return null;
   const assetData = item.asset;
   return (
@@ -195,7 +302,14 @@ function BarterToRow({ index, style, toAssets, onRemove, onEdit, t }: any & { as
 const MemoBarterToRow = React.memo(BarterToRow);
 
 // @lat: [[ui-components#Trading and market components]]
-function OfferEmptyState({ icon: Icon, title, hint, accent }: any) {
+interface OfferEmptyStateProps {
+  icon: ComponentType<{ className?: string; strokeWidth?: number }>;
+  title: string;
+  hint?: string;
+  accent: string;
+}
+
+function OfferEmptyState({ icon: Icon, title, hint, accent }: OfferEmptyStateProps) {
   const border =
     accent === "2"
       ? "border-[hsl(var(--accent-2)/0.25)]"
@@ -223,13 +337,29 @@ function OfferEmptyState({ icon: Icon, title, hint, accent }: any) {
   );
 }
 
+interface BarterProps {
+  asset?: unknown;
+  id?: unknown;
+  name?: unknown;
+  filter?: unknown;
+  amount?: unknown;
+  party?: unknown;
+  length?: unknown;
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+}
+
 // @lat: [[ui-components#Trading and market components]]
-export default function Barter(properties: any & { asset?: any; id?: any; name?: any; filter?: any; amount?: any; party?: any; length?: any }) {
+export default function Barter(properties: BarterProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNodeChain = useStore($currentNodeChain);
@@ -266,9 +396,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, _chain]);
 
-  const [toAccount, setToAccount] = useState<any>(null);
-  const [fromAssets, setFromAssets] = useState<Record<string, any>>({});
-  const [toAssets, setToAssets] = useState<Record<string, any>>({});
+  const [toAccount, setToAccount] = useState<AccountRef | null>(null);
+  const [fromAssets, setFromAssets] = useState<OfferMap>({});
+  const [toAssets, setToAssets] = useState<OfferMap>({});
 
   // Giving and receiving the same asset is nonsensical: each side's picker
   // excludes the other side's symbols, and submit is blocked while any
@@ -288,19 +418,23 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   }, [fromSymbols, toSymbols]);
 
   const [showEscrow, setShowEscrow] = useState(false);
-  const [escrowAccount, setEscrowAccount] = useState<any>(null);
+  const [escrowAccount, setEscrowAccount] = useState<AccountRef | null>(null);
   const [sendToEscrowFirst, setSendToEscrowFirst] = useState(false);
-  const [escrowPayment, setEscrowPayment] = useState<any>(0);
+  const [escrowPayment, setEscrowPayment] = useState<string | number>(0);
 
-  const [fromBalances, setFromBalances] = useState<any>(null);
-  const [toBalances, setToBalances] = useState<any>(null);
+  const [fromBalances, setFromBalances] = useState<UsrBalance[] | null>(null);
+  const [toBalances, setToBalances] = useState<UsrBalance[] | null>(null);
 
   const [showDialog, setShowDialog] = useState(false);
   const [targetUserDialogOpen, setTargetUserDialogOpen] = useState(false);
   const [escrowUserDialogOpen, setEscrowUserDialogOpen] = useState(false);
 
   // Amount edit dialog: re-launches the amount entry for an added asset.
-  const [editingAsset, setEditingAsset] = useState<any>(null); // { party, id, asset }
+  const [editingAsset, setEditingAsset] = useState<{
+    party: "from" | "to";
+    id: string;
+    asset: AssetSummary;
+  } | null>(null); // { party, id, asset }
   const [editAmountInput, setEditAmountInput] = useState("");
   const [editAmountError, setEditAmountError] = useState("");
 
@@ -316,8 +450,8 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
 
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const proposalFeeObj = globalParams.find((x: any) => x.id === 22);
-      const transferFeeObj = globalParams.find((x: any) => x.id === 0);
+      const proposalFeeObj = globalParams.find((x) => x.id === 22);
+      const transferFeeObj = globalParams.find((x) => x.id === 0);
       setProposalFee(
         proposalFeeObj ? humanReadableFloat(proposalFeeObj.data.fee, 5) : 0
       );
@@ -351,8 +485,8 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
       return undefined;
     }
 
-    const parseLeg = (param: any) => {
-      const out: Record<string, any> = {};
+    const parseLeg = (param: string | null): OfferMap => {
+      const out: OfferMap = {};
       if (!param) {
         return out;
       }
@@ -366,7 +500,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
         if (!/^1\.3\.\d+$/.test(id)) {
           continue;
         }
-        const asset = assets.find((a: any) => a && a.id === id);
+        const asset = assets.find((a) => a && a.id === id);
         if (!asset) {
           continue;
         }
@@ -404,8 +538,8 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
         assetAmountRegex({ precision: 5 }).test(fee) &&
         parseFloat(fee) > 0
       ) {
-        setEscrowPayment((prev: any) =>
-          prev && parseFloat(prev) > 0 ? prev : fee
+        setEscrowPayment((prev) =>
+          prev && parseFloat(prev as string) > 0 ? prev : fee
         );
       }
       const first = params.get("first");
@@ -420,13 +554,13 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
       // fallback; the resolver effect below upgrades it to the live name
       // once the user's chain + node are known (they rehydrate after
       // first render on fresh page loads).
-      setToAccount((prev: any) =>
-        prev ? prev : { id: counterpartyParam, name: counterpartyParam }
+      setToAccount((prev) =>
+        prev ? prev : { id: counterpartyParam as string, name: counterpartyParam as string }
       );
     }
     if (escrowValid) {
-      setEscrowAccount((prev: any) =>
-        prev ? prev : { id: escrowParam, name: escrowParam }
+      setEscrowAccount((prev) =>
+        prev ? prev : { id: escrowParam as string, name: escrowParam as string }
       );
     }
     setUrlPrefilled(true);
@@ -448,7 +582,10 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   const escrowAccountId = escrowAccount && escrowAccount.id;
   const escrowAccountName = escrowAccount && escrowAccount.name;
   useEffect(() => {
-    const targets: any[] = [];
+    const targets: {
+      id: string;
+      set: Dispatch<SetStateAction<AccountRef | null>>;
+    }[] = [];
     if (toAccountId && toAccountName === toAccountId) {
       targets.push({ id: toAccountId, set: setToAccount });
     }
@@ -468,7 +605,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
         if (cancelled) {
           return;
         }
-        const byId: Record<string, any> = {};
+        const byId: Record<string, string> = {};
         for (const a of accounts || []) {
           if (a && a.id && typeof a.name === "string" && a.name) {
             byId[a.id] = a.name;
@@ -476,7 +613,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
         }
         for (const t of targets) {
           if (byId[t.id]) {
-            t.set((prev: any) =>
+            t.set((prev) =>
               prev && prev.id === t.id && prev.name !== byId[t.id]
                 ? { id: t.id, name: byId[t.id] }
                 : prev
@@ -509,10 +646,10 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
           currentNodeUrl,
         ]);
 
-        userBalancesStore.subscribe(({ data, error, loading }: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = (data as UsrBalance[]).filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setFromBalances(filteredData);
           } else if (error) {
@@ -533,10 +670,10 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
           toAccount.id,
           currentNodeUrl,
         ]);
-        userBalancesStore.subscribe(({ data, error, loading }: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = (data as UsrBalance[]).filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setToBalances(filteredData);
           } else if (error) {
@@ -563,7 +700,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   const toListHeight = useMemo(() => getListHeight(toCount), [toCount]);
   const feeAssetSymbol = _chain === "bitshares" ? "BTS" : "TEST";
 
-  const yourShortfalls = useMemo(() => {
+  const yourShortfalls = useMemo((): Shortfall[] => {
     if (!fromAssets || !fromCount) return [];
     if (!fromBalances) return [];
     return Object.values(fromAssets)
@@ -577,10 +714,10 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
         }
         return null;
       })
-      .filter(Boolean);
+      .filter(Boolean) as Shortfall[];
   }, [fromAssets, fromCount, fromBalances]);
 
-  const theirShortfalls = useMemo(() => {
+  const theirShortfalls = useMemo((): Shortfall[] => {
     if (!toAssets || !toCount) return [];
     if (!toBalances) return [];
     return Object.values(toAssets)
@@ -594,7 +731,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
         }
         return null;
       })
-      .filter(Boolean);
+      .filter(Boolean) as Shortfall[];
   }, [toAssets, toCount, toBalances]);
 
   const isEscrowValid = useMemo(() => {
@@ -641,7 +778,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   );
 
   const disabledReasons = useMemo(() => {
-    const reasons = [];
+    const reasons: string[] = [];
     if (!usr) reasons.push(t("Barter:errorNoUser"));
     if (!toAccount) reasons.push(t("Barter:errorNoCounterparty"));
     if (!fromCount) reasons.push(t("Barter:errorInvalidYourOffer"));
@@ -686,9 +823,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   const proposalOperations = useMemo(() => {
     if (!canSubmit) return null;
 
-    let ops = [];
+    let ops: OperationTuple[] = [];
 
-    if (showEscrow && escrowPayment > 0 && escrowAccount) {
+    if (showEscrow && (escrowPayment as number) > 0 && escrowAccount) {
       ops.push([
         operationNumbers.transfer,
         {
@@ -696,7 +833,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
           from: usr.id,
           to: escrowAccount.id,
           amount: {
-            amount: Math.floor(blockchainFloat(escrowPayment, 5)),
+            amount: Math.floor(blockchainFloat(escrowPayment as number, 5)),
             asset_id: "1.3.0",
           },
           extensions: {},
@@ -709,7 +846,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
       if (!assetData) return;
 
       const to =
-        showEscrow && sendToEscrowFirst ? escrowAccount.id : toAccount.id;
+        showEscrow && sendToEscrowFirst ? escrowAccount!.id : toAccount!.id;
 
       ops.push([
         operationNumbers.transfer,
@@ -719,7 +856,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
           to: to,
           amount: {
             amount: Math.floor(
-              blockchainFloat(item.amount, assetData.precision)
+              blockchainFloat(item.amount as unknown as number, assetData.precision)
             ),
             asset_id: assetData.id,
           },
@@ -732,9 +869,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
       const assetData = item.asset;
       if (!assetData) return;
 
-      const from = toAccount.id;
+      const from = toAccount!.id;
       const receiver =
-        showEscrow && !sendToEscrowFirst ? escrowAccount.id : usr.id;
+        showEscrow && !sendToEscrowFirst ? escrowAccount!.id : usr.id;
 
       ops.push([
         operationNumbers.transfer,
@@ -744,7 +881,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
           to: receiver,
           amount: {
             amount: Math.floor(
-              blockchainFloat(item.amount, assetData.precision)
+              blockchainFloat(item.amount as unknown as number, assetData.precision)
             ),
             asset_id: assetData.id,
           },
@@ -773,7 +910,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
       {
         fee: { amount: 0, asset_id: "1.3.0" },
         fee_paying_account:
-          showEscrow && sendToEscrowFirst ? escrowAccount.id : toAccount.id,
+          showEscrow && sendToEscrowFirst ? escrowAccount!.id : toAccount!.id,
         expiration_time: proposalExpiration.toISOString().slice(0, 19),
         proposed_ops: ops.map((op) => ({ op: op })),
         review_period_seconds: 3600,
@@ -795,7 +932,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
     assets,
   ]);
 
-  const handleRemoveAsset = useCallback((assetId: any, party: any) => {
+  const handleRemoveAsset = useCallback((assetId: string, party: string) => {
     if (party === "from") {
       setFromAssets((prev) => {
         const next = { ...prev };
@@ -811,7 +948,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
     }
   }, []);
 
-  const handleClearParty = useCallback((party: any) => {
+  const handleClearParty = useCallback((party: string) => {
     if (party === "from") {
       setFromAssets({});
     } else {
@@ -820,11 +957,11 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   }, []);
 
   const handleEditOpen = useCallback(
-    (assetId: any, party: any) => {
+    (assetId: string, party: string) => {
       const source = party === "from" ? fromAssets : toAssets;
       const entry = source ? source[assetId] : null;
       if (!entry || !entry.asset) return;
-      setEditingAsset({ party, id: assetId, asset: entry.asset });
+      setEditingAsset({ party: party as "from" | "to", id: assetId, asset: entry.asset });
       setEditAmountInput(String(entry.amount ?? ""));
       setEditAmountError("");
     },
@@ -881,9 +1018,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   // Symbols already offered on the opposite side are rejected (the pickers
   // exclude them, this guards any other entry path).
   const handlePickFromSymbol = useCallback(
-    (symbol: any) => {
+    (symbol: string) => {
       if (toSymbols.includes(symbol)) return;
-      const found = (assets || []).find((a: any) => a.symbol === symbol);
+      const found = (assets || []).find((a) => a.symbol === symbol);
       if (!found) return;
       setEditingAsset({ party: "from", id: found.id, asset: found });
       setEditAmountInput("");
@@ -893,9 +1030,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   );
 
   const handlePickToSymbol = useCallback(
-    (symbol: any) => {
+    (symbol: string) => {
       if (fromSymbols.includes(symbol)) return;
-      const found = (assets || []).find((a: any) => a.symbol === symbol);
+      const found = (assets || []).find((a) => a.symbol === symbol);
       if (!found) return;
       setEditingAsset({ party: "to", id: found.id, asset: found });
       setEditAmountInput("");
@@ -913,7 +1050,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
           step: 1,
           title: t("Barter:counterparty"),
           description: t("Barter:counterpartyDescription"),
-        } as any)}
+        } as React.ComponentProps<typeof SectionHeader>)}
       />
       <CardContent className="p-5 sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -976,7 +1113,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
               <AccountSearch
                 chain={_chain}
                 excludedUsers={usr ? [usr] : []}
-                setChosenAccount={(acc: any) => {
+                setChosenAccount={(acc) => {
                   setToAccount(acc);
                   setTargetUserDialogOpen(false);
                 }}
@@ -1095,9 +1232,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
             className="rounded-lg border border-[hsl(var(--accent-1)/0.12)] bg-card/30 overflow-hidden"
             style={{ height: fromListHeight }}
           >
-            <ListAny
+            <ListAny<BarterFromRowProps>
               height={fromListHeight}
-              rowComponent={MemoBarterFromRow}
+              rowComponent={MemoBarterFromRow as unknown as RowComponent<BarterFromRowProps>}
               width="100%"
               rowCount={fromCount}
               rowHeight={OFFER_ROW_HEIGHT}
@@ -1139,7 +1276,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
             {t("Barter:yourBalanceWarning")}
           </p>
           <ul className="mt-1 space-y-0.5 text-xs font-mono text-foreground/85">
-            {yourShortfalls.map((s: any) => (
+            {yourShortfalls.map((s) => (
               <li key={s.symbol}>
                 {s.amount} {s.symbol} ({t("Barter:balance", { balance: s.balance, symbol: s.symbol })})
               </li>
@@ -1194,9 +1331,9 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
             className="rounded-lg border border-[hsl(var(--accent-2)/0.12)] bg-card/30 overflow-hidden"
             style={{ height: toListHeight }}
           >
-            <ListAny
+            <ListAny<BarterToRowProps>
               height={toListHeight}
-              rowComponent={MemoBarterToRow}
+              rowComponent={MemoBarterToRow as unknown as RowComponent<BarterToRowProps>}
               width="100%"
               rowCount={toCount}
               rowHeight={OFFER_ROW_HEIGHT}
@@ -1227,7 +1364,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
             {t("Barter:theirBalanceWarning", { name: toAccount?.name || "…" })}
           </p>
           <ul className="mt-1 space-y-0.5 text-xs font-mono text-foreground/85">
-            {theirShortfalls.map((s: any) => (
+            {theirShortfalls.map((s) => (
               <li key={s.symbol}>
                 {s.amount} {s.symbol} ({t("Barter:balance", { balance: s.balance, symbol: s.symbol })})
               </li>
@@ -1241,7 +1378,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   const OffersCard = (
     <Card className="overflow-hidden border-border bg-card/60 backdrop-blur-xl shadow-lg shadow-black/20">
       <SectionHeader
-        {...(({} as any))}
+        {...(({} as Partial<React.ComponentProps<typeof SectionHeader>>))}
         icon={ArrowLeftRight}
         step={2}
         title={t("Barter:offersTitle")}
@@ -1279,7 +1416,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
       }
     >
       <SectionHeader
-        {...(({} as any))}
+        {...(({} as Partial<React.ComponentProps<typeof SectionHeader>>))}
         icon={Shield}
         step={3}
         optional
@@ -1380,12 +1517,12 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
                       chain={_chain}
                       excludedUsers={
                         usr && toAccount
-                          ? [usr, toAccount]
+                          ? [usr, toAccount as unknown as { username: string; id: string }]
                           : usr
                           ? [usr]
                           : []
                       }
-                      setChosenAccount={(acc: any) => {
+                      setChosenAccount={(acc) => {
                         setEscrowAccount(acc);
                         setEscrowUserDialogOpen(false);
                       }}
@@ -1545,10 +1682,10 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   );
 
   // ─── Step 4: Review & Propose ───────────────────────────────────────
-  const chipList = (items: any) =>
+  const chipList = (items: OfferEntry[]) =>
     items.length ? (
       <div className="flex flex-wrap gap-1.5">
-        {items.map((item: any) => (
+        {items.map((item) => (
           <span
             key={item.asset.id}
             className="inline-flex items-center gap-1 rounded-md border border-border bg-card/60 px-2 py-1 font-mono text-xs tabular-nums text-foreground/85"
@@ -1564,7 +1701,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
   const ReviewCard = (
     <Card className="overflow-hidden border-border bg-card/60 backdrop-blur-xl shadow-lg shadow-black/20">
       <SectionHeader
-        {...(({} as any))}
+        {...(({} as Partial<React.ComponentProps<typeof SectionHeader>>))}
         icon={Zap}
         step={4}
         title={t("Barter:reviewTitle")}
@@ -1592,7 +1729,7 @@ export default function Barter(properties: any & { asset?: any; id?: any; name?:
               {showEscrow && escrowAccount ? (
                 <span className="font-mono text-xs">
                   {escrowAccount.name} ({escrowAccount.id})
-                  {escrowPayment > 0
+                  {(escrowPayment as number) > 0
                     ? ` · ${escrowPayment} ${feeAssetSymbol}`
                     : ""}
                 </span>

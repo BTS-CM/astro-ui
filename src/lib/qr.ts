@@ -1,6 +1,15 @@
 import Apis from "../bts/ws/ApiInstances";
 import TransactionBuilder from "../bts/chain/TransactionBuilder";
 
+/**
+ * Operation payload for QR transactions. Memo messages are UTF-8 strings in
+ * JSON and become byte buffers once encoded for the transaction builder.
+ */
+interface QrOperation {
+  memo?: { message?: string | Uint8Array };
+  [key: string]: unknown;
+}
+
 // @lat: [[lib#QR codes]]
 /**
  * Generate a transaction object suitable for QR encoding.
@@ -12,13 +21,13 @@ import TransactionBuilder from "../bts/chain/TransactionBuilder";
  */
 async function generateQRContents(
   chain: string,
-  nodeURL: any,
-  opTypes: any[],
-  operations: any[]
-): Promise<any> {
-  return new Promise<any>(async (resolve, reject) => {
+  nodeURL: string | null | undefined,
+  opTypes: string[],
+  operations: QrOperation[]
+): Promise<Record<string, unknown>> {
+  return new Promise<Record<string, unknown>>(async (resolve, reject) => {
     // If nodeURL is falsy, we'll pick a sensible default by chain
-    const defaultNodes = {
+    const defaultNodes: Record<string, string[]> = {
       bitshares: [
         "wss://node.xbts.io/ws",
         "wss://api.bitshares.dev/ws",
@@ -32,7 +41,7 @@ async function generateQRContents(
     };
 
     const _node =
-      nodeURL && nodeURL.length ? nodeURL : (defaultNodes as any)[chain]?.[0];
+      nodeURL && nodeURL.length ? nodeURL : defaultNodes[chain]?.[0];
 
     try {
       await Apis.instance(
@@ -40,7 +49,7 @@ async function generateQRContents(
         true,
         4000,
         { enableCrypto: false, enableOrders: true },
-        (error: any) => console.log({ error }),
+        (error: unknown) => console.log({ error }),
       ).init_promise;
     } catch (error) {
       console.log({ error, location: "api instance failed (QR)" });
@@ -60,7 +69,10 @@ async function generateQRContents(
           return reject(error);
         }
       }
-      tr.add_type_operation(opTypes[i], op);
+      tr.add_type_operation(
+        opTypes[i],
+        op as Parameters<TransactionBuilder["add_type_operation"]>[1]
+      );
     }
 
     try {

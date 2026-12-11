@@ -2,8 +2,28 @@ import React, { useRef, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+
+/** Props react-window v2 injects into every row. */
+type RowBaseProps = {
+  index: number;
+  style: React.CSSProperties;
+};
+
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<NoInfer<RowProps> & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>,
+) => React.ReactElement;
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -14,7 +34,19 @@ import ExternalLink from "@/components/common/ExternalLink.tsx";
 const EXPLORER = "https://blocksights.info/#/accounts/";
 const ROW_HEIGHT = 34;
 
-const RecipientRow = React.memo(function RecipientRow({ index, style, recipients, precision, symbol }: any) {
+/** One parsed recipient row. */
+interface AirdropRecipient {
+  account: string;
+  amount?: number;
+}
+
+interface RecipientRowProps extends RowBaseProps {
+  recipients: AirdropRecipient[];
+  precision: number;
+  symbol: string;
+}
+
+const RecipientRow = React.memo(function RecipientRow({ index, style, recipients, precision, symbol }: RecipientRowProps) {
   const r = recipients[index];
   if (!r) return null;
   return (
@@ -40,6 +72,16 @@ const RecipientRow = React.memo(function RecipientRow({ index, style, recipients
   );
 });
 
+interface AirdropRecipientInputProps {
+  rawText: string;
+  setRawText: (text: string) => void;
+  recipients: AirdropRecipient[];
+  errors: string[];
+  warnings: string[];
+  precision?: number;
+  symbol?: string;
+}
+
 // @lat: [[ui-components#Airdrop components]]
 export default function AirdropRecipientInput({
   rawText,
@@ -49,12 +91,12 @@ export default function AirdropRecipientInput({
   warnings,
   precision = 0,
   symbol = "",
-}: any) {
+}: AirdropRecipientInputProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const fileRef = useRef<any>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [showAll, setShowAll] = useState(false);
 
-  const handleFile = async (e: any) => {
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const text = await file.text();
@@ -130,7 +172,7 @@ export default function AirdropRecipientInput({
 
       {hasErrors && (
         <ul className="text-xs text-[hsl(var(--accent-danger-fg))] list-disc ml-4 max-h-24 overflow-auto">
-          {errors.slice(0, 20).map((err: any, i: any) => (
+          {errors.slice(0, 20).map((err, i) => (
             <li key={i}>{err}</li>
           ))}
         </ul>

@@ -4,6 +4,38 @@ import {
   subscribeSharedTopic,
   shouldSkipBackgroundWork,
 } from "@/lib/liveShare";
+import type { AssetAmount, LimitOrder } from "@/types/chain";
+import type {
+  ChainApi,
+  ChainConfigMap,
+  OrderBook,
+  OrderBookRow,
+  Ticker,
+} from "./src/common";
+
+/** One row of the account's trade-history slice (core's `market_trade`). */
+export interface MarketHistoryEntry {
+  date: string;
+  price: string;
+  amount: string;
+  value: string;
+  type: string;
+}
+
+/** One `get_account_history_operations` row for a fill operation. */
+interface AccountHistoryOperation {
+  op: [number, { pays: AssetAmount; receives: AssetAmount }];
+  [key: string]: unknown;
+}
+
+/** Limit-order subset emitted to the UI. */
+export type LimitOrderSummary = Pick<
+  LimitOrder,
+  "id" | "expiration" | "for_sale" | "sell_price"
+>;
+
+/** `[accountId, { limit_orders }]` tuple from `get_full_accounts`. */
+type FullAccountTuple = [string, { limit_orders?: LimitOrder[] }];
 
 /**
  * Live order book subscriptions - NEW file for DEX pilot.
@@ -25,13 +57,13 @@ import {
 const SUB_BATCH_TIME = 500; // ms, matches bitshares-ui subBatchTime
 
 export interface LiveMarketData {
-  bids: any[];
-  asks: any[];
-  balances: any[];
-  marketHistory: any[];
-  accountLimitOrders: any[];
-  usrTrades: any[];
-  ticker: any;
+  bids: OrderBookRow[];
+  asks: OrderBookRow[];
+  balances: AssetAmount[];
+  marketHistory: MarketHistoryEntry[];
+  accountLimitOrders: LimitOrderSummary[];
+  usrTrades: AccountHistoryOperation[];
+  ticker: Partial<Ticker>;
   historyAvailable: boolean;
 }
 
@@ -41,16 +73,16 @@ export interface LiveMarketData {
  * history-disabled node only loses trade history, not the whole payload.
  */
 async function fetchMarketSlices(
-  api: any,
+  api: ChainApi,
   baseId: string,
   quoteId: string,
   accountId: string | null
 ): Promise<{
-  balances: any[];
-  marketHistory: any[];
-  accountLimitOrders: any[];
-  usrTrades: any[];
-  ticker: any;
+  balances: AssetAmount[];
+  marketHistory: MarketHistoryEntry[];
+  accountLimitOrders: LimitOrderSummary[];
+  usrTrades: AccountHistoryOperation[];
+  ticker: Partial<Ticker>;
   historyAvailable: boolean;
 }> {
   const now = new Date().toISOString().slice(0, 19);
@@ -69,14 +101,14 @@ async function fetchMarketSlices(
   };
 
   const tickerRes = await safe(
-    () => api.db_api().exec("get_ticker", [baseId, quoteId]),
+    () => api.db_api().exec<Ticker>("get_ticker", [baseId, quoteId]),
     null
   );
 
-  let balances: any[] = [];
+  let balances: AssetAmount[] = [];
   if (accountId) {
     const res = await safe(
-      () => api.db_api().exec("get_account_balances", [accountId, [baseId, quoteId]]),
+      () => api.db_api().exec<AssetAmount[]>("get_account_balances", [accountId, [baseId, quoteId]]),
       []
     );
     balances = Array.isArray(res.value) ? res.value : [];
@@ -84,13 +116,13 @@ async function fetchMarketSlices(
 
   // history-plugin dependent calls - may fail on restricted nodes
   const tradeHistoryRes = await safe(
-    () => api.db_api().exec("get_trade_history", [baseId, quoteId, now, oneMonthAgo, 50]),
+    () => api.db_api().exec<MarketHistoryEntry[]>("get_trade_history", [baseId, quoteId, now, oneMonthAgo, 50]),
     []
   );
-  const usrTradesRes =
+  const usrTradesRes: { ok: boolean; value: AccountHistoryOperation[] } =
     accountId && tradeHistoryRes.ok
       ? await safe(() =>
-          api.history_api().exec("get_account_history_operations", [
+          api.history_api().exec<AccountHistoryOperation[]>("get_account_history_operations", [
             accountId,
             4,
             "1.11.0",
@@ -98,18 +130,18 @@ async function fetchMarketSlices(
             50,
           ])
         , [])
-      : { ok: false, value: [] as any[] };
+      : { ok: false, value: [] };
 
-  const fullAccountRes =
+  const fullAccountRes: { ok: boolean; value: FullAccountTuple[] } =
     accountId && tradeHistoryRes.ok
-      ? await safe(() => api.db_api().exec("get_full_accounts", [[accountId], false]), [])
-      : { ok: false, value: [] as any[] };
+      ? await safe(() => api.db_api().exec<FullAccountTuple[]>("get_full_accounts", [[accountId], false]), [])
+      : { ok: false, value: [] };
 
   const historyAvailable = tradeHistoryRes.ok && usrTradesRes.ok;
 
-  let marketHistory: any[] = [];
+  let marketHistory: MarketHistoryEntry[] = [];
   if (tradeHistoryRes.ok && Array.isArray(tradeHistoryRes.value)) {
-    marketHistory = tradeHistoryRes.value.map((x: any) => ({
+    marketHistory = tradeHistoryRes.value.map((x) => ({
       date: x.date,
       price: x.price,
       amount: x.amount,
@@ -118,9 +150,9 @@ async function fetchMarketSlices(
     }));
   }
 
-  let usrTrades: any[] = [];
+  let usrTrades: AccountHistoryOperation[] = [];
   if (usrTradesRes.ok && Array.isArray(usrTradesRes.value)) {
-    usrTrades = usrTradesRes.value.filter((x: any) => {
+    usrTrades = usrTradesRes.value.filter((x) => {
       if (!x?.op?.[1]) return false;
       const payAsset = x.op[1].pays.asset_id;
       const receiveAsset = x.op[1].receives.asset_id;
@@ -131,21 +163,21 @@ async function fetchMarketSlices(
     });
   }
 
-  let accountLimitOrders: any[] = [];
+  let accountLimitOrders: LimitOrderSummary[] = [];
   if (
     fullAccountRes.ok &&
     Array.isArray(fullAccountRes.value) &&
     fullAccountRes.value.length &&
     fullAccountRes.value[0][1]?.limit_orders
   ) {
-    accountLimitOrders = fullAccountRes.value[0][1].limit_orders
-      .filter((x: any) => {
+    accountLimitOrders = fullAccountRes.value[0][1].limit_orders!
+      .filter((x) => {
         return (
           [baseId, quoteId].includes(x.sell_price.base.asset_id) &&
           [baseId, quoteId].includes(x.sell_price.quote.asset_id)
         );
       })
-      .map((x: any) => ({
+      .map((x) => ({
         id: x.id,
         expiration: x.expiration,
         for_sale: x.for_sale,
@@ -178,12 +210,12 @@ export async function subscribeMarketOrderBook(
   baseId: string,
   quoteId: string,
   onUpdate: (data: LiveMarketData) => void,
-  onError: (e: any) => void,
+  onError: (e: unknown) => void,
   limit: number = 50,
   specificNode?: string | null,
   accountId?: string | null
 ): Promise<() => Promise<void>> {
-  const nodeKey = specificNode ?? (chains as any)[chain]?.nodeList?.[0]?.url ?? "";
+  const nodeKey = specificNode ?? (chains as ChainConfigMap)[chain]?.nodeList?.[0]?.url ?? "";
   // One underlying WS/poll per market+account: concurrent mounts (e.g.
   // Market + chart + footer widgets) previously opened N connections and
   // N 3.5s testnet polls for identical params.
@@ -215,26 +247,26 @@ async function subscribeMarketOrderBookDirect(
   baseId: string,
   quoteId: string,
   onUpdate: (data: LiveMarketData) => void,
-  onError: (e: any) => void,
+  onError: (e: unknown) => void,
   limit: number = 50,
   specificNode?: string | null,
   accountId?: string | null
 ): Promise<() => Promise<void>> {
   // Testnet: never use subscribe_to_market (ChainStore-adjacent). Use
   // REFERENCE_CODE nanoeffects polling (createMarketOrderStore pattern).
-  const isTestnet = (chains as any)[chain]?.testnet;
+  const isTestnet = (chains as ChainConfigMap)[chain]?.testnet;
   if (isTestnet) {
     let unsubscribedPoll = false;
-    let pollId: any = null;
+    let pollId: ReturnType<typeof setInterval> | null = null;
 
     const pollOnce = async () => {
       if (unsubscribedPoll) return;
       if (shouldSkipBackgroundWork()) return;
-      const nodePoll = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
-      let pollApi: any = null;
+      const nodePoll = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      let pollApi: ChainApi | null = null;
       try {
         pollApi = await Apis.instance(nodePoll, true, 4000, { enableDatabase: true, enableHistory: true }, () => {});
-        const book: any = await pollApi.db_api().exec("get_order_book", [baseId, quoteId, limit]);
+        const book = await pollApi.db_api().exec<OrderBook>("get_order_book", [baseId, quoteId, limit]);
         if (!book || unsubscribedPoll) return;
         const slices = await fetchMarketSlices(pollApi, baseId, quoteId, accountId ?? null);
         if (!unsubscribedPoll) {
@@ -256,7 +288,7 @@ async function subscribeMarketOrderBookDirect(
     };
   }
 
-  const node = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
+  const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
   const api = await Apis.instance(
     node,
     true,
@@ -268,7 +300,7 @@ async function subscribeMarketOrderBookDirect(
   // Do NOT call close() here.
 
   let pending = false;
-  let batchTimer: any = null;
+  let batchTimer: ReturnType<typeof setTimeout> | null = null;
   let unsubscribed = false;
   let flushing = false;
 
@@ -276,7 +308,7 @@ async function subscribeMarketOrderBookDirect(
     pending = false;
     batchTimer = null;
     try {
-      const book = await api.db_api().exec("get_order_book", [baseId, quoteId, limit]);
+      const book = await api.db_api().exec<OrderBook>("get_order_book", [baseId, quoteId, limit]);
       if (!book || unsubscribed) return;
       const slices = await fetchMarketSlices(api, baseId, quoteId, accountId ?? null);
       if (!unsubscribed) {
@@ -308,7 +340,7 @@ async function subscribeMarketOrderBookDirect(
     flushing = false;
   };
 
-  const marketCallback = (_subResult: any) => {
+  const marketCallback = (_subResult: unknown) => {
     // bitshares-ui checks marketId !== currentMarket to ignore stale; we only have one market per subscription
     if (unsubscribed) return;
     if (batchTimer) return; // already scheduled, will include this notice in batch
@@ -318,7 +350,7 @@ async function subscribeMarketOrderBookDirect(
 
   // initial fetch first, then subscribe
   try {
-    const initialBook = await api.db_api().exec("get_order_book", [baseId, quoteId, limit]);
+    const initialBook = await api.db_api().exec<OrderBook>("get_order_book", [baseId, quoteId, limit]);
     if (initialBook && !unsubscribed) {
       try {
         const slices = await fetchMarketSlices(api, baseId, quoteId, accountId ?? null);
@@ -339,7 +371,7 @@ async function subscribeMarketOrderBookDirect(
   }
 
   try {
-    await api.db_api().exec("subscribe_to_market", [marketCallback, baseId, quoteId]);
+    await api.db_api().exec<unknown>("subscribe_to_market", [marketCallback, baseId, quoteId]);
   } catch (e) {
     console.log("subscribe_to_market failed", e);
     onError(e);
@@ -355,14 +387,14 @@ async function subscribeMarketOrderBookDirect(
       batchTimer = null;
     }
     try {
-      await api.db_api().exec("unsubscribe_from_market", [marketCallback, baseId, quoteId]);
+      await api.db_api().exec<unknown>("unsubscribe_from_market", [marketCallback, baseId, quoteId]);
     } catch (e) {
       // Expected during page teardown / sibling reconnect: the shared socket
       // was already idle-closed, destroyed, or mid-close (readyState 2), so
       // _db is gone or calls are rejected. Same db API succeeds elsewhere
       // while connected — downgrade teardown signatures to debug so console
       // noise doesn't mask real subscription failures.
-      const msg = (e as any)?.message ?? String(e);
+      const msg = (e as { message?: string })?.message ?? String(e);
       if (
         msg.includes("_db API not available") ||
         msg.includes("connection closed") ||

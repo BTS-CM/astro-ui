@@ -24,35 +24,73 @@ import {
 import { $currentUser } from "@/stores/users.ts";
 import { cn } from "@/lib/utils";
 
+import type { Asset, LimitOrder } from "@/types/chain";
+
+/** Session user as stored in `$currentUser`. */
+interface MarketUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/**
+ * A `LimitOrder` as consumed by this summary: the node encodes 64-bit
+ * amounts as strings, but every value here is used numerically.
+ */
+interface MarketOrderRow extends LimitOrder {
+  for_sale: number;
+  sell_price: {
+    base: { amount: number; asset_id: string };
+    quote: { amount: number; asset_id: string };
+  };
+}
+
+/** A `MarketOrderRow` enriched with the derived price/paying/receiving columns. */
+interface EnrichedOrderRow extends MarketOrderRow {
+  price: number;
+  paying: string | number;
+  receiving: string | number;
+  basePrecision: number;
+  quotePrecision: number;
+}
+
+interface MyOrderSummaryProps {
+  type: "buy" | "sell";
+  assetAData: Asset;
+  assetBData: Asset;
+  usrLimitOrders: MarketOrderRow[];
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MyOrderSummary(properties: any) {
+export default function MyOrderSummary(properties: MyOrderSummaryProps) {
   const { type, assetAData, assetBData, usrLimitOrders } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as MarketUser
   );
 
   const isBuy = type === "buy";
   const accent = isBuy ? "text-[hsl(var(--accent-success-fg))]" : "text-[hsl(var(--accent-danger-fg))]";
 
-  const filteredUsrLimitOrders = useMemo(
+  const filteredUsrLimitOrders = useMemo<EnrichedOrderRow[]>(
     () =>
       usrLimitOrders
-        .filter((x: any) =>
+        .filter((x: MarketOrderRow) =>
           type === "buy"
             ? x.sell_price.base.asset_id === assetAData.id
             : x.sell_price.base.asset_id === assetBData.id
         )
-        .map((res: any) => {
+        .map((res: MarketOrderRow) => {
           const basePrecision = [assetAData, assetBData].find(
             (x) => x.id === res.sell_price.base.asset_id
-          ).precision;
+          )!.precision;
 
           const quotePrecision = [assetAData, assetBData].find(
             (x) => x.id === res.sell_price.quote.asset_id
-          ).precision;
+          )!.precision;
 
           const isInverted = isInvertedMarket(
             res.sell_price.base.asset_id,
@@ -71,11 +109,11 @@ export default function MyOrderSummary(properties: any) {
           let price = parseFloat(
             (!isInverted
               ? parsedBaseAmount * parsedQuoteAmount
-              : parsedBaseAmount / parsedQuoteAmount) as any
+              : parsedBaseAmount / parsedQuoteAmount) as unknown as string
           );
 
-          let receiving: any = 0;
-          let paying: any = 0;
+          let receiving: string | number = 0;
+          let paying: string | number = 0;
           const _paying = humanReadableFloat(res.for_sale, basePrecision);
 
           if (type === "buy" && !isInverted) {
@@ -101,7 +139,7 @@ export default function MyOrderSummary(properties: any) {
             quotePrecision,
           };
         })
-        .sort((a: any, b: any) => {
+        .sort((a: EnrichedOrderRow, b: EnrichedOrderRow) => {
           return a.price - b.price;
         }),
     [usrLimitOrders, type, assetAData, assetBData]
@@ -109,7 +147,7 @@ export default function MyOrderSummary(properties: any) {
 
   const orderElements = useMemo(
     () =>
-      filteredUsrLimitOrders.map((res: any, index: any) => {
+      filteredUsrLimitOrders.map((res: EnrichedOrderRow, index: number) => {
         const minBaseAmount = humanReadableFloat(1, res.basePrecision);
         const minQuoteAmount = humanReadableFloat(1, res.quotePrecision);
 

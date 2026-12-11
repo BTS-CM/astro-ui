@@ -6,8 +6,32 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { getTimeSince, humanReadableFloat } from "@/lib/common";
 import { cn } from "@/lib/utils";
 
+import type { Asset, AssetAmount, Price } from "@/types/chain";
+
+/** `fill_order` operation payload from the account history feed. */
+interface FillOrderOperation {
+  pays: AssetAmount;
+  receives: AssetAmount;
+  fill_price: Price;
+  [key: string]: unknown;
+}
+
+/** One account-history entry wrapping a `fill_order`. */
+interface AccountHistoryRow {
+  op: [number, FillOrderOperation];
+  block_time: string;
+  [key: string]: unknown;
+}
+
+interface MyTradeSummaryProps {
+  type: "buy" | "sell";
+  usrHistory: AccountHistoryRow[] | null;
+  assetAData: Asset;
+  assetBData: Asset;
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MyTradeSummary(properties: any) {
+export default function MyTradeSummary(properties: MyTradeSummaryProps) {
   const { type, usrHistory, assetAData, assetBData } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
 
@@ -19,7 +43,7 @@ export default function MyTradeSummary(properties: any) {
       return [];
     }
 
-    const filteredUsrHistory = usrHistory.filter((x: any) => {
+    const filteredUsrHistory = usrHistory.filter((x: AccountHistoryRow) => {
       if (type === "buy") {
         return (
           x.op[1].pays.asset_id === assetBData.id &&
@@ -33,19 +57,19 @@ export default function MyTradeSummary(properties: any) {
       }
     });
 
-    return filteredUsrHistory.map((res: any) => {
+    return filteredUsrHistory.map((res: AccountHistoryRow) => {
       const parsedBaseAmount = humanReadableFloat(
-        res.op[1].fill_price.base.amount,
+        res.op[1].fill_price.base.amount as number,
         [assetAData, assetBData].find(
           (x) => x.id === res.op[1].fill_price.base.asset_id
-        )?.precision
+        )?.precision as number
       );
 
       const parsedQuoteAmount = humanReadableFloat(
-        res.op[1].fill_price.quote.amount,
+        res.op[1].fill_price.quote.amount as number,
         [assetAData, assetBData].find(
           (x) => x.id === res.op[1].receives.asset_id
-        )?.precision
+        )?.precision as number
       );
 
       const calculated = (parsedQuoteAmount / parsedBaseAmount).toFixed(
@@ -76,7 +100,7 @@ export default function MyTradeSummary(properties: any) {
       </div>
       <ScrollArea className="h-72 w-full">
         <div className="flex flex-col">
-          {filteredMarketHistory.map((res: any, index: any) => {
+          {filteredMarketHistory.map((res, index) => {
             return (
               <div
                 key={`mts_${index}_${type}`}

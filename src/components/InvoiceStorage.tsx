@@ -7,8 +7,22 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+// react-window v2 dropped the v1-style `height`/`width` props and types rows
+// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
+// the prop type locally while keeping the runtime `List` untouched.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -66,13 +80,14 @@ import {
 import { getTimeSince, copyToClipboard } from "@/lib/common";
 import {
   $generatedInvoiceStorage,
+  type GeneratedInvoiceMeta,
   $receivedInvoiceStorage,
   removeGeneratedInvoice,
   removeReceivedInvoice,
   $generatedInvoiceMetaStorage,
   updateGeneratedInvoiceMeta,
 } from "@/stores/invoices";
-import { $inventoryStorage } from "@/stores/inventory";
+import { $inventoryStorage, type InventoryItem } from "@/stores/inventory";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { $currentUser } from "@/stores/users.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
@@ -89,20 +104,91 @@ import {
 import ExternalLink from "./common/ExternalLink.tsx";
 import { DialogTrigger } from "@radix-ui/react-dialog";
 
+/** One payment option of an invoice item. */
+interface InvoicePrice {
+  price: number | string;
+  asset: string;
+}
+
+/** One invoice line item, widened with the inventory fields shown in details. */
+interface InvoiceItem {
+  id?: string;
+  barcode?: string;
+  name?: string;
+  category?: string;
+  description?: string;
+  quantity?: number | string;
+  location?: string;
+  unitPrice?: string;
+  reorderLevel?: number;
+  supplier?: string;
+  unit?: string;
+  prices?: InvoicePrice[];
+  [key: string]: unknown;
+}
+
+/** Decoded invoice payload (all fields are optional in stored invoices). */
+interface InvoiceData {
+  recipientId?: string;
+  recipientName?: string;
+  identifier?: string;
+  note?: string;
+  timestamp?: string;
+  items?: InvoiceItem[];
+  itemsEnriched?: InvoiceItem[];
+  [key: string]: unknown;
+}
+
+/** One decoded stored invoice entry. */
+interface DecodedInvoiceEntry {
+  code: string;
+  data: InvoiceData;
+  error: string | null;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type GeneratedMetaStore = ReturnType<typeof $generatedInvoiceMetaStorage.get>;
+
+interface InvoiceStorageRowProps {
+  decodedInvoices: DecodedInvoiceEntry[];
+  viewMode: string;
+  generatedMetaStore: GeneratedMetaStore;
+  t: TFunction;
+  usr: CurrentUser;
+  onView: (inv: InvoiceData) => void;
+  onCopy: (
+    code: string,
+    setCopied: (copied: boolean) => void,
+    timerRef: React.RefObject<ReturnType<typeof setTimeout> | null>
+  ) => void;
+  onEditMeta: (code: string) => void;
+  onDelete: (code: string) => void;
+  statusLabelMap: Record<string, string>;
+  statusColorClasses: Record<string, string>;
+}
+
+interface InvoiceStorageDetailRowProps {
+  detailsInvoice: InvoiceData | null;
+  viewMode: string;
+  onSelectItem: (item: InvoiceItem) => void;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
 /**
  * Decompresses the data and decodes it back into the original JSON object.
  */
-async function decompressAndGetJson(invoiceData: any) {
+async function decompressAndGetJson(
+  invoiceData: string
+): Promise<InvoiceData | undefined> {
   const compressedBytes = decode(invoiceData);
 
-  const decompressedStream = new Blob([compressedBytes as any])
+  const decompressedStream = new Blob([compressedBytes as unknown as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
 
   const decompressedText = await new Response(decompressedStream).text();
 
-  let parsedJSON;
+  let parsedJSON: InvoiceData;
   try {
     parsedJSON = JSON.parse(decompressedText);
   } catch (error) {
@@ -115,7 +201,7 @@ async function decompressAndGetJson(invoiceData: any) {
 
 
 // @lat: [[ui-components#Account and wallet components]]
-function InvoiceStorageRow({ index, style, decodedInvoices, viewMode, generatedMetaStore, t, usr, onView, onCopy, onEditMeta, onDelete, statusLabelMap, statusColorClasses }: any) {
+function InvoiceStorageRow({ index, style, decodedInvoices, viewMode, generatedMetaStore, t, usr, onView, onCopy, onEditMeta, onDelete, statusLabelMap, statusColorClasses }: RowComponentProps<InvoiceStorageRowProps>) {
     const entry = decodedInvoices[index];
     if (!entry || !entry.data) return null;
     const inv = entry.data;
@@ -138,7 +224,7 @@ function InvoiceStorageRow({ index, style, decodedInvoices, viewMode, generatedM
       String(inv.recipientId) !== String(usr.id);
 
     const [copied, setCopied] = useState(false);
-    const copyTimer = useRef<any>(null);
+    const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => {
       return () => {
         if (copyTimer.current) clearTimeout(copyTimer.current);
@@ -380,13 +466,13 @@ function InvoiceStorageRow({ index, style, decodedInvoices, viewMode, generatedM
 const MemoInvoiceStorageRow = React.memo(InvoiceStorageRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-function InvoiceStorageDetailRow({ index, style, detailsInvoice, viewMode, onSelectItem }: any) {
+function InvoiceStorageDetailRow({ index, style, detailsInvoice, viewMode, onSelectItem }: RowComponentProps<InvoiceStorageDetailRowProps>) {
     const sourceItems =
       viewMode === "generated" &&
-      detailsInvoice.itemsEnriched
-        ? detailsInvoice.itemsEnriched
-        : detailsInvoice.items;
-    const it = sourceItems[index];
+      detailsInvoice!.itemsEnriched
+        ? detailsInvoice!.itemsEnriched
+        : detailsInvoice!.items;
+    const it = sourceItems![index];
     if (!it) return null;
     return (
       <div style={{ ...style, paddingBottom: 8, overflow: "hidden" }} className="px-2">
@@ -419,7 +505,8 @@ export default function InvoiceStorage() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -436,21 +523,21 @@ export default function InvoiceStorage() {
       ? generatedStore?.invoices || []
       : receivedStore?.invoices || [];
 
-  const [decodedInvoices, setDecodedInvoices] = useState<any[]>([]);
+  const [decodedInvoices, setDecodedInvoices] = useState<DecodedInvoiceEntry[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  const [detailsInvoice, setDetailsInvoice] = useState<any>(null);
+  const [detailsInvoice, setDetailsInvoice] = useState<InvoiceData | null>(null);
   const [itemDetailsOpen, setItemDetailsOpen] = useState(false);
   const [metaDialogOpen, setMetaDialogOpen] = useState(false);
-  const [itemDetails, setItemDetails] = useState<any>(null);
+  const [itemDetails, setItemDetails] = useState<InvoiceItem | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [deletePendingCode, setDeletePendingCode] = useState<any>(null);
+  const [deletePendingCode, setDeletePendingCode] = useState<string | null>(null);
   // Metadata editing states
-  const [metaEditingCode, setMetaEditingCode] = useState<any>(null);
-  const [paymentStatus, setPaymentStatus] = useState<any>("waiting_payment");
+  const [metaEditingCode, setMetaEditingCode] = useState<string | null>(null);
+  const [paymentStatus, setPaymentStatus] = useState("waiting_payment");
   const [paymentNotes, setPaymentNotes] = useState("");
-  const [deliveryStatus, setDeliveryStatus] = useState<any>("sent");
+  const [deliveryStatus, setDeliveryStatus] = useState("sent");
   const [deliveryNotes, setDeliveryNotes] = useState("");
-  const [overallStatus, setOverallStatus] = useState<any>("waiting");
+  const [overallStatus, setOverallStatus] = useState("waiting");
 
   const decodeAll = useCallback(async () => {
     const results = await Promise.all(
@@ -460,7 +547,7 @@ export default function InvoiceStorage() {
           if (data) {
             if (viewMode === "generated" && Array.isArray(data.items)) {
               // Enrich items with full inventory details if present
-              const enriched = data.items.map((it: any) => {
+              const enriched = data.items.map((it) => {
                 const match = inventoryItems.find((invIt) => {
                   const invId = invIt.id ?? invIt.barcode ?? invIt.name;
                   const itemId = it.id ?? it.barcode ?? it.name;
@@ -480,13 +567,15 @@ export default function InvoiceStorage() {
             return { code, data, error: null };
           }
           return { code, data: null, error: "No data" };
-        } catch (e: any) {
+        } catch (e: unknown) {
           console.error("Failed to decode invoice", e);
           return { code, data: null, error: String(e) };
         }
       })
     );
-    setDecodedInvoices(results.filter((r) => r && r.data));
+    setDecodedInvoices(
+      results.filter((r) => r && r.data) as unknown as DecodedInvoiceEntry[]
+    );
   }, [savedCodes, viewMode, inventoryItems]);
 
   useEffect(() => {
@@ -509,18 +598,25 @@ export default function InvoiceStorage() {
     completed: "bg-[hsl(var(--accent-1))] dark:bg-[hsl(var(--accent-1)/0.2)] text-[hsl(var(--accent-1-gradFg))] dark:text-[hsl(var(--accent-1-gradFg))]",
   };
 
-  const handleViewInvoice = useCallback((inv: any) => {
+  const handleViewInvoice = useCallback((inv: InvoiceData) => {
     setDetailsInvoice(inv);
     setDetailsOpen(true);
   }, []);
-  const handleCopyInvoice = useCallback((c: any, setCopied: any, timerRef: any) => {
-    if (!c) return;
-    copyToClipboard(c);
-    setCopied(true);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setCopied(false), 2000);
-  }, []);
-  const handleEditMeta = useCallback((c: any) => {
+  const handleCopyInvoice = useCallback(
+    (
+      c: string,
+      setCopied: (copied: boolean) => void,
+      timerRef: React.RefObject<ReturnType<typeof setTimeout> | null>
+    ) => {
+      if (!c) return;
+      copyToClipboard(c);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 2000);
+    },
+    []
+  );
+  const handleEditMeta = useCallback((c: string) => {
     setMetaEditingCode(c);
     const existing = generatedMetaStore?.meta?.[c];
     setPaymentStatus(existing?.paymentStatus || "waiting_payment");
@@ -530,16 +626,16 @@ export default function InvoiceStorage() {
     setOverallStatus(existing?.overallStatus || "waiting");
     setMetaDialogOpen(true);
   }, [generatedMetaStore]);
-  const handleDeleteInvoice = useCallback((c: any) => {
+  const handleDeleteInvoice = useCallback((c: string) => {
     setDeletePendingCode(c);
     setDeleteDialogOpen(true);
   }, []);
-  const invoiceRowProps = useMemo(() => ({ decodedInvoices, viewMode, generatedMetaStore, t, usr, onView: handleViewInvoice, onCopy: handleCopyInvoice, onEditMeta: handleEditMeta, onDelete: handleDeleteInvoice, statusLabelMap, statusColorClasses }), [decodedInvoices, viewMode, generatedMetaStore, t, usr, handleViewInvoice, handleCopyInvoice, handleEditMeta, handleDeleteInvoice, statusLabelMap, statusColorClasses]);
-  const handleSelectDetailItem = useCallback((it: any) => {
+  const invoiceRowProps = useMemo<InvoiceStorageRowProps>(() => ({ decodedInvoices, viewMode, generatedMetaStore, t, usr, onView: handleViewInvoice, onCopy: handleCopyInvoice, onEditMeta: handleEditMeta, onDelete: handleDeleteInvoice, statusLabelMap, statusColorClasses }), [decodedInvoices, viewMode, generatedMetaStore, t, usr, handleViewInvoice, handleCopyInvoice, handleEditMeta, handleDeleteInvoice, statusLabelMap, statusColorClasses]);
+  const handleSelectDetailItem = useCallback((it: InvoiceItem) => {
     setItemDetails(it);
     setItemDetailsOpen(true);
   }, []);
-  const detailRowProps = useMemo(() => ({ detailsInvoice, viewMode, onSelectItem: handleSelectDetailItem }), [detailsInvoice, viewMode, handleSelectDetailItem]);
+  const detailRowProps = useMemo<InvoiceStorageDetailRowProps>(() => ({ detailsInvoice, viewMode, onSelectItem: handleSelectDetailItem }), [detailsInvoice, viewMode, handleSelectDetailItem]);
 
   // Confirm delete dialog handlers
   const confirmDelete = () => {
@@ -811,7 +907,7 @@ export default function InvoiceStorage() {
                             viewMode === "generated" &&
                             detailsInvoice.itemsEnriched
                               ? detailsInvoice.itemsEnriched.length
-                              : detailsInvoice.items.length
+                              : detailsInvoice.items!.length
                           }
                           rowHeight={55}
                           rowProps={detailRowProps}
@@ -967,7 +1063,7 @@ export default function InvoiceStorage() {
                   {t("InvoiceStorage:itemDetails.fields.prices")}
                 </div>
                 <div className="col-span-2 break-words">
-                  {(itemDetails.prices || []).map((p: any, idx: any) => (
+                  {(itemDetails.prices || []).map((p, idx) => (
                     <Badge key={`price-${idx}`} className="mr-1 mt-1">
                       {p.price} {p.asset}
                     </Badge>
@@ -1093,13 +1189,16 @@ export default function InvoiceStorage() {
               <Button
                 onClick={() => {
                   if (metaEditingCode) {
-                    updateGeneratedInvoiceMeta(metaEditingCode, {
-                      paymentStatus,
-                      paymentNotes,
-                      deliveryStatus,
-                      deliveryNotes,
-                      overallStatus,
-                    });
+                    updateGeneratedInvoiceMeta(
+                      metaEditingCode,
+                      {
+                        paymentStatus,
+                        paymentNotes,
+                        deliveryStatus,
+                        deliveryNotes,
+                        overallStatus,
+                      } as Partial<Omit<GeneratedInvoiceMeta, "updatedAt">>
+                    );
                   }
                   setMetaDialogOpen(false);
                 }}

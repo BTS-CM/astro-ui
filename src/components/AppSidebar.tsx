@@ -85,11 +85,12 @@ import {
 import { useStore } from "@nanostores/react";
 import { useTheme } from "next-themes";
 import { cn } from "@/lib/utils";
-import { $customTheme, $currentPage, getThemeForPage, resolveSectionAccent } from "@/stores/customTheme.ts";
+import { $customTheme, $currentPage, getThemeForPage, resolveSectionAccent, type NavSection } from "@/stores/customTheme.ts";
 import { getNavAccentStyles } from "@/lib/accentStyles.ts";
+import type { LucideIcon } from "lucide-react";
 
 // Maps AppSidebar's local section keys to canonical nav section ids.
-const CANONICAL_SECTION = {
+const CANONICAL_SECTION: Record<string, NavSection> = {
   exchanging: "exchanging",
   transfer: "transfer",
   debt: "debt",
@@ -103,7 +104,7 @@ const CANONICAL_SECTION = {
   settings: "settings",
 };
 
-const SECTION_ICONS = {
+const SECTION_ICONS: Record<string, LucideIcon> = {
   exchanging: Repeat,
   transfer: Send,
   debt: Coins,
@@ -117,7 +118,7 @@ const SECTION_ICONS = {
   settings: SlidersHorizontal,
 };
 
-const ITEM_ICONS = {
+const ITEM_ICONS: Record<string, LucideIcon> = {
   dex: LineChart,
   explorer: Database,
   instant_trade: Zap,
@@ -406,8 +407,8 @@ export default function AppSidebar() {
   const isDark = resolvedTheme ? resolvedTheme === "dark" : domIsDark;
   const pageSlug = useStore($currentPage);
   const themeForPage = getThemeForPage(pageSlug);
-  const accentFor = (key: any) => {
-    const pair = resolveSectionAccent(themeForPage, (CANONICAL_SECTION as any)[key]);
+  const accentFor = (key: string) => {
+    const pair = resolveSectionAccent(themeForPage, CANONICAL_SECTION[key]);
     const a = getNavAccentStyles(pair.primary, isDark);
     return { fg: a.color, bg: a.chipBg };
   };
@@ -432,7 +433,7 @@ export default function AppSidebar() {
           className="w-full"
         >
           {sections.map((section) => {
-            const SectionIcon = (SECTION_ICONS as any)[section.key] || Settings;
+            const SectionIcon = SECTION_ICONS[section.key] || Settings;
             const sectionAccent = accentFor(section.key);
             return (
               <AccordionItem
@@ -453,7 +454,7 @@ export default function AppSidebar() {
                     <SidebarGroupContent className="ml-3 pl-3 border-l dark:border-white/[0.08] border-sidebar-border">
                       <SidebarMenu>
                         {section.items.map((it) => {
-                          const ItemIcon = (ITEM_ICONS as any)[it.slug] || Sparkles;
+                          const ItemIcon = ITEM_ICONS[it.slug] || Sparkles;
                           const itemAccent = sectionAccent;
                           return (
                             <SidebarMenuItem key={it.href}>

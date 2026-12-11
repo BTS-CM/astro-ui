@@ -12,8 +12,8 @@ export function initConnectionStatus() {
   if (initialized) return;
   initialized = true;
   try {
-    Apis.setRpcConnectionStatusCallback((status: ConnectionStatus) => {
-      $connectionStatus.set(status);
+    Apis.setRpcConnectionStatusCallback((status) => {
+      $connectionStatus.set(status as ConnectionStatus);
     });
     // also listen to online/offline
     if (typeof window !== "undefined") {

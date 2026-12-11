@@ -1,5 +1,6 @@
 import ByteBuffer from "./ByteBuffer.ts";
 import { Buffer } from "buffer";
+import type { Serializer } from "./types.ts";
 
 /**
  * Wrap a serializer `type` with hex/binary/buffer (de)serialization helpers.
@@ -10,19 +11,19 @@ import { Buffer } from "buffer";
  */
 
 // @lat: [[bts-serializer#Support modules]]
-export default function convert(type: any) {
+export default function convert<T>(type: Serializer<T>) {
   return {
-    fromHex(hex: string) {
+    fromHex(hex: string): T {
       const b = ByteBuffer.fromHex(hex, ByteBuffer.LITTLE_ENDIAN);
       return type.fromByteBuffer(b);
     },
 
-    toHex(object: any) {
+    toHex(object: T): string {
       const b = toByteBuffer(type, object);
       return b.toHex();
     },
 
-    fromBuffer(buffer: Buffer) {
+    fromBuffer(buffer: Buffer): T {
       const b = ByteBuffer.fromBinary(
         Buffer.from(buffer).toString("binary"),
         ByteBuffer.LITTLE_ENDIAN
@@ -30,23 +31,26 @@ export default function convert(type: any) {
       return type.fromByteBuffer(b);
     },
 
-    toBuffer(object: any) {
+    toBuffer(object: T): Buffer {
       return Buffer.from(toByteBuffer(type, object).toBinary(), "binary");
     },
 
-    fromBinary(string: string) {
+    fromBinary(string: string): T {
       const b = ByteBuffer.fromBinary(string, ByteBuffer.LITTLE_ENDIAN);
       return type.fromByteBuffer(b);
     },
 
-    toBinary(object: any) {
+    toBinary(object: T): string {
       return toByteBuffer(type, object).toBinary();
     },
   };
 }
 
 // @lat: [[bts-serializer#Support modules]]
-const toByteBuffer = function (type: any, object: any): ByteBuffer {
+const toByteBuffer = function <T>(
+  type: Serializer<T>,
+  object: T
+): ByteBuffer {
   const b = new ByteBuffer(
     ByteBuffer.DEFAULT_CAPACITY,
     ByteBuffer.LITTLE_ENDIAN

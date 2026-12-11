@@ -1,6 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ObjectId } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 // @lat: [[data-layer#Asset data]]
 // Returns an id if the asset exists
@@ -8,13 +10,13 @@ async function checkAssetExists(
   chain: string,
   symbol_or_id: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<ObjectId | null> {
+  return new Promise<ObjectId | null>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -29,11 +31,11 @@ async function checkAssetExists(
       return;
     }
 
-    let assetID;
+    let assetID: ObjectId | undefined;
     try {
       assetID = await currentAPI
         .db_api()
-        .exec("get_asset_id_from_string", [symbol_or_id]);
+        .exec<ObjectId>("get_asset_id_from_string", [symbol_or_id]);
     } catch (error) {
       console.log({ error });
     }
@@ -50,7 +52,7 @@ const [createAssetExistsStore] = nanoquery({
     const symbol_or_id = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: ObjectId | null | undefined;
     try {
       response = await checkAssetExists(chain, symbol_or_id, specificNode);
     } catch (error) {

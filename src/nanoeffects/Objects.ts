@@ -2,6 +2,14 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
+import type { ChainObject } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+
+/** Object shape used by the username store: anything carrying a `name`. */
+interface NamedObject extends ChainObject {
+  name?: string;
+}
 
 // @lat: [[data-layer#Explorer and ledger]]
 const [createUsernameStore] = nanoquery({
@@ -11,9 +19,9 @@ const [createUsernameStore] = nanoquery({
 
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: NamedObject[] | undefined;
     try {
-      response = await getObjects(chain, object_ids, specificNode);
+      response = await getObjects<NamedObject>(chain, object_ids, specificNode);
     } catch (error) {
       console.log({ error });
       return;
@@ -24,7 +32,7 @@ const [createUsernameStore] = nanoquery({
       return;
     }
 
-    const _finalResults = (response as any[]).map((x) => {
+    const _finalResults = response.map((x) => {
       if (x) {
         return {
           name: x.name,
@@ -50,9 +58,9 @@ const [createObjectStore] = nanoquery({
 
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: ChainObject[] | undefined;
     try {
-      response = await getObjects(chain, object_ids, specificNode);
+      response = await getObjects<ChainObject>(chain, object_ids, specificNode);
     } catch (error) {
       console.log({ error });
       throw error;
@@ -82,9 +90,9 @@ const [createEveryObjectStore] = nanoquery({
 
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -102,11 +110,11 @@ const [createEveryObjectStore] = nanoquery({
       return;
     }
 
-    let nextObjectId;
+    let nextObjectId: string;
     try {
       nextObjectId = await currentAPI
         .db_api()
-        .exec("get_next_object_id", [space_id, type_id, false]);
+        .exec<string>("get_next_object_id", [space_id, type_id, false]);
     } catch (error) {
       console.log({ error });
       return;
@@ -130,9 +138,9 @@ const [createEveryObjectStore] = nanoquery({
             (_, i) => `${space_id}.${type_id}.${i}`
           );
 
-    let response;
+    let response: ChainObject[] | undefined;
     try {
-      response = await getObjects(chain, objectIds, specificNode);
+      response = await getObjects<ChainObject>(chain, objectIds, specificNode);
     } catch (error) {
       console.log({ error });
       return;

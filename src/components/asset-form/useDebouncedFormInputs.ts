@@ -1,15 +1,28 @@
 import { useCallback } from "react";
 import { debounce } from "@/lib/common.ts";
 
+/** Numeric setter handed to the debounced handlers (a React state setter fits). */
+type NumberSetter = (value: number) => void;
+
+interface DebouncedFormInputsOptions {
+  commission: number;
+  maxSupply: number;
+}
+
+interface DebouncedFormInputs {
+  debouncedPercent: (input: string, setCommissionFunction: NumberSetter, maxPercentage?: number) => void;
+  debouncedMax: (input: string, setMaxCommissionFunction: NumberSetter) => void;
+}
+
 // @lat: [[ui-components#Asset creation forms]]
 /**
  * Custom hook providing debounced input handlers for percentage and max commission fields.
  *
  * @returns {{ debouncedPercent: Function, debouncedMax: Function }}
  */
-export function useDebouncedFormInputs({ commission, maxSupply }: any) {
+export function useDebouncedFormInputs({ commission, maxSupply }: DebouncedFormInputsOptions): DebouncedFormInputs {
   const debouncedMax = useCallback(
-    debounce((input: any, setMaxCommissionFunction: any) => {
+    debounce((input: string, setMaxCommissionFunction: NumberSetter) => {
       let parsedInput = parseFloat(input);
       if (isNaN(parsedInput) || parsedInput <= 0 || commission <= 0) {
         setMaxCommissionFunction(0);
@@ -25,7 +38,7 @@ export function useDebouncedFormInputs({ commission, maxSupply }: any) {
   );
 
   const debouncedPercent = useCallback(
-    debounce((input: any, setCommissionFunction: any, maxPercentage = 100) => {
+    debounce((input: string, setCommissionFunction: NumberSetter, maxPercentage = 100) => {
       let parsedInput = parseFloat(input);
       if (isNaN(parsedInput) || parsedInput <= 0) {
         setCommissionFunction(0);

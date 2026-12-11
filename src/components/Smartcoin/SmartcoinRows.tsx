@@ -1,9 +1,86 @@
+import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { humanReadableFloat } from "@/lib/common.ts";
+import type {
+  AssetBitassetData,
+  CallOrder,
+  ObjectId,
+  PriceFeed,
+  SettleOrder,
+  Timestamp,
+} from "@/types/chain";
+import type { OrderBookRow } from "@/nanoeffects/src/common";
+
+/** Asset summary row from the market-data collection (id, symbol, issuer, precision). */
+interface MarketAssetSummary {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** A call order as returned by `get_call_orders`; the chain may include the BSIP-77 target ratio. */
+interface MarginPosition extends CallOrder {
+  target_collateral_ratio?: number;
+}
+
+/** A price feed with its BSIP-77 initial collateral ratio. */
+interface PriceFeedWithIcr extends PriceFeed {
+  initial_collateral_ratio: number;
+}
+
+/** `asset_bitasset_data_object.feeds`: account id -> [publication time, feed]. */
+type FeedEntry = [ObjectId, [Timestamp, PriceFeedWithIcr]];
+
+/** Bitasset data with `feeds` typed after the C++ `flat_map<account_id_type, pair<time_point_sec, price_feed_with_icr>>`. */
+interface SmartcoinBitassetData extends Omit<AssetBitassetData, "feeds"> {
+  feeds: FeedEntry[];
+}
+
+/** Settle order with the legacy display fields this row reads (absent from `settle_order_object`). */
+type SettlementOrder = SettleOrder & {
+  account_id_type?: string;
+  asset?: string;
+  time_point_sec?: string;
+};
+
+interface MarginPositionRowProps {
+  index: number;
+  style: CSSProperties;
+  assetCallOrders: MarginPosition[];
+  parsedCollateralAsset: MarketAssetSummary;
+  parsedAsset: MarketAssetSummary;
+  currentFeedSettlementPrice: number;
+}
+
+interface OrderRowProps {
+  index: number;
+  style: CSSProperties;
+  activeOrderTab: string;
+  buyOrders: OrderBookRow[];
+  sellOrders: OrderBookRow[];
+  parsedAsset: MarketAssetSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+}
+
+interface SettlementRowProps {
+  index: number;
+  style: CSSProperties;
+  assetSettleOrders: SettlementOrder[];
+}
+
+interface PriceFeedRowProps {
+  index: number;
+  style: CSSProperties;
+  finalBitasset: SmartcoinBitassetData;
+  parsedAsset: MarketAssetSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+}
 
 // @lat: [[ui-components#Smartcoin detail components]]
-export function timeAgo(dateString: any, t: any) {
+export function timeAgo(dateString: string, t: TFunction) {
   const date = new Date(dateString);
   const now = new Date();
   const diffInMilliseconds = now.getTime() - date.getTime();
@@ -20,14 +97,14 @@ export function timeAgo(dateString: any, t: any) {
 }
 
 // @lat: [[ui-components#Smartcoin detail components]]
-export function MarginPositionRow({ index, style, assetCallOrders, parsedCollateralAsset, parsedAsset, currentFeedSettlementPrice }: any) {
+export function MarginPositionRow({ index, style, assetCallOrders, parsedCollateralAsset, parsedAsset, currentFeedSettlementPrice }: MarginPositionRowProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const res = assetCallOrders[index];
   const collateralAmount = humanReadableFloat(
-    res.collateral,
+    res.collateral as number,
     parsedCollateralAsset.p
   );
-  const debtAmount = humanReadableFloat(res.debt, parsedAsset.p);
+  const debtAmount = humanReadableFloat(res.debt as number, parsedAsset.p);
 
   const tcr = res.target_collateral_ratio
     ? `${res.target_collateral_ratio / 10}%`
@@ -70,10 +147,10 @@ export function MarginPositionRow({ index, style, assetCallOrders, parsedCollate
 }
 
 // @lat: [[ui-components#Smartcoin detail components]]
-export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, parsedAsset, parsedCollateralAsset }: any) {
-  let reference;
-  let res;
-  let precision;
+export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, parsedAsset, parsedCollateralAsset }: OrderRowProps) {
+  let reference: OrderBookRow[];
+  let res: OrderBookRow | undefined;
+  let precision: number;
   if (activeOrderTab === "buy") {
     reference = buyOrders;
     res = buyOrders[index];
@@ -98,8 +175,8 @@ export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, 
       <div className="col-span-1 truncate">
         {reference
           .slice(0, index + 1)
-          .map((x: any) => parseFloat(x.base))
-          .reduce((acc: any, curr: any) => acc + curr, 0)
+          .map((x) => parseFloat(x.base))
+          .reduce((acc, curr) => acc + curr, 0)
           .toFixed(precision)}
       </div>
     </div>
@@ -107,7 +184,7 @@ export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, 
 }
 
 // @lat: [[ui-components#Smartcoin detail components]]
-export function SettlementRow({ index, style, assetSettleOrders }: any) {
+export function SettlementRow({ index, style, assetSettleOrders }: SettlementRowProps) {
   let res = assetSettleOrders[index];
   return (
     <div className="grid grid-cols-3 md:grid-cols-6 items-center gap-1 rounded-md px-1 font-mono tabular-nums text-[13px] hover:bg-accent/40 transition-colors" style={style}>
@@ -119,7 +196,7 @@ export function SettlementRow({ index, style, assetSettleOrders }: any) {
 }
 
 // @lat: [[ui-components#Smartcoin detail components]]
-export function PriceFeedRow({ index, style, finalBitasset, parsedAsset, parsedCollateralAsset }: any) {
+export function PriceFeedRow({ index, style, finalBitasset, parsedAsset, parsedCollateralAsset }: PriceFeedRowProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   let res = finalBitasset.feeds[index];
   const userID = res[0];
@@ -129,20 +206,20 @@ export function PriceFeedRow({ index, style, finalBitasset, parsedAsset, parsedC
   const coreExchangeRate = (
     1 /
     (humanReadableFloat(
-      feedObj.core_exchange_rate.base.amount,
+      feedObj.core_exchange_rate.base.amount as number,
       parsedAsset.p
     ) /
       humanReadableFloat(
-        feedObj.core_exchange_rate.quote.amount,
+        feedObj.core_exchange_rate.quote.amount as number,
         parsedCollateralAsset.p
       ))
   ).toFixed(parsedCollateralAsset.p);
 
   const feedPrice = (
     1 /
-    (humanReadableFloat(feedObj.settlement_price.base.amount, parsedAsset.p) /
+    (humanReadableFloat(feedObj.settlement_price.base.amount as number, parsedAsset.p) /
       humanReadableFloat(
-        feedObj.settlement_price.quote.amount,
+        feedObj.settlement_price.quote.amount as number,
         parsedCollateralAsset.p
       ))
   ).toFixed(parsedCollateralAsset.p);

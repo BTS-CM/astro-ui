@@ -1,4 +1,4 @@
-import { useForm } from "react-hook-form";
+import type { UseFormReturn } from "react-hook-form";
 import { LockOpen2Icon } from "@radix-ui/react-icons";
 import { Landmark } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -17,8 +17,20 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+/**
+ * Fields the placeholder form declares. Only `account` is registered by the
+ * owning form hook; the rest are read-only placeholders, so the values map is
+ * kept open instead of claiming they exist.
+ */
+export type PlaceholderFormValues = Record<string, unknown>;
+
+interface PlaceholderFormProps {
+  form: UseFormReturn<PlaceholderFormValues>;
+  ratioValue: number;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
-export default function PlaceholderForm({ form, ratioValue }: any) {
+export default function PlaceholderForm({ form, ratioValue }: PlaceholderFormProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (
@@ -235,7 +247,7 @@ export default function PlaceholderForm({ form, ratioValue }: any) {
                       <span className="col-span-11">
                         <Input
                           value={ratioValue}
-                          placeholder={ratioValue}
+                          placeholder={ratioValue as unknown as string}
                           className="mb-3 border-[hsl(var(--accent-1)/0.2)] bg-card/60"
                           disabled
                           readOnly

@@ -5,12 +5,20 @@ import React, {
   useSyncExternalStore,
   memo,
 } from "react";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { Activity } from "lucide-react";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { copyToClipboard } from "@/lib/common.ts";
 
@@ -61,12 +69,62 @@ import btsAllAssets from "@/data/bitshares/allAssets.json";
 import testAllAssets from "@/data/bitshares_testnet/allAssets.json";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createAccountActivityStore } from "@/nanoeffects/AccountActivity.ts";
+import { createAccountActivityStore, type AccountActivityEntry } from "@/nanoeffects/AccountActivity.ts";
 import {
   createUsernameStore,
   createObjectStore,
 } from "@/nanoeffects/Objects.ts";
 import DOMPurify from "dompurify";
+
+/** One reshaped activity row rendered in the list. */
+interface ActivityItem {
+  operation_history: {
+    op_object: Record<string, unknown>;
+    is_virtual?: boolean;
+  };
+  operation_type: number;
+  account_history: {
+    operation_id: string;
+  };
+  block_data: {
+    block_num: number;
+    block_time: string;
+  };
+}
+
+/** One beautified display row of an operation. */
+interface BeautifiedRow {
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+/** Compact asset entry used by the beautifier lookups. */
+interface CatalogAsset {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Resolved account object. */
+interface ResolvedAccount {
+  id: string;
+  name: string;
+}
+
+/** Subset of a nanoquery fetch result read here. */
+type FetchResult<T> = { data?: T | null; error?: unknown };
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+/** Row props for {@link RecentActivityRow}. */
+interface RecentActivityRowProps {
+  activity: ActivityItem[] | undefined;
+  opRowsById: Record<string, BeautifiedRow[]>;
+  buildingOps: boolean;
+  t: TFunction;
+  usr: CurrentUser;
+  currentNodeUrl: string;
+}
 
 // @lat: [[ui-components#Account and wallet components]]
 /**
@@ -74,14 +132,14 @@ import DOMPurify from "dompurify";
  * get_objects call (beetvault-style), merging results into the map.
  */
 async function fetchMissingAccountNames(
-  missingIds: any & { data?: any },
-  chain: any,
-  nodeUrl: any,
-  accountNameById: any
+  missingIds: string[],
+  chain: string,
+  nodeUrl: string,
+  accountNameById: Map<string, string>
 ) {
   if (!missingIds.length) return;
   try {
-    const store = createObjectStore([
+    const store = createObjectStore<ResolvedAccount[]>([
       chain || "bitshares",
       JSON.stringify(missingIds),
       nodeUrl || "",
@@ -89,14 +147,14 @@ async function fetchMissingAccountNames(
     // FetcherStore.fetch() resolves once ({data} or {error}) — no manual
     // subscribe/unsubscribe dance. Raced against a 10s fallback so a hung
     // fetch can't wedge the beautifier.
-    let timeoutId: any = null;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
     const timeout = new Promise((resolve) => {
       timeoutId = setTimeout(() => resolve(null), 10000);
     });
     const fetched = await Promise.race([
       store
         .fetch()
-        .then((r: any) => (r && r.data ? r.data : null))
+        .then((r: FetchResult<ResolvedAccount[]>) => (r && r.data ? r.data : null))
         .catch(() => null),
       timeout,
     ]).finally(() => {
@@ -109,7 +167,7 @@ async function fetchMissingAccountNames(
         }
       }
     }
-  } catch (e: any) {
+  } catch (e) {
     // Leave unresolved; callers fall back gracefully.
   }
 }
@@ -122,10 +180,10 @@ async function fetchMissingAccountNames(
  * reading `.accountName` of undefined) or when beautify produces no rows.
  */
 async function beautifyOperation(
-  opObject: any,
-  opType: any,
-  accountNameById: any,
-  assetById: any
+  opObject: Record<string, unknown>,
+  opType: number,
+  accountNameById: Map<string, string>,
+  assetById: Map<string, CatalogAsset>
 ) {
   const { accountsToFetch, assetsToFetch } = await extractObjects(opObject);
   const unresolvedAccounts = (accountsToFetch || []).filter(
@@ -138,7 +196,7 @@ async function beautifyOperation(
   });
   const assetResultsForOp = (assetsToFetch || [])
     .map((id) => assetById.get(id))
-    .filter(Boolean);
+    .filter(Boolean) as CatalogAsset[];
   const relevantOperationType = (operationTypes || []).find(
     (o) => o.id === opType
   );
@@ -156,16 +214,16 @@ async function beautifyOperation(
         relevantOperationType || {
           method: opKeyFallback || `operation_${opType}`,
         }
-      )) || {};
+      )) || {} as Awaited<ReturnType<typeof beautify>>;
     return Array.isArray(beautified) ? beautified : beautified.rows || [];
-  } catch (e: any) {
+  } catch (e) {
     console.debug("beautify failed for op type", opType, e);
     return [];
   }
 }
 
-const RecentActivityRow = memo(function RecentActivityRow({ index, style, activity, opRowsById, buildingOps, t, usr, currentNodeUrl }: any) {
-  const activityItem = activity[index];
+const RecentActivityRow = memo(function RecentActivityRow({ index, style, activity, opRowsById, buildingOps, t, usr, currentNodeUrl }: RowComponentProps<RecentActivityRowProps>) {
+  const activityItem = activity![index];
   if (!activityItem) return null;
   const expirationDate = new Date(activityItem.block_data?.block_time);
   const now = new Date();
@@ -194,12 +252,13 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
   }, [activityItem?.operation_type]);
 
   const feeDisplay = useMemo(() => {
-    const fee = activityItem?.operation_history?.op_object?.fee;
+    const fee = activityItem?.operation_history?.op_object?.fee as
+      | { amount?: unknown; asset_id?: string }
+      | undefined;
     if (!fee || typeof fee.amount !== "number" || !fee.asset_id) return "-";
 
-    const allAssets =
-      usr?.chain === "bitshares" ? btsAllAssets : testAllAssets;
-    const asset = (allAssets || []).find((a: any) => a?.id === fee.asset_id);
+    const allAssets = usr?.chain === "bitshares" ? btsAllAssets as CatalogAsset[] : testAllAssets as CatalogAsset[];
+    const asset = (allAssets || []).find((a) => a?.id === fee.asset_id);
 
     const precision = asset?.precision ?? 0;
     const symbol = asset?.symbol ?? fee.asset_id;
@@ -222,7 +281,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
   const bulkRows = (opId != null && opRowsById[opId]) || [];
 
   const [aboutOpen, setAboutOpen] = useState(false);
-  const [aboutRows, setAboutRows] = useState<any>(null);
+  const [aboutRows, setAboutRows] = useState<BeautifiedRow[] | null>(null);
   const [aboutLoading, setAboutLoading] = useState(false);
 
   // react-window recycles row components for different items while scrolling,
@@ -246,17 +305,16 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
         const opObject = activityItem.operation_history.op_object;
         const opType = activityItem.operation_type;
         const { accountsToFetch } = await extractObjects(opObject);
-        const accountNameById = new Map();
+        const accountNameById = new Map<string, string>();
         await fetchMissingAccountNames(
           accountsToFetch || [],
           usr?.chain,
           currentNodeUrl,
           accountNameById
         );
-        const catalog =
-          usr?.chain === "bitshares" ? btsAllAssets : testAllAssets;
+        const catalog = usr?.chain === "bitshares" ? btsAllAssets as CatalogAsset[] : testAllAssets as CatalogAsset[];
         const assetById = new Map(
-          (catalog || []).map((a: any) => [
+          (catalog || []).map((a) => [
             a.id,
             { id: a.id, symbol: a.symbol, precision: a.precision },
           ])
@@ -268,7 +326,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
           assetById
         );
         if (!cancelled) setAboutRows(rows);
-      } catch (e: any) {
+      } catch (e) {
         if (!cancelled) setAboutRows([]);
       } finally {
         if (!cancelled) setAboutLoading(false);
@@ -304,7 +362,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
         2
       );
     }
-    const lines = effectiveRows.map((row: any) => {
+    const lines = effectiveRows.map((row) => {
       const template = t(
         `Beautification:${beautificationMethod}.rows.${row.key}`,
         { defaultValue: row.key }
@@ -327,7 +385,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
     beautificationMethod,
   ]);
 
-  const sanitizeAndDecode = (input: any) => {
+  const sanitizeAndDecode = (input: unknown) => {
     if (input === null || input === undefined) return "";
     if (typeof document === "undefined") return String(input).slice(0, 2000);
     try {
@@ -339,7 +397,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
       const textarea = document.createElement("textarea");
       textarea.textContent = sanitized;
       return textarea.value;
-    } catch (e: any) {
+    } catch (e) {
       return "";
     }
   };
@@ -359,7 +417,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                 <Badge variant="default" className="cursor-pointer">
                   {opMethod
                     ? t(`Activity:${opMethod}.title`)
-                    : (opTypes as any)[activityItem?.operation_type?.toString()]}
+                    : opTypes[activityItem?.operation_type?.toString() as unknown as keyof typeof opTypes]}
                 </Badge>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[560px] bg-card">
@@ -392,7 +450,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                             opRowsById[
                               activityItem.account_history?.operation_id
                             ] || []
-                          ).map((row: any, i: any) => (
+                          ).map((row, i) => (
                             <div key={`${opId}-${row.key}-${i}`} className="text-sm">
                               {sanitizeAndDecode(
                                 t(
@@ -431,7 +489,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                 <Badge variant="default" className="cursor-pointer">
                   {opMethod
                     ? t(`Activity:${opMethod}.title`)
-                    : (opTypes as any)[activityItem?.operation_type?.toString()]}
+                    : opTypes[activityItem?.operation_type?.toString() as unknown as keyof typeof opTypes]}
                 </Badge>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[560px] bg-card">
@@ -464,7 +522,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                             opRowsById[
                               activityItem.account_history?.operation_id
                             ] || []
-                          ).map((row: any, i: any) => (
+                          ).map((row, i) => (
                             <div key={`${opId}-${row.key}-${i}`} className="text-sm">
                               {sanitizeAndDecode(
                                 t(
@@ -518,7 +576,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                 <Badge variant="default" className="cursor-pointer">
                   {opMethod
                     ? t(`Activity:${opMethod}.title`)
-                    : (opTypes as any)[activityItem?.operation_type?.toString()]}
+                    : opTypes[activityItem?.operation_type?.toString() as unknown as keyof typeof opTypes]}
                 </Badge>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[560px] bg-card">
@@ -551,7 +609,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                             opRowsById[
                               activityItem.account_history?.operation_id
                             ] || []
-                          ).map((row: any, i: any) => (
+                          ).map((row, i) => (
                             <div key={`${opId}-${row.key}-${i}`} className="text-sm">
                               {sanitizeAndDecode(
                                 t(
@@ -689,7 +747,9 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
       </Card>
     </div>
   );
-});
+}) as unknown as (
+  props: RowComponentProps<RecentActivityRowProps>
+) => React.ReactElement | null;
 
 // @lat: [[ui-components#Account and wallet components]]
 export default function PortfolioRecentActivity() {
@@ -697,7 +757,8 @@ export default function PortfolioRecentActivity() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -712,23 +773,23 @@ export default function PortfolioRecentActivity() {
   useInitCache(_chain ?? "bitshares", []);
 
   const [activityCounter, setActivityCounter] = useState(0);
-  const [activity, setActivity] = useState<any>();
+  const [activity, setActivity] = useState<ActivityItem[]>();
   const [activityLoading, setActivityLoading] = useState(false);
 
   const [buildingOps, setBuildingOps] = useState(false);
-  const [opRowsById, setOpRowsById] = useState<any>({});
+  const [opRowsById, setOpRowsById] = useState<Record<string, BeautifiedRow[]>>({});
   useEffect(() => {
     async function fetchUserHistory() {
       if (usr && usr.id) {
-        const userHistoryStore = createAccountActivityStore([usr.id]);
-        userHistoryStore.subscribe(({data, error, loading}: any) => {
+        const userHistoryStore = createAccountActivityStore<AccountActivityEntry[]>([usr.id]);
+        userHistoryStore.subscribe(({data, error, loading}) => {
           setActivityLoading(Boolean(loading));
           if (data && !error && !loading) {
             // Reshape the ES-based activity payload into the legacy shape the
             // rendering code expects.
-            const reshaped = (data || []).map((a: any) => ({
+            const reshaped: ActivityItem[] = (data || []).map((a) => ({
               operation_history: {
-                op_object: a.op?.[1] ?? {},
+                op_object: a.op?.[1] as Record<string, unknown> ?? {},
                 is_virtual: a.is_virtual,
               },
               operation_type: a.op?.[0] ?? 0,
@@ -753,10 +814,10 @@ export default function PortfolioRecentActivity() {
     fetchUserHistory();
   }, [usr, activityCounter]);
 
-  const [allAccounts, setAllAccounts] = useState<any[]>([]);
-  const [accountIDs, setAccountIDs] = useState<any[]>([]);
-  const [assetIDs, setAssetIDs] = useState<any[]>([]);
-  const [assetResults, setAssetResults] = useState<any[]>([]);
+  const [allAccounts, setAllAccounts] = useState<ResolvedAccount[]>([]);
+  const [accountIDs, setAccountIDs] = useState<string[]>([]);
+  const [assetIDs, setAssetIDs] = useState<string[]>([]);
+  const [assetResults, setAssetResults] = useState<CatalogAsset[]>([]);
   // Prefetch all account names (and prep asset catalog) once activity is loaded
   useEffect(() => {
     async function prefetchAllDetails() {
@@ -765,7 +826,7 @@ export default function PortfolioRecentActivity() {
       try {
         // Gather all account and asset ids across all operations
         const results = await Promise.all(
-          activity.map((item: any) =>
+          activity.map((item) =>
             extractObjects(item.operation_history.op_object)
           )
         );
@@ -784,28 +845,27 @@ export default function PortfolioRecentActivity() {
         );
         setAssetIDs(allAssetIds);
 
-        const _assets =
-          usr.chain === "bitshares" ? btsAllAssets : testAllAssets;
+        const _assets = usr.chain === "bitshares" ? btsAllAssets as CatalogAsset[] : testAllAssets as CatalogAsset[];
 
         const assetResults = allAssetIds.map((id) =>
-          _assets.find((a: any) => a.id === id)
+          _assets.find((a) => a.id === id)
         );
-        setAssetResults(assetResults);
+        setAssetResults(assetResults as CatalogAsset[]);
 
-        const accStore = createObjectStore([
+        const accStore = createObjectStore<ResolvedAccount[]>([
           usr.chain,
           JSON.stringify(allAccountIds),
           currentNodeUrl || "",
         ]);
 
-        accStore.subscribe(({data}: any) => {
+        accStore.subscribe(({data}: { data?: ResolvedAccount[] & { error?: unknown; loading?: unknown } }) => {
           if (data && !data.error && !data.loading) {
             setAllAccounts(data);
           } else if (data && data.error) {
             console.log("Error prefetching accounts:", data.error);
           }
         });
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
       }
     }
@@ -835,7 +895,7 @@ export default function PortfolioRecentActivity() {
 
         // Beetvault-style: resolve every referenced account before
         // beautifying, in a single batched get_objects call.
-        const wantedAccountIds = new Set();
+        const wantedAccountIds = new Set<string>();
         for (const item of activity) {
           try {
             const { accountsToFetch } = await extractObjects(
@@ -844,7 +904,7 @@ export default function PortfolioRecentActivity() {
             (accountsToFetch || []).forEach((id) => {
               if (!accountNameById.has(id)) wantedAccountIds.add(id);
             });
-          } catch (e: any) {
+          } catch (e) {
             // Ignore; per-item beautification falls back gracefully below.
           }
         }
@@ -856,7 +916,7 @@ export default function PortfolioRecentActivity() {
         );
 
         const entries = await Promise.all(
-          activity.map(async (item: any) => {
+          activity.map(async (item) => {
             const operationObject = item.operation_history?.op_object;
             const operationType = item.operation_type;
             const opId = item.account_history?.operation_id;
@@ -868,15 +928,15 @@ export default function PortfolioRecentActivity() {
                 accountNameById,
                 assetById
               );
-              return [opId, rows];
-            } catch (e: any) {
+              return [opId, rows] as [string, BeautifiedRow[]];
+            } catch (e) {
               console.debug("beautify failed for op", opId, e);
-              return [opId, []];
+              return [opId, []] as [string, BeautifiedRow[]];
             }
           })
         );
 
-        const map: any = {};
+        const map: Record<string, BeautifiedRow[]> = {};
         for (const [opId, rows] of entries) {
           map[opId] = rows;
         }

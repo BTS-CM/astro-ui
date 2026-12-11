@@ -22,16 +22,32 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 
 // @lat: [[ui-components#Governance components]]
+interface WitnessData {
+  id: string;
+  url: string;
+  signing_key: string;
+}
+
+interface CommitteeData {
+  id: string;
+  url: string;
+}
+
+interface GovernanceActionsProps {
+  _globalParamsBTS?: unknown;
+  _globalParamsTEST?: unknown;
+}
+
 /**
  * GovernanceActions component enables users to register or update their
  * status as a Bitshares witness or committee member.
  */
-export default function GovernanceActions(properties: any) {
+export default function GovernanceActions(properties: GovernanceActionsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -57,8 +73,8 @@ export default function GovernanceActions(properties: any) {
   const [newCommitteeUrl, setNewCommitteeUrl] = useState("");
 
   // State to track existing witness/committee status
-  const [witnessData, setWitnessData] = useState<any>(null);
-  const [committeeData, setCommitteeData] = useState<any>(null);
+  const [witnessData, setWitnessData] = useState<WitnessData | null>(null);
+  const [committeeData, setCommitteeData] = useState<CommitteeData | null>(null);
 
   // State for deeplink dialogs
   const [showWitnessCreateDialog, setShowWitnessCreateDialog] = useState(false);
@@ -73,13 +89,13 @@ export default function GovernanceActions(properties: any) {
     if (!usr || !usr.id || !currentNodeUrl) return;
 
     async function fetchWitnessAndCommittee() {
-      const witnessStore = createObjectStore([
+      const witnessStore = createObjectStore<WitnessData[]>([
         usr.chain,
         JSON.stringify([`1.6.${usr.id.split(".")[2]}`]), // Assuming witness ID format 1.6.x from account ID 1.2.x
         currentNodeUrl,
       ]);
 
-      witnessStore.subscribe(({data, error, loading}: any) => {
+      witnessStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading && data[0]) {
           setWitnessData(data[0]);
           setNewWitnessUrl(data[0].url); // Pre-fill update form
@@ -89,13 +105,13 @@ export default function GovernanceActions(properties: any) {
         }
       });
 
-      const committeeStore = createObjectStore([
+      const committeeStore = createObjectStore<CommitteeData[]>([
         usr.chain,
         JSON.stringify([`1.5.${usr.id.split(".")[2]}`]), // Assuming committee ID format 1.5.x from account ID 1.2.x
         currentNodeUrl,
       ]);
 
-      committeeStore.subscribe(({data, error, loading}: any) => {
+      committeeStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading && data[0]) {
           setCommitteeData(data[0]);
           setNewCommitteeUrl(data[0].url); // Pre-fill update form

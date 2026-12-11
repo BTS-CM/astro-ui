@@ -6,9 +6,16 @@ import React, {
   useCallback,
 } from "react";
 import { useStore } from "@nanostores/react";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps, type RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { Trophy, Copy } from "lucide-react";
@@ -44,10 +51,26 @@ import { humanReadableFloat } from "@/lib/common.ts";
 
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $currentUser } from "@/stores/users.ts";
-import { createTicketsStore } from "@/nanoeffects/Tickets.ts";
+import { createTicketsStore, type Ticket } from "@/nanoeffects/Tickets.ts";
+import type { ChainObject } from "@/types/chain";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { getObjects } from "@/nanoeffects/src/common";
 import { DialogTrigger } from "@radix-ui/react-dialog";
+
+/** One aggregated leaderboard row: account id plus ticket totals. */
+interface LeaderboardRow {
+  id: string;
+  amount: number;
+  tickets: string[];
+  percent: number;
+}
+
+/** Account object resolved from the chain for a leaderboard row. */
+interface ResolvedAccount extends ChainObject {
+  name?: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Governance components]]
 export default function TicketLeaderboard() {
@@ -55,7 +78,8 @@ export default function TicketLeaderboard() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -75,18 +99,18 @@ export default function TicketLeaderboard() {
     [chain]
   );
 
-  const [tickets, setTickets] = useState<any[]>([]);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
   useEffect(() => {
     // Auto-fetch some pages on mount for a quick snapshot
     async function fetchTickets() {
       if (chain === "bitshares" || chain === "bitshares_testnet") {
-        const store = createTicketsStore([
+        const store = createTicketsStore<Ticket[]>([
           chain,
           currentNodeUrl || "",
           0,
         ]);
 
-        store.subscribe(({data, error, loading}: any) => {
+        store.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setTickets(data);
           }
@@ -103,30 +127,30 @@ export default function TicketLeaderboard() {
     const filtered = tickets.filter(
       (x) =>
         x.target_type !== ChainTypes.ticket_type.liquid &&
-        x.current_type !== "liquid"
+        (x.current_type as number | string) !== "liquid"
     );
-    const tallies: any = {};
+    const tallies: Record<string, { amount: number; tickets: string[] }> = {};
     let sum = 0;
     for (let i = 0; i < filtered.length; i++) {
       const tk = filtered[i];
       const acct = tk.account;
-      let amt = parseInt(tk.amount?.amount ?? 0, 10);
+      let amt = parseInt(tk.amount?.amount as string ?? 0, 10);
       // apply boost
       switch (tk.target_type ?? tk.current_type) {
         case ChainTypes.ticket_type.lock_180_days:
-        case "lock_180_days":
+        case "lock_180_days" as unknown as number:
           amt *= 2;
           break;
         case ChainTypes.ticket_type.lock_360_days:
-        case "lock_360_days":
+        case "lock_360_days" as unknown as number:
           amt *= 4;
           break;
         case ChainTypes.ticket_type.lock_720_days:
-        case "lock_720_days":
+        case "lock_720_days" as unknown as number:
           amt *= 8;
           break;
         case ChainTypes.ticket_type.lock_forever:
-        case "lock_forever":
+        case "lock_forever" as unknown as number:
           amt *= 8;
           break;
         default:
@@ -138,7 +162,7 @@ export default function TicketLeaderboard() {
       tallies[acct].amount += hr;
       tallies[acct].tickets.push(tk.id);
     }
-    const rows = Object.entries(tallies).map(([id, v]: any) => ({
+    const rows: LeaderboardRow[] = Object.entries(tallies).map(([id, v]) => ({
       id,
       amount: v.amount,
       tickets: v.tickets,
@@ -148,10 +172,10 @@ export default function TicketLeaderboard() {
     return { rows, total: sum };
   }, [tickets]);
 
-  const [accounts, setAccounts] = useState<any>({});
+  const [accounts, setAccounts] = useState<Record<string, ResolvedAccount>>({});
   const [showTicketDialog, setShowTicketDialog] = useState(false);
-  const [activeTicketId, setActiveTicketId] = useState<any>(null);
-  const [activeTicketObj, setActiveTicketObj] = useState<any>(null);
+  const [activeTicketId, setActiveTicketId] = useState<string | null>(null);
+  const [activeTicketObj, setActiveTicketObj] = useState<Ticket | null>(null);
   useEffect(() => {
     async function fetchAccountsWS() {
       if (!leaderboard.rows.length) {
@@ -161,20 +185,20 @@ export default function TicketLeaderboard() {
       try {
         const nodeURL = currentNodeUrl || null;
         const ids = leaderboard.rows.map((r) => r.id);
-        const results = await getObjects(chain, ids, nodeURL);
-        const map: any = {};
+        const results = await getObjects<ResolvedAccount>(chain, ids, nodeURL);
+        const map: Record<string, ResolvedAccount> = {};
         for (const acc of results || []) {
           if (acc && acc.id) map[acc.id] = acc;
         }
         setAccounts(map);
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
       }
     }
     fetchAccountsWS();
   }, [leaderboard.rows, chain, currentNodeUrl]);
 
-  const LeaderboardRow = useCallback(({ index, style }: any) => {
+  const LeaderboardRow = useCallback(({ index, style }: RowComponentProps) => {
     const r = leaderboard.rows[index];
     if (!r) return null;
     const acc = accounts[r.id];
@@ -252,7 +276,7 @@ export default function TicketLeaderboard() {
                       {t("TicketsLeaderboard:th.tickets", "Tickets")}
                     </TableCell>
                     <TableCell>
-                      {r.tickets.map((tid: any) => (
+                      {r.tickets.map((tid) => (
                         <Badge
                           key={tid}
                           className="cursor-pointer border-[hsl(var(--accent-1)/0.2)] bg-[hsl(var(--accent-1)/0.1)] text-[hsl(var(--accent-1-fg))] dark:text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.2)] transition-colors mr-1"
@@ -361,7 +385,7 @@ export default function TicketLeaderboard() {
                           2
                         )
                       );
-                    } catch (e: any) {
+                    } catch (e) {
                       console.log(e);
                     }
                   }}

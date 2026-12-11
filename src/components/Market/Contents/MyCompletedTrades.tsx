@@ -7,8 +7,34 @@ import { TrendingDown, TrendingUp, Inbox } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
+import type { Asset, AssetAmount, Price } from "@/types/chain";
+
+/** `fill_order` operation payload from the account history feed. */
+interface FillOrderOperation {
+  pays: AssetAmount;
+  receives: AssetAmount;
+  fill_price: Price;
+  [key: string]: unknown;
+}
+
+/** One account-history entry wrapping a `fill_order`. */
+interface AccountHistoryRow {
+  op: [number, FillOrderOperation];
+  block_time: string;
+  [key: string]: unknown;
+}
+
+interface MyCompletedTradesProps {
+  type: "buy" | "sell";
+  usrHistory: AccountHistoryRow[] | null;
+  marketHistoryInProgress: boolean;
+  reset: () => void;
+  assetAData: Asset;
+  assetBData: Asset;
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MyCompletedTrades(properties: any) {
+export default function MyCompletedTrades(properties: MyCompletedTradesProps) {
   const {
     type,
     usrHistory,

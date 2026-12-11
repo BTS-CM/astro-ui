@@ -51,7 +51,10 @@ import {
   X,
 } from "lucide-react";
 
-import { createUserCustomAuthoritiesStore } from "@/nanoeffects/UserCustomAuthorities.ts";
+import {
+  createUserCustomAuthoritiesStore,
+  type UserCustomAuthority,
+} from "@/nanoeffects/UserCustomAuthorities.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
 import DeepLinkDialog from "@/components/common/DeepLinkDialog.tsx";
@@ -61,13 +64,47 @@ import {
   RestrictionBuilder,
   normalizeRestrictions,
 } from "@/components/CustomAuthorityRestrictions.tsx";
+import type { Authority } from "@/types/chain";
+
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+
+type AuthorityAction = "create" | "update" | "delete";
+
+/** Pair `[id, weight]` used by the account/key authority editors. */
+type AuthPair = [string, string | number];
+
+/** Loose shape of a chain restriction entry (nested arguments included). */
+interface RestrictionLike {
+  member_index?: number | string;
+  restriction_type?: number | string;
+  argument?: unknown;
+}
+
+/** Flat restriction row edited by the authority form. */
+interface RestrictionRow {
+  member_index: number;
+  restriction_type: number;
+  argument: unknown[];
+  extensions: never[];
+}
+
+interface BroadcastPayload {
+  trx: Record<string, unknown>;
+  opName: string;
+}
+
+interface ChosenAccount {
+  id: string;
+  name?: string;
+}
 
 // Virtual operations (flagged `// Virtual` in beautify.js) are produced by the
 // chain itself and can never be signed/authorized, so a custom authority cannot
 // target them. Exclude them from the operation type dropdown.
 const VIRTUAL_OP_TYPES = new Set([4, 42, 44, 46, 51, 53, 74]);
 
-const DEFAULT_AUTH = {
+const DEFAULT_AUTH: Authority = {
   weight_threshold: 1,
   account_auths: [],
   key_auths: [],
@@ -80,19 +117,19 @@ function nowUnix() {
 }
 
 // @lat: [[ui-components#Governance components]]
-function unixToInput(unix: any) {
+function unixToInput(unix: string | number | undefined) {
   if (!unix && unix !== 0) return "";
   const n = typeof unix === "string" ? Date.parse(unix) / 1000 : Number(unix);
   if (!Number.isFinite(n)) return "";
   const d = new Date(n * 1000);
-  const pad = (v: any) => String(v).padStart(2, "0");
+  const pad = (v: number) => String(v).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
     d.getHours()
   )}:${pad(d.getMinutes())}`;
 }
 
 // @lat: [[ui-components#Governance components]]
-function inputToUnix(value: any) {
+function inputToUnix(value: string) {
   if (!value) return 0;
   const ms = Date.parse(value);
   if (!Number.isFinite(ms)) return 0;
@@ -103,9 +140,9 @@ function inputToUnix(value: any) {
 // Chain restrictions already carry { member_index, restriction_type, argument }.
 // The builder rows use the same shape for flat comparisons, so we can seed
 // directly; nested arguments simply remain visible via the Advanced JSON view.
-function normalizeToRows(restrictions: any) {
+function normalizeToRows(restrictions: unknown): RestrictionRow[] {
   if (!Array.isArray(restrictions)) return [];
-  return restrictions.map((r) => ({
+  return (restrictions as RestrictionLike[]).map((r) => ({
     member_index: Number(r.member_index) || 0,
     restriction_type: Number(r.restriction_type) || 0,
     argument: Array.isArray(r.argument) ? r.argument : [7, ""],
@@ -115,11 +152,11 @@ function normalizeToRows(restrictions: any) {
 
 // @lat: [[ui-components#Governance components]]
 // account_auths / key_auths on-chain are arrays of [id, weight] tuples.
-function toAuthPairs(entries: any) {
-  return (entries || []).map((e: any) => {
-    if (Array.isArray(e)) return e;
+function toAuthPairs(entries: unknown): AuthPair[] {
+  return ((entries || []) as unknown[]).map((e) => {
+    if (Array.isArray(e)) return e as AuthPair;
     // { "1.2.x": 1 } style
-    const [k, v] = Object.entries(e)[0] || ["", 1];
+    const [k, v] = Object.entries(e as Record<string, unknown>)[0] || ["", 1];
     return [k, Number(v) || 1];
   });
 }
@@ -139,7 +176,7 @@ export default function CustomAuthorities() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   const _chain = useMemo(
     () => (usr && usr.chain ? usr.chain : "bitshares"),
@@ -148,18 +185,18 @@ export default function CustomAuthorities() {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const [authorities, setAuthorities] = useState<any>();
+  const [authorities, setAuthorities] = useState<UserCustomAuthority[]>();
   const [loading, setLoading] = useState(false);
   const [counter, setCounter] = useState(0);
 
-  const [action, setAction] = useState<any>(null);
-  const [selected, setSelected] = useState<any>(null);
-  const [broadcast, setBroadcast] = useState<any>(null);
+  const [action, setAction] = useState<AuthorityAction | null>(null);
+  const [selected, setSelected] = useState<UserCustomAuthority | null>(null);
+  const [broadcast, setBroadcast] = useState<BroadcastPayload | null>(null);
 
   useEffect(() => {
     if (usr && usr.id) {
-      const store = createUserCustomAuthoritiesStore([_chain, usr.id]);
-      const unsub = store.subscribe(({data, error, loading: l}: any) => {
+      const store = createUserCustomAuthoritiesStore<UserCustomAuthority[]>([_chain, usr.id]);
+      const unsub = store.subscribe(({data, error, loading: l}) => {
         setLoading(Boolean(l));
         if (data && !error && !l) {
           setAuthorities(data);
@@ -187,7 +224,7 @@ export default function CustomAuthorities() {
     setAuthorities(undefined);
     setLoading(true);
     if (usr && usr.id) {
-      const store = createUserCustomAuthoritiesStore([_chain, usr.id]);
+      const store = createUserCustomAuthoritiesStore<UserCustomAuthority[]>([_chain, usr.id]);
       store.invalidate();
     }
     setCounter((c) => c + 1);
@@ -251,7 +288,7 @@ export default function CustomAuthorities() {
 
         {hasAuthorities ? (
           <div className="grid grid-cols-1 gap-3">
-            {sorted.map((authority: any) => (
+            {sorted.map((authority) => (
               <AuthorityRow
                 key={authority.id}
                 authority={authority}
@@ -334,7 +371,7 @@ export default function CustomAuthorities() {
           usr={usr}
           t={t}
           onClose={() => setAction(null)}
-          onSubmit={(trx: any, opName: any) => {
+          onSubmit={(trx, opName) => {
             setAction(null);
             setBroadcast({ trx, opName });
           }}
@@ -347,7 +384,7 @@ export default function CustomAuthorities() {
           account={usr?.id}
           t={t}
           onClose={() => setAction(null)}
-          onConfirm={(trx: any) => {
+          onConfirm={(trx) => {
             setAction(null);
             setBroadcast({ trx, opName: "custom_authority_delete" });
           }}
@@ -360,7 +397,7 @@ export default function CustomAuthorities() {
           username={usr.username}
           usrChain={usr.chain}
           userID={usr.id}
-          dismissCallback={(open: any) => {
+          dismissCallback={(open: boolean) => {
             if (!open) {
               setBroadcast(null);
               refresh();
@@ -375,13 +412,19 @@ export default function CustomAuthorities() {
   );
 }
 
+interface AuthorityRowProps {
+  authority: UserCustomAuthority;
+  t: Translator;
+  onUpdate: () => void;
+  onDelete: () => void;
+}
+
 // @lat: [[ui-components#Governance components]]
-function AuthorityRow({ authority, t, onUpdate, onDelete }: any) {
+function AuthorityRow({ authority, t, onUpdate, onDelete }: AuthorityRowProps) {
   const restrictionCount = Array.isArray(authority.restrictions)
     ? authority.restrictions.length
     : 0;
-  const opLabel =
-    (opTypes as any)[authority.operation_type] ?? `#${authority.operation_type}`;
+  const opLabel = opTypes[authority.operation_type as keyof typeof opTypes] ?? `#${authority.operation_type}`;
 
   return (
     <div className={`${CARD_SHELL} group transition-all duration-200 ease-out hover:border-[hsl(var(--accent-1)/0.35)]`}>
@@ -447,8 +490,19 @@ function AuthorityRow({ authority, t, onUpdate, onDelete }: any) {
   );
 }
 
+interface AuthorityFormProps {
+  mode: "create" | "update";
+  authority: UserCustomAuthority | null;
+  account?: string;
+  chain: string;
+  usr: User;
+  t: Translator;
+  onClose: () => void;
+  onSubmit: (trx: Record<string, unknown>, opName: string) => void;
+}
+
 // @lat: [[ui-components#Governance components]]
-function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSubmit }: any) {
+function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSubmit }: AuthorityFormProps) {
   const isUpdate = mode === "update";
 
   const [enabled, setEnabled] = useState(
@@ -479,10 +533,10 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
   // Structured restriction rows (see CustomAuthorityRestrictions.jsx).
   // On create, seed from the target authority's restrictions (usually none);
   // on update, restrictions_to_add starts empty.
-  const [restrictions, setRestrictions] = useState(() =>
+  const [restrictions, setRestrictions] = useState<RestrictionRow[]>(() =>
     isUpdate ? [] : normalizeToRows(authority?.restrictions)
   );
-  const [restrictionsRemove, setRestrictionsRemove] = useState<any[]>([]);
+  const [restrictionsRemove, setRestrictionsRemove] = useState<number[]>([]);
 
   const [showAccountSearch, setShowAccountSearch] = useState(false);
   const [error, setError] = useState("");
@@ -498,10 +552,10 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
     []
   );
 
-  const buildAuth = () => ({
+  const buildAuth = (): Authority => ({
     weight_threshold: Number(weightThreshold) || 1,
-    account_auths: accountAuths.map(([id, w]: any) => [id, Number(w) || 1]),
-    key_auths: keyAuths.map(([k, w]: any) => [k, Number(w) || 1]),
+    account_auths: accountAuths.map<[string, number]>(([id, w]) => [id, Number(w) || 1]),
+    key_auths: keyAuths.map<[string, number]>(([k, w]) => [k, Number(w) || 1]),
     address_auths: [],
   });
 
@@ -528,7 +582,7 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
 
     const trx = {
       account,
-      authority_to_update: authority.id,
+      authority_to_update: authority!.id,
       new_enabled: enabled,
       new_valid_from: inputToUnix(validFrom),
       new_valid_to: inputToUnix(validTo),
@@ -687,7 +741,7 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
               </div>
               {accountAuths.length ? (
                 <div className="space-y-1.5">
-                  {accountAuths.map(([id, weight]: any, idx: any) => (
+                  {accountAuths.map(([id, weight], idx) => (
                     <div
                       key={`${id}-${idx}`}
                       className="flex items-center gap-2 rounded-lg border border-border bg-card/60 px-2 py-1.5"
@@ -718,7 +772,7 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
                         className="h-7 w-7 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))]"
                         onClick={() =>
                           setAccountAuths(
-                            accountAuths.filter((_: any, i: any) => i !== idx)
+                            accountAuths.filter((_, i) => i !== idx)
                           )
                         }
                       >
@@ -753,7 +807,7 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
               </div>
               {keyAuths.length ? (
                 <div className="space-y-1.5">
-                  {keyAuths.map(([k, weight]: any, idx: any) => (
+                  {keyAuths.map(([k, weight], idx) => (
                     <div
                       key={idx}
                       className="flex items-center gap-2 rounded-lg border border-border bg-card/60 px-2 py-1.5"
@@ -785,7 +839,7 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
                         variant="ghost"
                         className="h-7 w-7 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))]"
                         onClick={() =>
-                          setKeyAuths(keyAuths.filter((_: any, i: any) => i !== idx))
+                          setKeyAuths(keyAuths.filter((_, i) => i !== idx))
                         }
                       >
                         <X className="h-3.5 w-3.5" />
@@ -850,10 +904,10 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
             <AccountSearch
               chain={chain}
               excludedUsers={[]}
-              setChosenAccount={(acct: any) => {
+              setChosenAccount={(acct: ChosenAccount) => {
                 if (acct && acct.id) {
-                  setAccountAuths((prev: any) =>
-                    prev.some(([id]: any) => id === acct.id)
+                  setAccountAuths((prev) =>
+                    prev.some(([id]) => id === acct.id)
                       ? prev
                       : [...prev, [acct.id, 1]]
                   );
@@ -868,15 +922,22 @@ function AuthorityForm({ mode, authority, account, chain, usr, t, onClose, onSub
   );
 }
 
+interface RemoveRestrictionsProps {
+  authority: UserCustomAuthority | null;
+  selected: number[];
+  onChange: (next: number[]) => void;
+  t: Translator;
+}
+
 // @lat: [[ui-components#Governance components]]
-function RemoveRestrictions({ authority, selected, onChange, t }: any) {
-  const existing = Array.isArray(authority?.restrictions)
-    ? authority.restrictions
+function RemoveRestrictions({ authority, selected, onChange, t }: RemoveRestrictionsProps) {
+  const existing: RestrictionLike[] = Array.isArray(authority?.restrictions)
+    ? (authority.restrictions as RestrictionLike[])
     : [];
 
-  const toggle = (idx: any) => {
+  const toggle = (idx: number) => {
     if (selected.includes(idx)) {
-      onChange(selected.filter((i: any) => i !== idx));
+      onChange(selected.filter((i) => i !== idx));
     } else {
       onChange([...selected, idx]);
     }
@@ -892,7 +953,7 @@ function RemoveRestrictions({ authority, selected, onChange, t }: any) {
       </div>
       {existing.length ? (
         <div className="space-y-1.5">
-          {existing.map((r: any, idx: any) => {
+          {existing.map((r, idx) => {
             const isSel = selected.includes(idx);
             return (
               <button
@@ -910,7 +971,7 @@ function RemoveRestrictions({ authority, selected, onChange, t }: any) {
                 </span>
                 <span className="font-mono text-[11px] text-foreground/80 flex-1 truncate">
                   {t("CustomAuthorities:func." +
-                    ((RESTRICTION_FUNC_KEYS as any)[Number(r.restriction_type)] ??
+                    (RESTRICTION_FUNC_KEYS[Number(r.restriction_type) as keyof typeof RESTRICTION_FUNC_KEYS] ??
                       r.restriction_type))}
                   {" · "}
                   {t("CustomAuthorities:memberIndexShort", {
@@ -949,10 +1010,17 @@ const RESTRICTION_FUNC_KEYS = {
   12: "variant_assert",
 };
 
+interface DeleteDialogProps {
+  authority: UserCustomAuthority;
+  account?: string;
+  t: Translator;
+  onClose: () => void;
+  onConfirm: (trx: Record<string, unknown>) => void;
+}
+
 // @lat: [[ui-components#Governance components]]
-function DeleteDialog({ authority, account, t, onClose, onConfirm }: any) {
-  const opLabel =
-    (opTypes as any)[authority.operation_type] ?? `#${authority.operation_type}`;
+function DeleteDialog({ authority, account, t, onClose, onConfirm }: DeleteDialogProps) {
+  const opLabel = opTypes[authority.operation_type as keyof typeof opTypes] ?? `#${authority.operation_type}`;
   return (
     <Dialog
       open

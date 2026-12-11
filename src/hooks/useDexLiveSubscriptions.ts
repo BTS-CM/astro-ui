@@ -9,6 +9,9 @@ import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
 import chain_store from "@/bts/chain/ChainStore";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainObject } from "@/bts/chain/ChainStore";
+import type { ChainConfigMap } from "@/nanoeffects/src/common";
+import type { LiveMarketData } from "@/nanoeffects/DexLiveOrderBook";
 
 export interface UseDexLiveOptions {
   chain: string;
@@ -28,7 +31,7 @@ function resetConnections() {
     Apis.destroy().catch(() => {});
     try {
       chain_store.clearCache();
-      (chain_store as any).subscribed = false;
+      chain_store.subscribed = false;
     } catch {}
   } catch {}
 }
@@ -45,6 +48,14 @@ function useDexReconnect() {
 
 const DISCONNECT_STALE_MS = 10000; // 10s without any block/orderbook update => Disconnected (matches footer ⚠️)
 
+/** 2.1.0 dynamic global properties as read from the cache (head fields). */
+interface CachedHeadObject extends ChainObject {
+  head_block_number?: number;
+  block_number?: number;
+  head_block_num?: number;
+  blockNumber?: number;
+}
+
 // @lat: [[data-layer#React hooks]]
 export function useDexOrderBookLive(options: UseDexLiveOptions) {
   const {
@@ -56,19 +67,29 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
     limit = 50,
     enabled = true,
   } = options;
-  const [bids, setBids] = useState<any[] | null>(null);
-  const [asks, setAsks] = useState<any[] | null>(null);
+  const [bids, setBids] = useState<LiveMarketData["bids"] | null>(null);
+  const [asks, setAsks] = useState<LiveMarketData["asks"] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
   const [blockNumber, setBlockNumber] = useState<number | null>(null);
   // market slice setters - declared before effects so onUpdate can reference them
-  const [balances, setBalancesSafe] = useState<any[] | null>(null);
-  const [marketHistory, setMarketHistorySafe] = useState<any[] | null>(null);
-  const [usrLimitOrders, setUsrLimitOrdersSafe] = useState<any[] | null>(null);
-  const [usrTrades, setUsrTradesSafe] = useState<any[] | null>(null);
-  const [ticker, setTickerSafe] = useState<any | null>(null);
+  const [balances, setBalancesSafe] = useState<
+    LiveMarketData["balances"] | null
+  >(null);
+  const [marketHistory, setMarketHistorySafe] = useState<
+    LiveMarketData["marketHistory"] | null
+  >(null);
+  const [usrLimitOrders, setUsrLimitOrdersSafe] = useState<
+    LiveMarketData["accountLimitOrders"] | null
+  >(null);
+  const [usrTrades, setUsrTradesSafe] = useState<
+    LiveMarketData["usrTrades"] | null
+  >(null);
+  const [ticker, setTickerSafe] = useState<LiveMarketData["ticker"] | null>(
+    null
+  );
   const [historyAvailable, setHistoryAvailableSafe] = useState(true);
   const { reconnectNonce, attemptReconnect } = useDexReconnect();
   const unsubRef = useRef<(() => Promise<void>) | null>(null);
@@ -86,7 +107,7 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
     isSubscribedRef.current = isSubscribed;
   }, [isSubscribed]);
 
-  const handleFailure = (e: any) => {
+  const handleFailure = (e: unknown) => {
     failureCountRef.current += 1;
     console.log(`useDexOrderBookLive error attempt ${failureCountRef.current}`, e);
     if (failureCountRef.current >= 3) {
@@ -148,7 +169,7 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
     failureCountRef.current = 0;
     blockNumberRef.current = null;
 
-    const onUpdate = (data: any) => {
+    const onUpdate = (data: LiveMarketData) => {
       if (cancelled) return;
       const now = Date.now();
       setBids(data.bids ?? []);
@@ -169,7 +190,7 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
       failureCountRef.current = 0;
     };
 
-    const onError = (e: any) => {
+    const onError = (e: unknown) => {
       if (cancelled) return;
       handleFailure(e);
     };
@@ -195,7 +216,7 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
         onError(e);
       });
 
-    const isTestnet = (chains as any)[chain]?.testnet;
+    const isTestnet = (chains as ChainConfigMap)[chain]?.testnet;
 
     // Block heartbeat is ChainStore mainnet-only (footer). On testnet we
     // don't render the footer and must not touch ChainStore (REFERENCE_CODE
@@ -206,7 +227,11 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
       blockCallback = () => {
         if (cancelled) return;
         try {
-          const obj: any = chain_store.getObject("2.1.0");
+          const obj = chain_store.getObject("2.1.0") as
+            | CachedHeadObject
+            | true
+            | null
+            | undefined;
           if (obj && obj !== true) {
             const num = obj.head_block_number ?? obj.block_number ?? obj.head_block_num ?? obj.blockNumber;
             if (num && num !== blockNumberRef.current) {
@@ -294,9 +319,9 @@ export function useDexOrderBookLive(options: UseDexLiveOptions) {
 // @lat: [[data-layer#React hooks]]
 export function useDexAccountOrdersLive(options: UseDexLiveOptions) {
   const { chain, accountId, specificNode, enabled = true } = options;
-  const [orders, setOrders] = useState<any[] | null>(null);
+  const [orders, setOrders] = useState<ChainObject[] | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
   const [blockNumber, setBlockNumber] = useState<number | null>(null);
@@ -338,20 +363,20 @@ export function useDexAccountOrdersLive(options: UseDexLiveOptions) {
     setLoading(true);
     setError(null);
 
-    const onUpdate = (liveOrders: any[]) => {
+    const onUpdate = (liveOrders: ChainObject[]) => {
       if (cancelled) return;
       setOrders(liveOrders);
       setLastFetchAt(Date.now());
       setIsSubscribed(true);
       setLoading(false);
     };
-    const onError = (e: any) => {
+    const onError = (e: unknown) => {
       if (cancelled) return;
       setError(e);
       setLoading(false);
     };
 
-    const isTestnetOrders = (chains as any)[chain]?.testnet;
+    const isTestnetOrders = (chains as ChainConfigMap)[chain]?.testnet;
 
     // Block heartbeat is mainnet-only (footer hidden on testnet). Do not
     // touch ChainStore on testnet — subscribeAccountLimitOrders already
@@ -361,7 +386,11 @@ export function useDexAccountOrdersLive(options: UseDexLiveOptions) {
       blockCallback = () => {
         if (cancelled) return;
         try {
-          const obj: any = chain_store.getObject("2.1.0");
+          const obj = chain_store.getObject("2.1.0") as
+            | CachedHeadObject
+            | true
+            | null
+            | undefined;
           if (obj && obj !== true) {
             const num =
               obj.head_block_number ??

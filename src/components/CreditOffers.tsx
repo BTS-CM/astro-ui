@@ -7,15 +7,67 @@ import React, {
   memo,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style height/width props; they are still
+// forwarded to the root element at runtime, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 
-const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, foundAsset, assets, t, usr, onDeleteRequest }: any) {
+/** Asset summary entry from the asset snapshot collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Offer filter/sort controls. */
+interface OfferControls {
+  lendingAsset: string;
+  collateralAsset: string;
+  sort: string;
+}
+
+/** One option of a filter dropdown. */
+interface AssetOption {
+  value: string;
+  label: string;
+}
+
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type OfferWithOwner = CreditOfferWithOwner;
+
+/** Props of the shared offer card body. */
+interface CreditOffersCommonRowProps {
+  style: React.CSSProperties;
+  res: OfferWithOwner;
+  foundAsset: AssetSummary;
+  assets: AssetSummary[];
+  t: TranslateFn;
+  usr: CurrentUser;
+  onDeleteRequest: (id: string) => void;
+}
+
+/** Row props of the offer list. */
+interface CreditOffersRowProps extends Omit<CreditOffersCommonRowProps, "style" | "res" | "foundAsset"> {
+  offers: OfferWithOwner[];
+}
+
+const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, foundAsset, assets, t, usr, onDeleteRequest }: CreditOffersCommonRowProps) {
   const collateralSymbols =
     res.acceptable_collateral && res.acceptable_collateral.length
       ? res.acceptable_collateral
-          .map((asset: any) => asset[0])
-          .map((x: any) => assets.find((y: any) => y.id === x)?.symbol ?? x)
+          .map((asset) => asset[0])
+          .map((x) => assets.find((y) => y.id === x)?.symbol ?? x)
       : [];
   const visibleCollateral = collateralSymbols.slice(0, 5);
   const hiddenCollateralCount = collateralSymbols.length - visibleCollateral.length;
@@ -40,7 +92,7 @@ const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, 
               {t("CreditOffers:card.lending")}
               <b>
                 {` ${humanReadableFloat(
-                  res.current_balance,
+                  res.current_balance as number,
                   foundAsset.precision
                 )} ${foundAsset.symbol} (${res.asset_type})`}
               </b>
@@ -56,7 +108,7 @@ const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, 
           <div className="flex flex-wrap gap-1 mt-1">
             {assets && assets.length ? (
               <>
-                {visibleCollateral.map((symbol: any) => (
+                {visibleCollateral.map((symbol) => (
                   <span
                     key={`${res.id}-${symbol}`}
                     className="inline-flex items-center rounded-md border border-[hsl(var(--accent-1)/0.25)] bg-[hsl(var(--accent-1)/0.08)] px-1.5 py-0.5 text-[11px] font-medium text-foreground/80"
@@ -90,7 +142,7 @@ const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, 
             <div className="col-span-1">
               {t("CreditBorrow:common.min", {
                 amount: humanReadableFloat(
-                  res.min_deal_amount,
+                  res.min_deal_amount as number,
                   foundAsset.precision
                 ),
                 asset: foundAsset.symbol,
@@ -143,10 +195,10 @@ const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, 
   );
 });
 
-const CreditOffersRow = memo(function CreditOffersRow({ index, style, offers, assets, t, usr, onDeleteRequest }: any) {
+const CreditOffersRow = memo(function CreditOffersRow({ index, style, offers, assets, t, usr, onDeleteRequest }: RowComponentProps<CreditOffersRowProps>) {
   const res = offers[index];
   if (!res) return null;
-  const foundAsset = assets.find((x: any) => x.id === res.asset_type);
+  const foundAsset = assets.find((x) => x.id === res.asset_type);
   if (!foundAsset) return null;
   return <CreditOffersCommonRow style={style} res={res} foundAsset={foundAsset} assets={assets} t={t} usr={usr} onDeleteRequest={onDeleteRequest} />;
 });
@@ -180,6 +232,8 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createCreditOfferByOwnerStore } from "@/nanoeffects/CreditOffersByOwner.ts";
+import type { CreditOfferWithOwner } from "@/nanoeffects/CreditOffersByOwner.ts";
+import type { CreditOffer } from "@/types/chain";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
@@ -189,7 +243,7 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 import { humanReadableFloat } from "@/lib/common.ts";
 
 // @lat: [[ui-components#DeFi components]]
-function hoursTillExpiration(expirationTime: any) {
+function hoursTillExpiration(expirationTime: string) {
   var expirationDate = new Date(expirationTime);
   var currentDate = new Date();
   var difference = expirationDate.getTime() - currentDate.getTime();
@@ -198,25 +252,29 @@ function hoursTillExpiration(expirationTime: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function offerIdNumber(offer: any) {
+function offerIdNumber(offer: CreditOffer) {
   const parts = (offer.id ?? "").split(".");
   const num = parseInt(parts[2] ?? parts[parts.length - 1] ?? "0", 10);
   return Number.isNaN(num) ? 0 : num;
 }
 
 // @lat: [[ui-components#DeFi components]]
-function normalizedLendingAmount(offer: any, assetById: any) {
+function normalizedLendingAmount(offer: CreditOffer, assetById: Map<string, AssetSummary>) {
   const precision = assetById?.get(offer.asset_type)?.precision ?? 5;
   return Number(offer.current_balance ?? 0) / Math.pow(10, precision);
 }
 
 // @lat: [[ui-components#DeFi components]]
-function normalizedFeeAmount(offer: any, assetById: any) {
+function normalizedFeeAmount(offer: CreditOffer, assetById: Map<string, AssetSummary>) {
   return normalizedLendingAmount(offer, assetById) * (offer.fee_rate ?? 0);
 }
 
 // @lat: [[ui-components#DeFi components]]
-function applyOfferFiltersAndSort(list: any, controls: any, assetById: any) {
+function applyOfferFiltersAndSort<T extends CreditOffer>(
+  list: T[],
+  controls: OfferControls,
+  assetById: Map<string, AssetSummary>
+) {
   if (!list || !list.length) return [];
   let result = [...list];
 
@@ -226,7 +284,7 @@ function applyOfferFiltersAndSort(list: any, controls: any, assetById: any) {
 
   if (controls.collateralAsset !== "all") {
     result = result.filter((o) =>
-      (o.acceptable_collateral ?? []).some((x: any) => x[0] === controls.collateralAsset)
+      (o.acceptable_collateral ?? []).some((x) => x[0] === controls.collateralAsset)
     );
   }
 
@@ -280,6 +338,16 @@ function applyOfferFiltersAndSort(list: any, controls: any, assetById: any) {
   return result;
 }
 
+interface CreditOffersFilterRowProps {
+  controls: OfferControls;
+  onChange: React.Dispatch<React.SetStateAction<OfferControls>>;
+  onClear: () => void;
+  hasActiveFilters: boolean;
+  lendingAssetOptions: AssetOption[];
+  collateralAssetOptions: AssetOption[];
+  t: TranslateFn;
+}
+
 const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
   controls,
   onChange,
@@ -288,7 +356,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
   lendingAssetOptions,
   collateralAssetOptions,
   t,
-}: any) {
+}: CreditOffersFilterRowProps) {
   return (
     <div className="mb-3 flex flex-wrap items-end gap-2 px-1">
       <div className="flex min-w-[150px] flex-1 flex-col gap-1">
@@ -298,7 +366,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
         <Select
           value={controls.lendingAsset}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, lendingAsset: v }))
+            onChange((prev) => ({ ...prev, lendingAsset: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -306,7 +374,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("CreditOffers:card.filterAll")}</SelectItem>
-            {lendingAssetOptions.map((opt: any) => (
+            {lendingAssetOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
               </SelectItem>
@@ -321,7 +389,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
         <Select
           value={controls.collateralAsset}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, collateralAsset: v }))
+            onChange((prev) => ({ ...prev, collateralAsset: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -329,7 +397,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("CreditOffers:card.filterAll")}</SelectItem>
-            {collateralAssetOptions.map((opt: any) => (
+            {collateralAssetOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
               </SelectItem>
@@ -344,7 +412,7 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
         <Select
           value={controls.sort}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, sort: v }))
+            onChange((prev) => ({ ...prev, sort: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -379,13 +447,19 @@ const CreditOffersFilterRow = memo(function CreditOffersFilterRow({
   );
 });
 
+interface CreditOffersProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function CreditOffers(properties: any) {
+export default function CreditOffers(properties: CreditOffersProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -408,10 +482,10 @@ export default function CreditOffers(properties: any) {
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const [allOffers, setAllOffers] = useState<any[]>([]);
+  const [allOffers, setAllOffers] = useState<OfferWithOwner[]>([]);
   const [showExpired, setShowExpired] = useState(false);
-  const [deleteOfferId, setDeleteOfferId] = useState<any>(null);
-  const [offerControls, setOfferControls] = useState({
+  const [deleteOfferId, setDeleteOfferId] = useState<string | null>(null);
+  const [offerControls, setOfferControls] = useState<OfferControls>({
     lendingAsset: "all",
     collateralAsset: "all",
     sort: "none",
@@ -420,13 +494,13 @@ export default function CreditOffers(properties: any) {
   useEffect(() => {
     async function fetchUserOffers() {
       if (usr && usr.id) {
-        const userOffersStore = createCreditOfferByOwnerStore([
+        const userOffersStore = createCreditOfferByOwnerStore<OfferWithOwner[]>([
           _chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userOffersStore.subscribe(({data, error, loading}: any) => {
+        userOffersStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setAllOffers(data);
           }
@@ -453,7 +527,7 @@ export default function CreditOffers(properties: any) {
   }, [allOffers, _chain, showExpired]);
 
   const assetById = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, AssetSummary>();
     for (const a of assets || []) if (a?.id) m.set(a.id, a);
     return m;
   }, [assets]);
@@ -474,7 +548,7 @@ export default function CreditOffers(properties: any) {
     const ids = Array.from(
       new Set(
         (offers ?? []).flatMap((o) =>
-          (o.acceptable_collateral ?? []).map((x: any) => x[0]).filter(Boolean)
+          (o.acceptable_collateral ?? []).map((x) => x[0]).filter(Boolean)
         )
       )
     );

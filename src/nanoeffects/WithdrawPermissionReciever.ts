@@ -1,6 +1,27 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type {
+  AssetAmount,
+  ChainObject,
+  Int64,
+  ObjectId,
+  Timestamp,
+} from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/** `1.12.x` withdraw permission object. */
+export interface WithdrawPermission extends ChainObject {
+  withdraw_from_account: ObjectId;
+  authorized_account: ObjectId;
+  withdrawal_limit: AssetAmount;
+  withdrawal_period_sec: number;
+  period_start_time: Timestamp;
+  expiration: Timestamp;
+  claimed_this_period: Int64;
+}
 
 const MAXIMUM_DEALS = 1000;
 const BTS_LIMIT = 50;
@@ -14,14 +35,14 @@ function fetchReceiverWithdrawPermissions(
   chain: string,
   account_name_or_id: string,
   specificNode?: string | null,
-  existingAPI?: any
-) {
-  return new Promise(async (resolve, reject) => {
+  existingAPI?: BtsApi | null
+): Promise<WithdrawPermission[]> {
+  return new Promise<WithdrawPermission[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -42,11 +63,11 @@ function fetchReceiverWithdrawPermissions(
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
     const limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
 
-    let withdrawPermissions: any[] = [];
+    let withdrawPermissions: WithdrawPermission[] = [];
     try {
       withdrawPermissions = await currentAPI
         .db_api()
-        .exec("get_withdraw_permissions_by_recipient", [
+        .exec<WithdrawPermission[]>("get_withdraw_permissions_by_recipient", [
           account_name_or_id,
           "1.12.0",
           limit,
@@ -67,7 +88,7 @@ function fetchReceiverWithdrawPermissions(
 
     if (withdrawPermissions.length === limit) {
       for (let i = 1; i < iterations; i++) {
-        let nextPage;
+        let nextPage: WithdrawPermission[] | undefined;
         try {
           // The DB API treats the start id as inclusive, so start one higher
           // than the last fetched id to avoid duplicating the boundary row.
@@ -86,7 +107,7 @@ function fetchReceiverWithdrawPermissions(
 
           nextPage = await currentAPI
             .db_api()
-            .exec("get_withdraw_permissions_by_recipient", [
+            .exec<WithdrawPermission[]>("get_withdraw_permissions_by_recipient", [
               account_name_or_id,
               startId,
               limit,
@@ -113,7 +134,7 @@ function fetchReceiverWithdrawPermissions(
 
     // Defense in depth: drop any duplicate ids from inclusive-cursor overlap.
     withdrawPermissions = [
-      ...new Map(withdrawPermissions.map((w: any) => [w.id, w])).values(),
+      ...new Map(withdrawPermissions.map((w): [string, WithdrawPermission] => [w.id, w])).values(),
     ];
 
     if (!existingAPI) {
@@ -133,7 +154,7 @@ const [createReceiverWithdrawPermissionsStore] = nanoquery({
     const account_id = args[1] as string;
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: WithdrawPermission[] | undefined;
     try {
       response = await fetchReceiverWithdrawPermissions(
         chain,

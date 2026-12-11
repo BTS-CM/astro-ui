@@ -12,6 +12,83 @@ import { getGeometry, ticketToCoords, explainHit } from "@/lib/airdropAlgos.ts";
 import AlgoGeometryView from "./AlgoGeometryView.tsx";
 import AlgoMathExplanation from "./AlgoMathExplanation.tsx";
 
+/** One hit of an account by an algorithm. */
+interface WinningTicket {
+  ticket: number;
+  algo: string;
+  value: number;
+}
+
+/** Winner summary row from the results table. */
+interface WinnerSummary {
+  id: string;
+  name?: string;
+  tickets?: WinningTicket[];
+}
+
+/** A point in the 1024³ cube as `[x, y, z]`. */
+type Vec3 = [number, number, number];
+
+/** One line segment of an algorithm's geometry. */
+interface GeometrySegment {
+  a: Vec3;
+  b: Vec3;
+  group?: string;
+}
+
+/** Geometry descriptor returned by `getGeometry`. */
+interface AlgoGeometry {
+  type: "lines" | "points" | "spiral";
+  segments?: GeometrySegment[];
+  points?: Vec3[];
+  meta?: Record<string, unknown>;
+}
+
+/** Algorithm options forwarded to `getGeometry`. */
+interface AlgoOptions {
+  bof_projectile?: string;
+  bof_splinter?: string;
+  bofProjectile?: string;
+  bofSplinter?: string;
+  relevantAssets?: unknown;
+}
+
+/** One step of a ticket explanation. */
+interface ExplanationStep {
+  label: string;
+  math: string;
+  value: number;
+}
+
+/** Wordy breakdown of how a ticket was produced. */
+interface Explanation {
+  steps: ExplanationStep[];
+  note: string;
+}
+
+/** One decoded hit coordinate of a winner. */
+interface WinnerHit {
+  ticket: number;
+  coords: Vec3;
+}
+
+/** Per-algorithm view model rendered as a tab or a single body. */
+interface AlgoView {
+  algo: string;
+  tickets: WinningTicket[];
+  geometry: AlgoGeometry | null;
+  hits: WinnerHit[];
+  explanation: Explanation | null;
+}
+
+interface WinnerDetailDialogProps {
+  winner: WinnerSummary | null;
+  filteredSignature: string;
+  opts: AlgoOptions;
+  initialAlgo?: string | null;
+  onClose: () => void;
+}
+
 // @lat: [[ui-components#Airdrop components]]
 /**
  * Dialog opened when a user clicks a winner row in the results list.  Shows,
@@ -36,24 +113,24 @@ export default function WinnerDetailDialog({
   opts,
   initialAlgo,
   onClose,
-}: any) {
+}: WinnerDetailDialogProps) {
   const { t } = useTranslation("AirdropCalculate");
   const open = !!winner;
 
-  const algoViews = useMemo(() => {
+  const algoViews = useMemo<AlgoView[]>(() => {
     if (!winner) return [];
-    const tickets: any[] = winner.tickets || [];
+    const tickets: WinningTicket[] = winner.tickets || [];
     if (!tickets.length) return [];
-    const byAlgo: any = {};
+    const byAlgo: Record<string, WinningTicket[]> = {};
     for (const tk of tickets) {
       (byAlgo[tk.algo] = byAlgo[tk.algo] || []).push(tk);
     }
-    return Object.entries(byAlgo).map(([algo, tickets]: any) => {
+    return Object.entries(byAlgo).map(([algo, tickets]) => {
       const geometry = filteredSignature
         ? getGeometry(algo, filteredSignature, opts)
         : null;
       if (geometry) {
-        const hits = tickets.map((tk: any) => ({
+        const hits = tickets.map((tk) => ({
           ticket: tk.ticket,
           coords: ticketToCoords(tk.ticket),
         }));
@@ -71,9 +148,9 @@ export default function WinnerDetailDialog({
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
         <DialogContent className="sm:max-w-[760px] bg-card border border-border rounded-2xl p-0">
           <DialogHeader className="px-5 pt-5">
-            <DialogTitle className="text-base">{winner.name || winner.id}</DialogTitle>
+            <DialogTitle className="text-base">{winner!.name || winner!.id}</DialogTitle>
             <DialogDescription className="text-xs">
-              {winner.id} · {t("AirdropCalculate:result.detailSubtitle")}
+              {winner!.id} · {t("AirdropCalculate:result.detailSubtitle")}
             </DialogDescription>
           </DialogHeader>
           <div className="px-5 pb-5 text-xs text-muted-foreground">
@@ -92,7 +169,7 @@ export default function WinnerDetailDialog({
       ? initialAlgo
       : algoViews[0].algo;
 
-  const renderBody = (view: any) => {
+  const renderBody = (view: AlgoView) => {
     if (view.geometry) {
       return (
         <div className="space-y-3">
@@ -104,7 +181,7 @@ export default function WinnerDetailDialog({
             <p className="mt-1">{t(`AirdropCalculate:algos.${view.algo}.desc`)}</p>
             <div className="mt-2 font-mono">
               {t("AirdropCalculate:result.yourHit")}:{" "}
-              {view.hits.map((h: any, i: any) => (
+              {view.hits.map((h, i) => (
                 <span key={i} className="mr-3 inline-block">
                   #{h.ticket} ({h.coords[0]}, {h.coords[1]}, {h.coords[2]})
                 </span>
@@ -126,16 +203,16 @@ export default function WinnerDetailDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-[760px] max-h-[90vh] overflow-y-auto bg-card border border-border rounded-2xl p-0">
         <DialogHeader className="px-5 pt-5">
-          <DialogTitle className="text-base">{winner.name || winner.id}</DialogTitle>
+          <DialogTitle className="text-base">{winner!.name || winner!.id}</DialogTitle>
           <DialogDescription className="text-xs">
-            {winner.id} · {t("AirdropCalculate:result.detailSubtitle")}
+            {winner!.id} · {t("AirdropCalculate:result.detailSubtitle")}
           </DialogDescription>
         </DialogHeader>
         <div className="px-5 pb-5">
           {single ? (
             renderBody(algoViews[0])
           ) : (
-            <Tabs key={`${winner.id}-${initialTab}`} defaultValue={initialTab}>
+            <Tabs key={`${winner!.id}-${initialTab}`} defaultValue={initialTab}>
               <TabsList className="mb-3 flex flex-wrap">
                 {algoViews.map((v) => (
                   <TabsTrigger key={v.algo} value={v.algo}>

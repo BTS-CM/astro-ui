@@ -1,4 +1,5 @@
 import React from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { ShieldAlert, ChevronDown } from "lucide-react";
@@ -8,8 +9,14 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+interface RiskSectionProps {
+  title: ReactNode;
+  defaultOpen?: boolean;
+  children?: ReactNode;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
-function RiskSection({ title, defaultOpen, children }: any) {
+function RiskSection({ title, defaultOpen, children }: RiskSectionProps) {
   return (
     <details
       open={defaultOpen || undefined}

@@ -1,20 +1,54 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type {
+  Authority,
+  ChainObject,
+  ObjectId,
+  Timestamp,
+} from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/** `1.17.x` custom authority object as returned by `get_custom_authorities`. */
+export interface CustomAuthority extends ChainObject {
+  account: ObjectId;
+  enabled: boolean;
+  valid_from: Timestamp;
+  valid_to: Timestamp;
+  operation_type: number;
+  auth: Authority;
+  restrictions: unknown;
+  restriction_counter: number;
+}
+
+/** Normalized custom authority exposed to the UI. */
+export interface UserCustomAuthority {
+  id: ObjectId;
+  account: ObjectId;
+  enabled: boolean;
+  valid_from: Timestamp;
+  valid_to: Timestamp;
+  operation_type: number;
+  auth: Authority;
+  restrictions: unknown;
+  restriction_counter: number;
+}
 
 // @lat: [[data-layer#Account and user data]]
 async function getUserCustomAuthorities(
   chain: string,
   accountID: string,
   specificNode?: string | null,
-  existingAPI?: any
-) {
-  return new Promise(async (resolve, reject) => {
+  existingAPI?: BtsApi | null
+): Promise<UserCustomAuthority[]> {
+  return new Promise<UserCustomAuthority[]>(async (resolve, reject) => {
     const node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -30,11 +64,11 @@ async function getUserCustomAuthorities(
       return;
     }
 
-    let customAuthorities: any[];
+    let customAuthorities: CustomAuthority[];
     try {
       customAuthorities = await currentAPI
         .db_api()
-        .exec("get_custom_authorities", [accountID]);
+        .exec<CustomAuthority[]>("get_custom_authorities", [accountID]);
     } catch (error) {
       console.log({ error });
       if (!existingAPI) {
@@ -54,8 +88,8 @@ async function getUserCustomAuthorities(
     console.log({ customAuthorities });
 
     const authorities = customAuthorities
-      .filter((o: any) => o && o.id)
-      .map((o: any) => ({
+      .filter((o) => o && o.id)
+      .map((o) => ({
         id: o.id,
         account: o.account,
         enabled: !!o.enabled,
@@ -80,7 +114,7 @@ const [createUserCustomAuthoritiesStore] = nanoquery({
     const accountID = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: UserCustomAuthority[] | undefined;
     try {
       response = await getUserCustomAuthorities(chain, accountID, specificNode);
     } catch (error) {

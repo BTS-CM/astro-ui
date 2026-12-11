@@ -4,6 +4,68 @@
 
 import { hexToRgb, hexToHsl, hexToHslString } from "@/lib/tailwindPalette.ts";
 
+/** A React-style CSS declaration with a background. */
+export interface AccentBackground { background: string }
+/** A React-style CSS declaration with a foreground color. */
+export interface AccentColor { color: string }
+/** A React-style CSS declaration with a border color. */
+export interface AccentBorder { borderColor: string }
+/** Chip styling: tinted background, readable text, hairline border. */
+export interface AccentChip {
+  background: string;
+  color: string;
+  border: string;
+}
+
+/** Sidebar/page navigation accent set. */
+export interface NavAccentStyles {
+  color: AccentColor;
+  bg: AccentBackground;
+  border: AccentBorder;
+  chip: AccentChip;
+  chipBg: AccentBackground;
+  dot: AccentBackground;
+  bar: AccentBackground;
+}
+
+/** Home item-card accent set. */
+export interface ItemAccentStyles {
+  bar: AccentBackground;
+  chip: AccentChip;
+  glow: AccentBackground;
+  text: AccentColor;
+}
+
+/** Home section accent set (border, gradient, icon, blobs, underline). */
+export interface SectionAccentStyles {
+  border: AccentBorder;
+  bg: AccentBackground;
+  iconBg: AccentBackground;
+  iconBorder: { border: string };
+  iconText: AccentColor;
+  blobA: AccentBackground;
+  blobB: AccentBackground;
+  dot: AccentBackground;
+  underline: AccentBackground;
+}
+
+/** Brand hero panel accent set. */
+export interface BrandHeroStyles {
+  panel: AccentBackground;
+  blobA: AccentBackground;
+  blobB: AccentBackground;
+}
+
+/** Status-role accent set. */
+export interface StatusAccentStyles {
+  text: AccentColor;
+  chip: AccentChip;
+  glow: AccentBackground;
+  dot: AccentBackground;
+  bg: AccentBackground;
+  border: AccentBorder;
+}
+
 // @lat: [[lib#Theming and color]]
 function hexToRGBA(hex: string, alpha: number): string {
   const rgb = hexToRgb(hex);
@@ -27,7 +89,7 @@ function readableAccent(hex: string, isDark: boolean): string {
 
 // @lat: [[lib#Theming and color]]
 // --- Navigation (single color) ---------------------------------------------
-export function getNavAccentStyles(hex: string, isDark = false): any {
+export function getNavAccentStyles(hex: string, isDark = false): NavAccentStyles {
   const fg = `hsl(${readableAccent(hex, isDark)})`;
   const textColor = isDark ? "#ffffff" : fg;
   return {
@@ -47,7 +109,7 @@ export function getNavAccentStyles(hex: string, isDark = false): any {
   primary: string,
   secondary?: string,
   isDark = false
-): any {
+): ItemAccentStyles {
   const fg = `hsl(${readableAccent(primary, isDark)})`;
   const iconColor = isDark ? "#ffffff" : fg;
   return {
@@ -64,7 +126,7 @@ export function getNavAccentStyles(hex: string, isDark = false): any {
   primary: string,
   secondary?: string,
   isDark = false
-): any {
+): SectionAccentStyles {
   const fg = `hsl(${readableAccent(primary, isDark)})`;
   const iconColor = isDark ? "#ffffff" : fg;
   return {
@@ -82,7 +144,7 @@ export function getNavAccentStyles(hex: string, isDark = false): any {
 
 // @lat: [[lib#Theming and color]]
 // --- Brand: hero panel + page-header backdrop (primary + secondary) ---------
-export function brandHeroStyles(primary: string, secondary?: string): any {
+export function brandHeroStyles(primary: string, secondary?: string): BrandHeroStyles {
   return {
     panel: { background: `linear-gradient(135deg, ${hexToRGBA(primary, 0.06)}, rgba(255,255,255,0.04), ${hexToRGBA(secondary || primary, 0.03)})` },
     blobA: { background: hexToRGBA(primary, 0.2) },
@@ -94,13 +156,13 @@ export function brandHeroStyles(primary: string, secondary?: string): any {
 export function brandBackdropStyles(
   primary: string,
   secondary?: string
-): any {
+): AccentBackground {
   return { background: `linear-gradient(to right, ${hexToRGBA(primary, 0.05)}, ${hexToRGBA(secondary || primary, 0.03)})` };
 }
 
 // @lat: [[lib#Theming and color]]
 // --- Status roles (single color): success / danger / warning / info --------
-export function statusAccentStyles(hex: string, isDark = false): any {
+export function statusAccentStyles(hex: string, isDark = false): StatusAccentStyles {
   const fg = `hsl(${readableAccent(hex, isDark)})`;
   return {
     text: { color: fg },

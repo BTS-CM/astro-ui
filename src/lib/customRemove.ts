@@ -9,8 +9,17 @@
 
 import { packAccountStorageMap } from "../bts/serializer/customOperations.ts";
 
+/** A packed custom_operation for removing one storage entry. */
+export interface RemoveOperation {
+  fee: { amount: number; asset_id: string };
+  payer: string;
+  required_auths: string[];
+  id: number;
+  data: string;
+}
+
 // @lat: [[lib#Trollbox attachments]]
-function isAccountId(v: any): boolean {
+function isAccountId(v: unknown): v is string {
   return typeof v === "string" && /^1\.2\.\d+$/.test(v);
 }
 
@@ -30,7 +39,7 @@ export function buildRemoveOp({
   catalog: string;
   key: string;
   opId: number;
-}): any {
+}): RemoveOperation[] {
   if (!isAccountId(payer)) {
     throw new Error("remove requires a valid payer account id");
   }

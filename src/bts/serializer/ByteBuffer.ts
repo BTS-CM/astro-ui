@@ -21,9 +21,9 @@ function ensureCapacity(buf: Buffer, needed: number): Buffer {
 
 // @lat: [[bts-serializer#ByteBuffer]]
 class ByteBuffer {
-  buffer: Buffer;
-  offset: number;
-  limit: number;
+  declare buffer: Buffer;
+  declare offset: number;
+  declare limit: number;
 
   constructor(capacity = DEFAULT_CAPACITY, _endian = LITTLE_ENDIAN) {
     this.buffer = Buffer.alloc(capacity);

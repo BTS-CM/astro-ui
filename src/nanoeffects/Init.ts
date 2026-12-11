@@ -6,7 +6,9 @@ import {
 } from "@/stores/users.ts";
 
 // @lat: [[data-layer#System and network]]
-async function useInitCache(chain: string, _deps?: any) {
+// `_deps` is accepted for call-site compatibility (e.g. `useInitCache(chain, [])`)
+// but never read; `unknown` keeps every caller assignable.
+async function useInitCache(chain: string, _deps?: unknown) {
   if (!$currentUser || !$currentUser.get().username) {
     //console.log("No current user");
     const storedUsers = $userStorage.get().users;

@@ -8,9 +8,7 @@ import React, {
   memo,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import { useStore } from "@nanostores/react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 import { User, Coins, Tag, Activity, CircleDollarSign, Gavel, Package, ShieldCheck, Eye, EyeOff, TriangleAlert } from "lucide-react";
@@ -46,7 +44,10 @@ import { getFlagBooleans } from "@/lib/common.ts";
 import { humanReadableFloat } from "@/lib/common.ts";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 import { getObjects } from "@/nanoeffects/src/common";
 import { getMaxObjectIDs } from "@/nanoeffects/MaxObjectID.ts";
 import { chains } from "@/config/chains";
@@ -55,11 +56,143 @@ import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type { ChainObject, Int64 } from "@/types/chain";
+
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+
+/** One `{ amount }` leg of a bitasset price. */
+interface BitassetAmount {
+  amount: Int64;
+}
+
+interface BitassetPrice {
+  base: BitassetAmount;
+  quote: BitassetAmount;
+}
+
+/** `1.3.x` asset as trimmed by smartcoins.astro or normalized live. */
+interface SmartcoinAsset extends ChainObject {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  options: {
+    flags: number;
+    issuer_permissions: number;
+  };
+}
+
+interface SmartcoinIssuer extends ChainObject {
+  id: string;
+  name: string;
+}
+
+/** `2.4.x` bitasset (trimmed snapshot shape; live objects are richer). */
+interface BitassetData extends ChainObject {
+  id: string;
+  asset_id: string;
+  feeds?: unknown[];
+  feedsCount?: number;
+  current_feed: {
+    settlement_price: BitassetPrice;
+    maintenance_collateral_ratio: number;
+    maximum_short_squeeze_ratio: number;
+    initial_collateral_ratio: number;
+  };
+  settlement_price?: BitassetPrice;
+  settlement_fund?: Int64;
+  options: {
+    short_backing_asset: string;
+    extensions?: { black_swan_response_method?: number | string };
+  };
+  bitasset_data_id?: string;
+}
+
+/** `2.3.x` dynamic asset data (current supply). */
+interface DynamicAssetData extends ChainObject {
+  current_supply?: Int64;
+}
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+interface FilterControls {
+  bsrm: string;
+  collateral: string;
+  issuer: string;
+  sort: string;
+}
+
+/** Enriched view model rendered by one smartcoin card. */
+interface SmartcoinRow {
+  key: string;
+  asset_id: string;
+  assetNum: number;
+  offer_symbol: string;
+  collateral_symbol: string;
+  collateralId: string;
+  issuerAccount: string;
+  issuerId: string;
+  price: number;
+  mcr: number;
+  mssr: number;
+  icr: number;
+  feedQty: number;
+  bsrm: number;
+  supplyRaw: number | null;
+  supplyHuman: number | null;
+  minCollateralHuman: number | null;
+  permissions: Record<string, boolean>;
+  flags: Record<string, boolean>;
+  bitasset_data_id?: string;
+  isGloballySettled: boolean;
+  biddingDisabled: boolean;
+  /** Pre-existing: read by the card but never populated by the enrichment pass. */
+  s?: string;
+}
+
+interface SmartcoinsProps {
+  _bitassetsBTS?: BitassetData[];
+  _bitassetsTEST?: BitassetData[];
+  _assetsBTS?: SmartcoinAsset[];
+  _assetsTEST?: SmartcoinAsset[];
+  _issuersBTS?: SmartcoinIssuer[];
+  _issuersTEST?: SmartcoinIssuer[];
+  id?: string;
+}
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number | string | ((index: number, props: RowProps) => number);
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 
 // Hoisted memo row: stable identity across parent renders so react-window
 // rows don't remount on every keystroke or background live update.
 // `row` is a pre-enriched view model (all lookups done once in a memo).
-const SmartcoinCard = memo(function SmartcoinCard({ style, row, t }: any) {
+interface SmartcoinCardProps {
+  index: number;
+  style: React.CSSProperties;
+  row: SmartcoinRow;
+  t: Translator;
+}
+
+const SmartcoinCard = memo(function SmartcoinCard({ style, row, t }: SmartcoinCardProps) {
   if (!row) {
     return null;
   }
@@ -206,12 +339,19 @@ const SmartcoinCard = memo(function SmartcoinCard({ style, row, t }: any) {
   );
 });
 
-const BitassetRow = memo(function BitassetRow({ index, style, rows, t }: any) {
+interface BitassetRowProps {
+  index: number;
+  style: React.CSSProperties;
+  rows: SmartcoinRow[];
+  t: Translator;
+}
+
+const BitassetRow = memo(function BitassetRow({ index, style, rows, t }: BitassetRowProps) {
   return <SmartcoinCard index={index} style={style} row={rows[index]} t={t} />;
 });
 
 // @lat: [[ui-components#DeFi components]]
-function getBsrmMethod(bitasset: any) {
+function getBsrmMethod(bitasset: BitassetData | null | undefined) {
   // Black swan recovery method: 0 global / 1 none / 2 individual-to-fund /
   // 3 individual-to-order. Absent extension predates BSRM, behaves as 0.
   // Works on both the trimmed snapshot (see smartcoins.astro) and full live objects.
@@ -221,15 +361,15 @@ function getBsrmMethod(bitasset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function isGloballySettled(bitasset: any) {
+function isGloballySettled(bitasset: BitassetData | null | undefined) {
   // Mirrors core `is_globally_settled()`: settlement_price set AND fund held.
   // The borrow list treats (price==0 OR fund==0) as borrowable, so settled is
   // the exact inverse: base!=0 && quote!=0 && fund!=0.
   try {
     return (
-      parseInt(bitasset?.settlement_price?.base?.amount ?? "0", 10) !== 0 &&
-      parseInt(bitasset?.settlement_price?.quote?.amount ?? "0", 10) !== 0 &&
-      parseInt(bitasset?.settlement_fund ?? "0", 10) !== 0
+      parseInt(bitasset?.settlement_price?.base?.amount as string ?? "0", 10) !== 0 &&
+      parseInt(bitasset?.settlement_price?.quote?.amount as string ?? "0", 10) !== 0 &&
+      parseInt(bitasset?.settlement_fund as string ?? "0", 10) !== 0
     );
   } catch {
     return false;
@@ -237,7 +377,7 @@ function isGloballySettled(bitasset: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function isCollateralBiddingDisabledByFlags(flags: any) {
+function isCollateralBiddingDisabledByFlags(flags: number | undefined) {
   // disable_collateral_bidding (0x8000) on the 1.3.x asset: bid_collateral rejected.
   const n = Number(flags);
   if (!Number.isFinite(n)) {
@@ -253,16 +393,19 @@ function isCollateralBiddingDisabledByFlags(flags: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getDynamicSupplyRaw(dynamicEntry: any) {
+function getDynamicSupplyRaw(dynamicEntry: DynamicAssetData | ChainObject | null | undefined) {
   if (!dynamicEntry) {
     return null;
   }
-  const parsed = parseInt(dynamicEntry.current_supply ?? "NaN", 10);
+  const parsed = parseInt(dynamicEntry.current_supply as string ?? "NaN", 10);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
 // @lat: [[ui-components#DeFi components]]
-function getDynamicSupplyHuman(dynamicEntry: any, precision: any) {
+function getDynamicSupplyHuman(
+  dynamicEntry: DynamicAssetData | ChainObject | null | undefined,
+  precision: number
+) {
   const raw = getDynamicSupplyRaw(dynamicEntry);
   if (raw == null) {
     return null;
@@ -275,7 +418,11 @@ function getDynamicSupplyHuman(dynamicEntry: any, precision: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function applySmartcoinFiltersAndSort(list: any, controls: any, isPrivateMode: any) {
+function applySmartcoinFiltersAndSort(
+  list: SmartcoinRow[],
+  controls: FilterControls,
+  isPrivateMode: boolean
+) {
   if (!list || !list.length) return [];
   let result = [...list];
 
@@ -342,6 +489,17 @@ function applySmartcoinFiltersAndSort(list: any, controls: any, isPrivateMode: a
   return result;
 }
 
+interface SmartcoinFilterRowProps {
+  controls: FilterControls;
+  onChange: React.Dispatch<React.SetStateAction<FilterControls>>;
+  onClear: () => void;
+  hasActiveFilters: boolean;
+  collateralOptions: FilterOption[];
+  issuerOptions: FilterOption[];
+  showIssuer: boolean;
+  t: Translator;
+}
+
 const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
   controls,
   onChange,
@@ -351,7 +509,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
   issuerOptions,
   showIssuer,
   t,
-}: any) {
+}: SmartcoinFilterRowProps) {
   return (
     <div className="mb-3 flex flex-wrap items-end gap-2 px-1">
       <div className="flex min-w-[150px] flex-1 flex-col gap-1">
@@ -361,7 +519,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
         <Select
           value={controls.bsrm}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, bsrm: v }))
+            onChange((prev) => ({ ...prev, bsrm: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -384,7 +542,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
         <Select
           value={controls.collateral}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, collateral: v }))
+            onChange((prev) => ({ ...prev, collateral: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -392,7 +550,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("Smartcoins:filterAll")}</SelectItem>
-            {collateralOptions.map((opt: any) => (
+            {collateralOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
               </SelectItem>
@@ -408,7 +566,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
           <Select
             value={controls.issuer}
             onValueChange={(v) =>
-              onChange((prev: any) => ({ ...prev, issuer: v }))
+              onChange((prev) => ({ ...prev, issuer: v }))
             }
           >
             <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -416,7 +574,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">{t("Smartcoins:filterAll")}</SelectItem>
-              {issuerOptions.map((opt: any) => (
+              {issuerOptions.map((opt) => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
                 </SelectItem>
@@ -432,7 +590,7 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
         <Select
           value={controls.sort}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, sort: v }))
+            onChange((prev) => ({ ...prev, sort: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -472,12 +630,12 @@ const SmartcoinFilterRow = memo(function SmartcoinFilterRow({
 });
 
 // @lat: [[ui-components#DeFi components]]
-export default function Smartcoins(properties: any & { id?: any }) {
+export default function Smartcoins(properties: SmartcoinsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -500,21 +658,21 @@ export default function Smartcoins(properties: any & { id?: any }) {
   useInitCache(_chain ?? "bitshares", []);
 
   // Build-time snapshot seed: renders instantly, no chain round trips.
-  const snapshotBitassets = useMemo(() => {
+  const snapshotBitassets = useMemo((): BitassetData[] => {
     if (_chain && (_bitassetsBTS || _bitassetsTEST)) {
       return _chain === "bitshares" ? (_bitassetsBTS ?? []) : (_bitassetsTEST ?? []);
     }
     return [];
   }, [_bitassetsBTS, _bitassetsTEST, _chain]);
 
-  const baseAssetData = useMemo(() => {
+  const baseAssetData = useMemo((): SmartcoinAsset[] => {
     if (_chain && (_assetsBTS || _assetsTEST)) {
       return _chain === "bitshares" ? (_assetsBTS ?? []) : (_assetsTEST ?? []);
     }
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const assetIssuers = useMemo(() => {
+  const assetIssuers = useMemo((): SmartcoinIssuer[] => {
     if (_chain && (_issuersBTS || _issuersTEST)) {
       return _chain === "bitshares" ? (_issuersBTS ?? []) : (_issuersTEST ?? []);
     }
@@ -524,17 +682,17 @@ export default function Smartcoins(properties: any & { id?: any }) {
   // Records fetched live in the background (newcomer bitassets past the
   // snapshot max, plus their asset/issuer records and display refreshes).
   // Keyed by object id; snapshot is the base, these win on merge.
-  const [extraBitassets, setExtraBitassets] = useState<any[]>([]);
-  const [liveAssets, setLiveAssets] = useState<any>({});
-  const [liveIssuers, setLiveIssuers] = useState<any>({});
+  const [extraBitassets, setExtraBitassets] = useState<BitassetData[]>([]);
+  const [liveAssets, setLiveAssets] = useState<Record<string, SmartcoinAsset>>({});
+  const [liveIssuers, setLiveIssuers] = useState<Record<string, SmartcoinIssuer>>({});
   const [discoveryDone, setDiscoveryDone] = useState(false);
   // Ids already fetched live (reset per chain) so background refetches
   // never repeat work when the active set shifts.
-  const fetchedAssetRef = useRef(new Set());
-  const fetchedIssuerRef = useRef(new Set());
-  const fetchedDynamicRef = useRef(new Set());
+  const fetchedAssetRef = useRef<Set<string>>(new Set());
+  const fetchedIssuerRef = useRef<Set<string>>(new Set());
+  const fetchedDynamicRef = useRef<Set<string>>(new Set());
 
-  const normalizeLiveAsset = (o: any) => ({
+  const normalizeLiveAsset = (o: SmartcoinAsset) => ({
     id: o.id,
     symbol: o.symbol,
     precision: o.precision,
@@ -566,7 +724,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
     async function discovering() {
       try {
         const snapMax = snapshotBitassets.reduce(
-          (m: any, x: any) => Math.max(m, parseInt(x.id.split(".")[2])),
+          (m, x) => Math.max(m, parseInt(x.id.split(".")[2])),
           -1
         );
         const maxId = await getMaxObjectIDs(_chain, 2, 4, nodeUrl);
@@ -576,11 +734,11 @@ export default function Smartcoins(properties: any & { id?: any }) {
         if (!maxId || maxId <= snapMax) {
           return;
         }
-        const missingIds = [];
+        const missingIds: string[] = [];
         for (let i = snapMax + 1; i <= maxId; i++) {
           missingIds.push(`2.4.${i}`);
         }
-        const objs = await getObjects(_chain, missingIds, nodeUrl);
+        const objs = await getObjects<BitassetData>(_chain, missingIds, nodeUrl);
         if (cancelled || !Array.isArray(objs)) {
           return;
         }
@@ -588,7 +746,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
         if (newcomers.length) {
           setExtraBitassets(newcomers);
         }
-        const knownAssets = new Set(baseAssetData.map((a: any) => a.id));
+        const knownAssets = new Set(baseAssetData.map((a) => a.id));
         const unknownAssetIds = [
           ...new Set(
             newcomers
@@ -597,12 +755,12 @@ export default function Smartcoins(properties: any & { id?: any }) {
           ),
         ];
         if (unknownAssetIds.length) {
-          const assetObjs = await getObjects(_chain, unknownAssetIds, nodeUrl);
+          const assetObjs = await getObjects<SmartcoinAsset>(_chain, unknownAssetIds as string[], nodeUrl);
           if (cancelled || !Array.isArray(assetObjs)) {
             return;
           }
-          const aMap: any = {};
-          const issuerIds = new Set<any>();
+          const aMap: Record<string, SmartcoinAsset> = {};
+          const issuerIds = new Set<string>();
           for (const o of assetObjs) {
             if (o && o.id && o.options) {
               aMap[o.id] = normalizeLiveAsset(o);
@@ -613,22 +771,22 @@ export default function Smartcoins(properties: any & { id?: any }) {
             }
           }
           if (Object.keys(aMap).length) {
-            setLiveAssets((prev: any) => ({ ...prev, ...aMap }));
+            setLiveAssets((prev) => ({ ...prev, ...aMap }));
           }
-          const knownIssuers = new Set(assetIssuers.map((x: any) => x.id));
+          const knownIssuers = new Set(assetIssuers.map((x) => x.id));
           const unknownIssuerIds = [...issuerIds].filter(
             (id) => !knownIssuers.has(id)
           );
           if (unknownIssuerIds.length) {
-            const issuerObjs = await getObjects(
+            const issuerObjs = await getObjects<SmartcoinIssuer>(
               _chain,
-              unknownIssuerIds as any,
+              unknownIssuerIds as string[],
               nodeUrl
             );
             if (cancelled || !Array.isArray(issuerObjs)) {
               return;
             }
-            const iMap: any = {};
+            const iMap: Record<string, SmartcoinIssuer> = {};
             for (const o of issuerObjs) {
               if (o && o.id) {
                 iMap[o.id] = { id: o.id, name: o.name };
@@ -636,11 +794,11 @@ export default function Smartcoins(properties: any & { id?: any }) {
               }
             }
             if (Object.keys(iMap).length) {
-              setLiveIssuers((prev: any) => ({ ...prev, ...iMap }));
+              setLiveIssuers((prev) => ({ ...prev, ...iMap }));
             }
           }
         }
-      } catch (e: any) {
+      } catch (e) {
         console.log("Smartcoins newcomer discovery error", e);
       } finally {
         if (!cancelled) {
@@ -661,12 +819,14 @@ export default function Smartcoins(properties: any & { id?: any }) {
   // Mainnet uses the shared ChainStore subscription; testnet (where node
   // subscriptions are disallowed) does a single background refresh instead
   // of polling, so list traffic stays one-shot on both chains.
-  const isTestnet = Boolean((chains as any)[_chain]?.testnet);
+  const isTestnet = Boolean(
+    (chains as unknown as Record<string, { testnet?: boolean }>)[_chain]?.testnet
+  );
   // Snapshot ids plus any discovered newcomers (deduped); the live overlay
   // tracks this full set so filtering stays correct for new bitassets too.
   const bitassetIds = useMemo(() => {
-    const seen = new Set<any>();
-    const out = [];
+    const seen = new Set<string>();
+    const out: string[] = [];
     for (const x of snapshotBitassets) {
       if (!seen.has(x.id)) {
         seen.add(x.id);
@@ -688,7 +848,8 @@ export default function Smartcoins(properties: any & { id?: any }) {
     specificNode: currentNodeUrl || null,
   });
 
-  const [testnetBitassets, setTestnetBitassets] = useState<any>(null);
+  const [testnetBitassets, setTestnetBitassets] =
+    useState<Record<string, ChainObject> | null>(null);
   useEffect(() => {
     if (!discoveryDone) {
       setTestnetBitassets(null);
@@ -701,7 +862,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
     let cancelled = false;
     async function fetching() {
       try {
-        const objs = await getObjects(
+        const objs = await getObjects<ChainObject>(
           _chain,
           bitassetIds,
           currentNodeUrl || null
@@ -709,14 +870,14 @@ export default function Smartcoins(properties: any & { id?: any }) {
         if (cancelled || !Array.isArray(objs)) {
           return;
         }
-        const map: any = {};
+        const map: Record<string, ChainObject> = {};
         for (const o of objs) {
           if (o && o.id) {
             map[o.id] = o;
           }
         }
         setTestnetBitassets(map);
-      } catch (e: any) {
+      } catch (e) {
         console.log("Smartcoins testnet bitasset refresh error", e);
       }
     }
@@ -727,8 +888,8 @@ export default function Smartcoins(properties: any & { id?: any }) {
   }, [discoveryDone, isTestnet, _chain, bitassetIds, currentNodeUrl]);
 
   const liveBitassetMap = isTestnet
-    ? testnetBitassets
-    : liveMainnetBitassets.objects;
+    ? testnetBitassets as unknown as Record<string, BitassetData> | null
+    : liveMainnetBitassets.objects as unknown as Record<string, BitassetData> | null;
 
   // Snapshot plus discovered newcomers (deduped by id); live objects
   // overlay on top of this combined base in the merge below.
@@ -736,7 +897,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
     if (!extraBitassets.length) {
       return snapshotBitassets;
     }
-    const seen = new Set(snapshotBitassets.map((x: any) => x.id));
+    const seen = new Set(snapshotBitassets.map((x) => x.id));
     const out = [...snapshotBitassets];
     for (const x of extraBitassets) {
       if (x && x.id && !seen.has(x.id)) {
@@ -750,15 +911,15 @@ export default function Smartcoins(properties: any & { id?: any }) {
   // Merge live over snapshot. Identity-stable: returns the previous array
   // unless an entry actually changed, so per-block ChainStore notifies that
   // don't touch our objects don't cascade into re-renders.
-  const prevMergedRef = useRef<any>([]);
+  const prevMergedRef = useRef<BitassetData[]>([]);
   const mergedBitassets = useMemo(() => {
     const prev = prevMergedRef.current;
-    const prevById = new Map();
+    const prevById = new Map<string, BitassetData>();
     for (const e of prev) {
       prevById.set(e.id, e);
     }
     let changed = prev.length !== allBitassets.length;
-    const next = new Array(allBitassets.length);
+    const next = new Array<BitassetData>(allBitassets.length);
     for (let i = 0; i < allBitassets.length; i++) {
       const s = allBitassets[i];
       const entry = (liveBitassetMap && liveBitassetMap[s.id]) || s;
@@ -783,11 +944,11 @@ export default function Smartcoins(properties: any & { id?: any }) {
     if (!mergedBitassets) {
       return [];
     }
-    return mergedBitassets.filter((x: any) => {
+    return mergedBitassets.filter((x) => {
       const feedCount = x.feeds ? x.feeds.length : (x.feedsCount ?? 0);
       const hasValidFeed =
-        parseInt(x.current_feed.settlement_price.base.amount) !== 0 &&
-        parseInt(x.current_feed.settlement_price.quote.amount) !== 0 &&
+        parseInt(x.current_feed.settlement_price.base.amount as string) !== 0 &&
+        parseInt(x.current_feed.settlement_price.quote.amount as string) !== 0 &&
         feedCount;
       if (!hasValidFeed) {
         return false;
@@ -804,9 +965,9 @@ export default function Smartcoins(properties: any & { id?: any }) {
       return 0;
     }
     return mergedBitassets.filter(
-      (x: any) =>
-        parseInt(x.current_feed?.settlement_price?.base?.amount ?? "0", 10) !== 0 &&
-        parseInt(x.current_feed?.settlement_price?.quote?.amount ?? "0", 10) !== 0 &&
+      (x) =>
+        parseInt(x.current_feed?.settlement_price?.base?.amount as string ?? "0", 10) !== 0 &&
+        parseInt(x.current_feed?.settlement_price?.quote?.amount as string ?? "0", 10) !== 0 &&
         (x.feeds ? x.feeds.length : (x.feedsCount ?? 0)) &&
         isGloballySettled(x)
     ).length;
@@ -819,7 +980,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
   // per chain) guarantee each id is fetched at most once per mount, so live
   // settlement shifts that reshape the active set never refetch.
   const activeAssetSig = useMemo(() => {
-    const s = new Set();
+    const s = new Set<string>();
     if (activeBitassets) {
       for (const b of activeBitassets) {
         if (b.asset_id) {
@@ -845,15 +1006,15 @@ export default function Smartcoins(properties: any & { id?: any }) {
     missingAssets.forEach((id) => fetchedAssetRef.current.add(id));
     let cancelled = false;
     const nodeUrl = currentNodeUrl || null;
-    const snapIssuerIds = new Set(assetIssuers.map((x: any) => x.id));
+    const snapIssuerIds = new Set(assetIssuers.map((x) => x.id));
     (async () => {
       try {
-        const objs = await getObjects(_chain, missingAssets, nodeUrl);
+        const objs = await getObjects<SmartcoinAsset>(_chain, missingAssets, nodeUrl);
         if (cancelled || !Array.isArray(objs)) {
           return;
         }
-        const aMap: any = {};
-        const issuerIds: any[] = [];
+        const aMap: Record<string, SmartcoinAsset> = {};
+        const issuerIds: string[] = [];
         for (const o of objs) {
           if (o && o.id && o.options) {
             aMap[o.id] = normalizeLiveAsset(o);
@@ -868,24 +1029,24 @@ export default function Smartcoins(properties: any & { id?: any }) {
           }
         }
         if (Object.keys(aMap).length) {
-          setLiveAssets((prev: any) => ({ ...prev, ...aMap }));
+          setLiveAssets((prev) => ({ ...prev, ...aMap }));
         }
         if (issuerIds.length) {
-          const issuerObjs = await getObjects(_chain, issuerIds, nodeUrl);
+          const issuerObjs = await getObjects<SmartcoinIssuer>(_chain, issuerIds, nodeUrl);
           if (cancelled || !Array.isArray(issuerObjs)) {
             return;
           }
-          const iMap: any = {};
+          const iMap: Record<string, SmartcoinIssuer> = {};
           for (const o of issuerObjs) {
             if (o && o.id) {
               iMap[o.id] = { id: o.id, name: o.name };
             }
           }
           if (Object.keys(iMap).length) {
-            setLiveIssuers((prev: any) => ({ ...prev, ...iMap }));
+            setLiveIssuers((prev) => ({ ...prev, ...iMap }));
           }
         }
-      } catch (e: any) {
+      } catch (e) {
         console.log("Smartcoins display refresh error", e);
       }
     })();
@@ -898,36 +1059,36 @@ export default function Smartcoins(properties: any & { id?: any }) {
   // O(1) lookups shared by enrichment + compatibility checks.
   // Live records (discovery extras, display refreshes) win over the snapshot.
   const assetById = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, SmartcoinAsset>();
     if (baseAssetData) {
       for (const a of baseAssetData) {
         m.set(a.id, a);
       }
     }
     for (const id of Object.keys(liveAssets)) {
-      m.set(id, (liveAssets as any)[id]);
+      m.set(id, liveAssets[id]);
     }
     return m;
   }, [baseAssetData, liveAssets]);
 
   const issuerById = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, SmartcoinIssuer>();
     if (assetIssuers) {
       for (const issuer of assetIssuers) {
         m.set(issuer.id, issuer);
       }
     }
     for (const id of Object.keys(liveIssuers)) {
-      m.set(id, (liveIssuers as any)[id]);
+      m.set(id, liveIssuers[id]);
     }
     return m;
   }, [assetIssuers, liveIssuers]);
 
   // Live dynamic asset data (current supply), keyed by 2.3.x id. Fetched in
   // the effect below, after the enrichment pass it feeds back into.
-  const [liveDynamics, setLiveDynamics] = useState<any>({});
+  const [liveDynamics, setLiveDynamics] = useState<Record<string, DynamicAssetData>>({});
   const dynamicById = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, DynamicAssetData>();
     for (const id of Object.keys(liveDynamics)) {
       m.set(id, liveDynamics[id]);
     }
@@ -939,7 +1100,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
     if (!activeBitassets) {
       return [];
     }
-    const out = [];
+    const out: SmartcoinRow[] = [];
     for (const bitasset of activeBitassets) {
       const thisBitassetData = assetById.get(bitasset.asset_id);
       const thisCollateralAssetData = assetById.get(
@@ -960,11 +1121,11 @@ export default function Smartcoins(properties: any & { id?: any }) {
       const _price = parseFloat(
         (
           humanReadableFloat(
-            parseInt(bitasset.current_feed.settlement_price.quote.amount),
+            parseInt(bitasset.current_feed.settlement_price.quote.amount as string),
             thisCollateralAssetData.precision
           ) /
           humanReadableFloat(
-            parseInt(bitasset.current_feed.settlement_price.base.amount),
+            parseInt(bitasset.current_feed.settlement_price.base.amount as string),
             thisBitassetData.precision
           )
         ).toFixed(thisCollateralAssetData.precision)
@@ -985,7 +1146,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
       const _supplyRaw = getDynamicSupplyRaw(
         dynamicById.get(thisBitassetData.id.replace(/^1\.3\./, "2.3."))
       );
-      let _minCollateralHuman = null;
+      let _minCollateralHuman: number | null = null;
       if (_supplyRaw != null) {
         const _mcrRatio =
           bitasset.current_feed.maintenance_collateral_ratio / 1000;
@@ -1042,7 +1203,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
   // fetchedDynamicRef (reset per chain) guarantees each id is fetched at
   // most once per mount no matter how the active set shifts afterwards.
   const enrichedDebtSig = useMemo(() => {
-    const s = new Set();
+    const s = new Set<string>();
     if (enrichedAll) {
       for (const row of enrichedAll) {
         if (row.asset_id) {
@@ -1068,20 +1229,20 @@ export default function Smartcoins(properties: any & { id?: any }) {
     const nodeUrl = currentNodeUrl || null;
     (async () => {
       try {
-        const objs = await getObjects(_chain, missing, nodeUrl);
+        const objs = await getObjects<DynamicAssetData>(_chain, missing, nodeUrl);
         if (cancelled || !Array.isArray(objs)) {
           return;
         }
-        const dMap: any = {};
+        const dMap: Record<string, DynamicAssetData> = {};
         for (const o of objs) {
           if (o && o.id) {
             dMap[o.id] = o;
           }
         }
         if (Object.keys(dMap).length) {
-          setLiveDynamics((prev: any) => ({ ...prev, ...dMap }));
+          setLiveDynamics((prev) => ({ ...prev, ...dMap }));
         }
-      } catch (e: any) {
+      } catch (e) {
         console.log("Smartcoins dynamic data error", e);
       }
     })();
@@ -1091,21 +1252,21 @@ export default function Smartcoins(properties: any & { id?: any }) {
   }, [discoveryDone, enrichedDebtSig, _chain, currentNodeUrl]);
 
   // Live user balances (user-specific, can't be snapshotted).
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     if (!(usr && usr.id)) {
       setUsrBalances(undefined);
       return;
     }
     let cancelled = false;
-    let unsubscribe: any;
+    let unsubscribe: (() => void) | undefined;
     async function fetching() {
-      const userBalancesStore = createUserBalancesStore([
+      const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
         usr.chain,
         usr.id,
         currentNodeUrl || "",
       ]);
-      unsubscribe = userBalancesStore.subscribe(({data, error, loading}: any) => {
+      unsubscribe = userBalancesStore.subscribe(({data, error, loading}) => {
         if (cancelled) {
           return;
         }
@@ -1126,7 +1287,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
   }, [usr, currentNodeUrl]);
 
   const balanceByAssetId = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, AccountBalanceAmount>();
     if (usrBalances) {
       for (const b of usrBalances) {
         m.set(b.asset_id, b);
@@ -1141,7 +1302,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
         const collateralAssetBalance = balanceByAssetId.get(row.collateralId);
 
         return !collateralAssetBalance ||
-          (collateralAssetBalance && ((!collateralAssetBalance.amount) as any) > 0)
+          (collateralAssetBalance && !collateralAssetBalance.amount as unknown as number > 0)
           ? false
           : true;
       });
@@ -1171,7 +1332,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
       return;
     }
 
-    let keys;
+    let keys: string[] | undefined;
     if (activeSearch === "borrow") {
       keys = ["offer_symbol", "asset_id"];
     } else if (activeSearch === "collateral") {
@@ -1187,9 +1348,9 @@ export default function Smartcoins(properties: any & { id?: any }) {
     });
   }, [enrichedAll, activeSearch]);
 
-  const [thisInput, setThisInput] = useState<any>();
-  const [thisSearchInput, setThisSearchInput] = useState<any>();
-  const [thisResult, setThisResult] = useState<any>();
+  const [thisInput, setThisInput] = useState<string>();
+  const [thisSearchInput, setThisSearchInput] = useState<string>();
+  const [thisResult, setThisResult] = useState<FuseResult<SmartcoinRow>[]>();
 
   useEffect(() => {
     if (assetSearch && thisInput) {
@@ -1200,7 +1361,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
 
   const debouncedSetSearchInput = useCallback(
     // Throttle slider
-    debounce((event: any) => {
+    debounce((event: React.ChangeEvent<HTMLInputElement>) => {
       setThisInput(event.target.value);
       window.history.replaceState(
         {},
@@ -1216,7 +1377,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
       return [];
     }
 
-    let result = [];
+    let result: SmartcoinRow[] = [];
     if (enrichedAll && activeTab === "all") {
       result = enrichedAll.filter((x) => x.feedQty > 0);
     } else if (compatibleSmartcoins && activeTab === "compatible") {
@@ -1271,10 +1432,10 @@ export default function Smartcoins(properties: any & { id?: any }) {
     if (!thisResult) {
       return [];
     }
-    return thisResult.map((r: any) => r.item);
+    return thisResult.map((r) => r.item);
   }, [thisResult]);
 
-  const [filterControls, setFilterControls] = useState({
+  const [filterControls, setFilterControls] = useState<FilterControls>({
     bsrm: "all",
     collateral: "all",
     issuer: "all",
@@ -1292,7 +1453,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
   }, [mode]);
 
   const collateralOptions = useMemo(() => {
-    const seen = new Map();
+    const seen = new Map<string, string>();
     for (const row of modeFilteredBitassetData ?? []) {
       if (row.collateralId && !seen.has(row.collateralId)) {
         seen.set(
@@ -1307,7 +1468,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
   }, [modeFilteredBitassetData]);
 
   const issuerOptions = useMemo(() => {
-    const seen = new Map();
+    const seen = new Map<string, string>();
     for (const row of modeFilteredBitassetData ?? []) {
       if (row.issuerId && !seen.has(row.issuerId)) {
         seen.set(
@@ -1393,7 +1554,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
         setActiveSearch(params.searchTab);
       }
       if (params && params.searchText) {
-        const isValid = (str: any) => /^[a-zA-Z0-9.-]+$/.test(str);
+        const isValid = (str: string) => /^[a-zA-Z0-9.-]+$/.test(str);
         if (!isValid(params.searchText)) {
           return;
         }
@@ -1528,7 +1689,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         onClick={() => {
                           setMode("bitassets");
                         }}
-                        variant={`${mode === "bitassets" ? "" : "outline"}` as any}
+                        variant={`${mode === "bitassets" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 md:mb-3 md:ml-2 ${mode === "bitassets" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:bitassets")}
@@ -1537,7 +1698,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         onClick={() => {
                           setMode("honest");
                         }}
-                        variant={`${mode === "honest" ? "" : "outline"}` as any}
+                        variant={`${mode === "honest" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 md:mb-3 md:ml-2 ${mode === "honest" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         Honest™️ Smartcoins
@@ -1548,7 +1709,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         }}
                         variant={`${
                           mode === "privateSmartcoins" ? "" : "outline"
-                        }` as any}
+                        }` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 md:mb-3 md:mr-2 ${mode === "privateSmartcoins" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:privateSmartcoins")}
@@ -1601,7 +1762,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         onClick={() => {
                           setMode("bitassets");
                         }}
-                        variant={`${mode === "bitassets" ? "" : "outline"}` as any}
+                        variant={`${mode === "bitassets" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "bitassets" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:bitassets")}
@@ -1610,7 +1771,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         onClick={() => {
                           setMode("honest");
                         }}
-                        variant={`${mode === "honest" ? "" : "outline"}` as any}
+                        variant={`${mode === "honest" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "honest" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         Honest™️ Smartcoins
@@ -1621,7 +1782,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         }}
                         variant={`${
                           mode === "privateSmartcoins" ? "" : "outline"
-                        }` as any}
+                        }` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 mr-2 ${mode === "privateSmartcoins" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:privateSmartcoins")}
@@ -1674,7 +1835,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         onClick={() => {
                           setMode("bitassets");
                         }}
-                        variant={`${mode === "bitassets" ? "" : "outline"}` as any}
+                        variant={`${mode === "bitassets" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "bitassets" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:bitassets")}
@@ -1683,7 +1844,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         onClick={() => {
                           setMode("honest");
                         }}
-                        variant={`${mode === "honest" ? "" : "outline"}` as any}
+                        variant={`${mode === "honest" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "honest" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         Honest™️ Smartcoins
@@ -1694,7 +1855,7 @@ export default function Smartcoins(properties: any & { id?: any }) {
                         }}
                         variant={`${
                           mode === "privateSmartcoins" ? "" : "outline"
-                        }` as any}
+                        }` as unknown as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 mr-2 ${mode === "privateSmartcoins" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:privateSmartcoins")}

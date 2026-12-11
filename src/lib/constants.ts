@@ -18,7 +18,7 @@ export const TEST_CHAIN = "bitshares-testnet";
 export const LTM_REBATE_MULTIPLIER = 0.8;
 
 // @lat: [[lib#Formatting and chain helpers]]
-export function chainSymbol(chain: any): string {
+export function chainSymbol(chain: string): string {
   return chain === BTS_CHAIN ? "BTS" : "TEST";
 }
 

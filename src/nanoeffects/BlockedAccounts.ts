@@ -6,10 +6,11 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
 import { $blockList } from "@/stores/blocklist";
+import type { Account } from "@/types/chain";
 
 // @lat: [[data-layer#Account and user data]]
 async function getBlockedaccounts(chain: string, node: string) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<string[]>(async (resolve, reject) => {
     let _existingBlockList = $blockList.get();
 
     if (
@@ -35,11 +36,11 @@ async function getBlockedaccounts(chain: string, node: string) {
       return;
     }
 
-    let committeeAccount: any;
+    let committeeAccount: Account[];
     try {
       committeeAccount = await currentAPI
         .db_api()
-        .exec("get_accounts", [["committee-blacklist-manager"]]);
+        .exec<Account[]>("get_accounts", [["committee-blacklist-manager"]]);
     } catch (error) {
       console.log({ error });
       reject(error);
@@ -67,9 +68,9 @@ const [createBlockedAccountStore] = nanoquery({
     const chain = args[0] as string;
     const node = args[1]
       ? (args[1] as string)
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0].url;
 
-    let response;
+    let response: string[] | undefined;
     try {
       response = await getBlockedaccounts(chain, node);
     } catch (error) {

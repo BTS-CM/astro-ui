@@ -5,9 +5,9 @@ import React, {
   useMemo,
   memo,
 } from "react";
+import type { CSSProperties } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { TFunction } from "i18next";
 
 import { useChainObjectsLive } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
@@ -23,7 +23,7 @@ import { $blockList } from "@/stores/blocklist.ts";
 import { $currentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import {
   Card,
@@ -75,17 +75,85 @@ import {
   RefreshCw,
 } from "lucide-react";
 
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Liquidity pool entry from the `pools` content collection (plus live ChainStore fields). */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: number | string;
+  balance_b: number | string;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+interface PoolRowProps {
+  index: number;
+  style: CSSProperties;
+  remainingPools: PoolSummary[] | null;
+  assets: AssetSummary[] | undefined;
+  t: TFunction;
+}
+
+interface CustomPoolOverviewProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-function extractPoolNum(id: any) {
+function extractPoolNum(id: string) {
   const parts = id.split(".");
   return parseInt(parts[parts.length - 1], 10) || 0;
 }
 
-const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t }: any) {
-  const pool = remainingPools[index];
-  const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-  const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
-  const shareAsset = assets.find((asset: any) => asset.id === pool.share_asset_id);
+const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t }: PoolRowProps) {
+  const pool = remainingPools![index];
+  const assetA = assets!.find((asset) => asset.id === pool.asset_a_id);
+  const assetB = assets!.find((asset) => asset.id === pool.asset_b_id);
+  const shareAsset = assets!.find((asset) => asset.id === pool.share_asset_id);
 
   if (!assetA || !assetB || !shareAsset) {
     return null;
@@ -115,11 +183,11 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t 
 
               <div className="flex items-center gap-1 min-w-0 justify-center tabular-nums">
                 <span className="text-xs text-muted-foreground truncate">
-                  {humanReadableFloat(pool.balance_a, assetA.precision)}
+                  {humanReadableFloat(pool.balance_a as number, assetA.precision)}
                 </span>
                 <span className="text-xs text-muted-foreground">/</span>
                 <span className="text-xs text-muted-foreground truncate">
-                  {humanReadableFloat(pool.balance_b, assetB.precision)}
+                  {humanReadableFloat(pool.balance_b as number, assetB.precision)}
                 </span>
               </div>
 
@@ -199,7 +267,7 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t 
                       {assetA.symbol}
                     </TableCell>
                     <TableCell className="py-1.5 px-2 tabular-nums">
-                      {humanReadableFloat(pool.balance_a, assetA.precision)}
+                      {humanReadableFloat(pool.balance_a as number, assetA.precision)}
                     </TableCell>
                   </TableRow>
                   <TableRow>
@@ -207,7 +275,7 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t 
                       {assetB.symbol}
                     </TableCell>
                     <TableCell className="py-1.5 px-2 tabular-nums">
-                      {humanReadableFloat(pool.balance_b, assetB.precision)}
+                      {humanReadableFloat(pool.balance_b as number, assetB.precision)}
                     </TableCell>
                   </TableRow>
                   <TableRow>
@@ -316,7 +384,7 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t 
 });
 
 // @lat: [[ui-components#DeFi components]]
-export default function CustomPoolOverview(properties: any) {
+export default function CustomPoolOverview(properties: CustomPoolOverviewProps) {
   const {
     _assetsBTS,
     _assetsTEST,
@@ -331,12 +399,12 @@ export default function CustomPoolOverview(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const _chain = useMemo(() => {
@@ -355,7 +423,7 @@ export default function CustomPoolOverview(properties: any) {
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchUsrBalances() {
       if (!(usr && usr.id && assets && assets.length)) {
@@ -363,16 +431,16 @@ export default function CustomPoolOverview(properties: any) {
         return;
       }
 
-      const userBalancesStore = createUserBalancesStore([
+      const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
         usr.chain,
         usr.id,
         currentNodeUrl || "",
       ]);
 
-      userBalancesStore.subscribe(({data, error, loading}: any) => {
+      userBalancesStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          const filteredData = data.filter((balance: any) =>
-            assets.find((x: any) => x.id === balance.asset_id)
+          const filteredData = data.filter((balance) =>
+            assets.find((x) => x.id === balance.asset_id)
           );
           setUsrBalances(filteredData);
         }
@@ -398,9 +466,9 @@ export default function CustomPoolOverview(properties: any) {
       return _poolsTEST;
     }
 
-    const relevantPools = _poolsBTS.filter((pool: any) => {
-      const poolShareAsset = assets.find(
-        (asset: any) => asset.id === pool.share_asset_id
+    const relevantPools = _poolsBTS!.filter((pool) => {
+      const poolShareAsset = assets!.find(
+        (asset) => asset.id === pool.share_asset_id
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
@@ -412,7 +480,7 @@ export default function CustomPoolOverview(properties: any) {
   }, [assets, blocklist, _poolsBTS, _poolsTEST, _chain]);
 
   // Live pool balances subscription - overrides build-time balance_a/balance_b
-  const poolIds = useMemo(() => pools.map((p: any) => p.id), [pools]);
+  const poolIds = useMemo(() => pools!.map((p) => p.id), [pools]);
   const livePools = useChainObjectsLive({
     chain: _chain,
     ids: poolIds,
@@ -424,8 +492,8 @@ export default function CustomPoolOverview(properties: any) {
     [livePools.objects]
   );
 
-  const [sellingAsset, setSellingAsset] = useState<any>(null);
-  const [buyingAsset, setBuyingAsset] = useState<any>(null);
+  const [sellingAsset, setSellingAsset] = useState<string | null>(null);
+  const [buyingAsset, setBuyingAsset] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [sortColumn, setSortColumn] = useState("id");
   const [sortDirection, setSortDirection] = useState("asc");
@@ -434,14 +502,14 @@ export default function CustomPoolOverview(properties: any) {
     if (!assets || !buyingAsset) {
       return null;
     }
-    return assets.find((asset: any) => asset.symbol === buyingAsset);
+    return assets.find((asset) => asset.symbol === buyingAsset);
   }, [assets, buyingAsset]);
 
   const sellingAssetData = useMemo(() => {
     if (!assets || !sellingAsset) {
       return null;
     }
-    return assets.find((asset: any) => asset.symbol === sellingAsset);
+    return assets.find((asset) => asset.symbol === sellingAsset);
   }, [assets, sellingAsset]);
 
   const remainingPools = useMemo(() => {
@@ -451,16 +519,16 @@ export default function CustomPoolOverview(properties: any) {
 
     // overlay live balances onto the static build-time pool list
     let _remainingPools = livePoolMap
-      ? pools.map((pool: any) => {
+      ? pools.map((pool) => {
           const live = livePoolMap.get(pool.id);
           return live ? { ...pool, ...live } : pool;
         })
       : pools;
 
     if (buyingAssetData || sellingAssetData) {
-      _remainingPools = pools.filter((pool: any) => {
-        const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-        const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
+      _remainingPools = pools.filter((pool) => {
+        const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+        const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
 
         if (!assetA || !assetB) {
           return false;
@@ -490,12 +558,12 @@ export default function CustomPoolOverview(properties: any) {
 
     if (searchQuery && searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
-      _remainingPools = _remainingPools.filter((pool: any) => {
+      _remainingPools = _remainingPools.filter((pool) => {
         const shareAsset = assets.find(
-          (asset: any) => asset.id === pool.share_asset_id
+          (asset) => asset.id === pool.share_asset_id
         );
-        const assetA = assets.find((asset: any) => asset.id === pool.asset_a_id);
-        const assetB = assets.find((asset: any) => asset.id === pool.asset_b_id);
+        const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
+        const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
 
         const poolIdMatch = pool.id.toString().includes(q);
         const shareMatch = shareAsset
@@ -517,21 +585,21 @@ export default function CustomPoolOverview(properties: any) {
       if (sortColumn === "id") {
         cmp = extractPoolNum(a.id) - extractPoolNum(b.id);
       } else if (sortColumn === "balances") {
-        const assetA_a = assets.find((x: any) => x.id === a.asset_a_id);
-        const assetB_a = assets.find((x: any) => x.id === a.asset_b_id);
-        const assetA_b = assets.find((x: any) => x.id === b.asset_a_id);
-        const assetB_b = assets.find((x: any) => x.id === b.asset_b_id);
+        const assetA_a = assets.find((x) => x.id === a.asset_a_id);
+        const assetB_a = assets.find((x) => x.id === a.asset_b_id);
+        const assetA_b = assets.find((x) => x.id === b.asset_a_id);
+        const assetB_b = assets.find((x) => x.id === b.asset_b_id);
         const valA = assetA_a
-          ? humanReadableFloat(a.balance_a, assetA_a.precision)
+          ? humanReadableFloat(a.balance_a as number, assetA_a.precision)
           : 0;
         const valB = assetB_a
-          ? humanReadableFloat(a.balance_b, assetB_a.precision)
+          ? humanReadableFloat(a.balance_b as number, assetB_a.precision)
           : 0;
         const valC = assetA_b
-          ? humanReadableFloat(b.balance_a, assetA_b.precision)
+          ? humanReadableFloat(b.balance_a as number, assetA_b.precision)
           : 0;
         const valD = assetB_b
-          ? humanReadableFloat(b.balance_b, assetB_b.precision)
+          ? humanReadableFloat(b.balance_b as number, assetB_b.precision)
           : 0;
         cmp = valA + valB - (valC + valD);
       } else if (sortColumn === "takerFee") {
@@ -539,8 +607,8 @@ export default function CustomPoolOverview(properties: any) {
       } else if (sortColumn === "withdrawalFee") {
         cmp = a.withdrawal_fee_percent - b.withdrawal_fee_percent;
       } else if (sortColumn === "shareAsset") {
-        const shareA = assets.find((x: any) => x.id === a.share_asset_id);
-        const shareB = assets.find((x: any) => x.id === b.share_asset_id);
+        const shareA = assets.find((x) => x.id === a.share_asset_id);
+        const shareB = assets.find((x) => x.id === b.share_asset_id);
         cmp = (shareA?.symbol || "").localeCompare(shareB?.symbol || "");
       } else if (sortColumn === "poolId") {
         cmp = a.id.localeCompare(b.id);
@@ -563,7 +631,7 @@ export default function CustomPoolOverview(properties: any) {
   const totalPoolCount = pools ? pools.length : 0;
   const filteredCount = remainingPools ? remainingPools.length : 0;
 
-  function handleSort(col: any) {
+  function handleSort(col: string) {
     if (sortColumn === col) {
       setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -572,7 +640,7 @@ export default function CustomPoolOverview(properties: any) {
     }
   }
 
-  function SortIcon({ col }: any) {
+  function SortIcon({ col }: { col: string }) {
     if (sortColumn !== col) return null;
     return sortDirection === "asc" ? (
       <ArrowUp className="h-3 w-3 inline-block ml-0.5" />
@@ -631,7 +699,7 @@ export default function CustomPoolOverview(properties: any) {
                     type={"base"}
                     size="small"
                     chain={_chain}
-                    balances={usrBalances}
+                    balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
                   />
                 </div>
 
@@ -648,7 +716,7 @@ export default function CustomPoolOverview(properties: any) {
                     type={"base"}
                     size="small"
                     chain={_chain}
-                    balances={usrBalances}
+                    balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
                   />
                 </div>
 

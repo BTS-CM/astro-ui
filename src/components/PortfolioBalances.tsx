@@ -5,9 +5,9 @@ import React, {
   useSyncExternalStore,
   memo,
 } from "react";
+import type { CSSProperties } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { TFunction } from "i18next";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -47,9 +47,9 @@ import {
 import { Wallet } from "lucide-react";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
-import { useAccountBalancesLive } from "@/hooks/useChainObjectsLive";
+import { useAccountBalancesLive, type LiveAccountBalance } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import AssetIssuerActions from "./AssetIssuerActions.tsx";
 import ForceSettleDialog from "./common/ForceSettleDialog.tsx";
@@ -66,8 +66,111 @@ import {
 
 import { humanReadableFloat } from "@/lib/common";
 
+import type { Asset, ChainObject } from "@/types/chain";
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number;
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** Asset summary from the content collection (full asset fields are stripped). */
+interface PortfolioAsset extends ChainObject {
+  symbol: string;
+  precision: number;
+  issuer: string;
+  market_fee_percent?: number;
+  max_market_fee?: number | string;
+  max_supply?: number | string;
+  bitasset_data_id?: string;
+}
+
+/** Asset fields a balance row needs; the fallback for unknown asset ids has no id. */
+interface RowAsset {
+  id?: string;
+  symbol: string;
+  precision: number;
+  issuer?: string;
+  bitasset_data_id?: string;
+}
+
+/** One row of the balances list: an RPC/ChainStore balance plus its symbol. */
+type UserBalanceRow = (AccountBalanceAmount | LiveAccountBalance) & {
+  symbol: string;
+};
+
+/** Pool summary from the content collection (only the id fields are used here). */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+interface PortfolioBalancesProps {
+  _assetsBTS?: PortfolioAsset[];
+  _assetsTEST?: PortfolioAsset[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+}
+
+type SortKey = "id" | "symbol" | "amount";
+type SortDirection = "asc" | "desc";
+
+interface BalanceActionsSelectProps {
+  symbol: string;
+  assetId?: string;
+  isSmartcoin: boolean;
+  hasBalance: boolean;
+  onForceSettle: () => void;
+  onViewJson: () => void;
+  t: TFunction;
+}
+
+interface SortHeaderButtonProps {
+  columnKey: SortKey;
+  label: string;
+  sortType: SortKey;
+  sortDirection: SortDirection;
+  onSort: (key: SortKey) => void;
+  style?: CSSProperties;
+  align?: "left" | "right";
+}
+
+interface BalanceRowProps {
+  index: number;
+  style: CSSProperties;
+  sortedUserBalances: UserBalanceRow[];
+  assetMap: Map<string, RowAsset>;
+  favouriteIds: Set<string>;
+  _chain: string;
+  usr: ReturnType<typeof $currentUser.get>;
+  currentNode: ReturnType<typeof $currentNode.get>;
+  assets: PortfolioAsset[] | undefined;
+  t: TFunction;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function BalanceActionsSelect({ symbol, assetId, isSmartcoin, hasBalance, onForceSettle, onViewJson, t }: any) {
+function BalanceActionsSelect({ symbol, assetId, isSmartcoin, hasBalance, onForceSettle, onViewJson, t }: BalanceActionsSelectProps) {
   const counterSymbol = symbol === "BTS" ? "HONEST.USD" : "BTS";
   const dexHref = `/dex.html?market=${symbol}_${counterSymbol}`;
   const instantTradeHref = `/instant_trade.html?market=${symbol}_${counterSymbol}`;
@@ -145,7 +248,7 @@ const SortHeaderButton = memo(function SortHeaderButton({
   onSort,
   style,
   align = "left",
-}: any) {
+}: SortHeaderButtonProps) {
   const active = sortType === columnKey;
   return (
     <button
@@ -169,9 +272,9 @@ const SortHeaderButton = memo(function SortHeaderButton({
   );
 });
 
-const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, assetMap, favouriteIds, _chain, usr, currentNode, assets, t }: any) {
+const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, assetMap, favouriteIds, _chain, usr, currentNode, assets, t }: BalanceRowProps) {
   const rowBalance = sortedUserBalances[index];
-  const currentAsset = assetMap.get(rowBalance.asset_id) || {
+  const currentAsset: RowAsset = assetMap.get(rowBalance.asset_id) || {
     symbol: rowBalance.asset_id,
     precision: 5,
   };
@@ -193,14 +296,14 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
   };
 
   const readableBalance = humanReadableFloat(
-    rowBalance.amount,
+    rowBalance.amount as unknown as number,
     currentAsset.precision
   ).toLocaleString(undefined, {
     minimumFractionDigits: currentAsset.precision,
   });
 
   const humanBalance = humanReadableFloat(
-    rowBalance.amount,
+    rowBalance.amount as unknown as number,
     currentAsset.precision
   );
 
@@ -214,18 +317,18 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
   // The balances page asset collection strips `options` (content schema),
   // but AssetIssuerActions reads `asset.options` during render. Fetch the
   // full asset object for issuer-owned rows only before mounting it.
-  const [fullAsset, setFullAsset] = useState<any>(null);
+  const [fullAsset, setFullAsset] = useState<Asset | null>(null);
   useEffect(() => {
     if (!isIssuer || !currentAsset.id) {
       setFullAsset(null);
       return;
     }
     let cancelled = false;
-    const store = createObjectStore([
+    const store = createObjectStore<Asset[]>([
       _chain,
       JSON.stringify([currentAsset.id]),
     ]);
-    const unsubscribe = store.subscribe(({data, error, loading}: any) => {
+    const unsubscribe = store.subscribe(({data, error, loading}) => {
       if (cancelled || loading || error) return;
       if (data && data.length && data[0] && data[0].options) {
         setFullAsset(data[0]);
@@ -294,7 +397,7 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
               {isIssuer && fullAsset ? (
                 <AssetIssuerActions
                   asset={fullAsset}
-                  assets={assets}
+                  assets={assets!}
                   chain={_chain}
                   currentUser={usr}
                   node={currentNode}
@@ -311,14 +414,14 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
         <ForceSettleDialog
           open={showForceSettle}
           onClose={() => setShowForceSettle(false)}
-          assetId={currentAsset.id}
+          assetId={currentAsset.id!}
           symbol={currentAsset.symbol}
           precision={currentAsset.precision}
           humanBalance={humanBalance}
           chain={_chain}
           accountId={usr?.id}
           username={usr?.username}
-          assets={assets}
+          assets={assets as unknown as Asset[]}
           nodeUrl={currentNode?.url || null}
         />
       ) : null}
@@ -346,26 +449,26 @@ export default function PortfolioBalances({
   _assetsTEST,
   _poolsBTS,
   _poolsTEST,
-}: any) {
+}: PortfolioBalancesProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNode = useStore($currentNode);
   const favouriteAssets = useStore($favouriteAssets);
 
-  const [sortType, setSortType] = useState("id");
-  const [sortDirection, setSortDirection] = useState("asc");
+  const [sortType, setSortType] = useState<SortKey>("id");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
-  const handleSortClick = (type: any) => {
+  const handleSortClick = (type: SortKey) => {
     if (type === sortType) {
       setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -383,7 +486,7 @@ export default function PortfolioBalances({
   const assets = useMemo(() => {
     if (!_chain || (!_assetsBTS && !_assetsTEST)) return [];
     if (_chain !== "bitshares") return _assetsTEST;
-    const relevantAssets = _assetsBTS.filter((asset: any) => {
+    const relevantAssets = _assetsBTS!.filter((asset) => {
       return !blocklist.users.includes(
         toHex(sha256(utf8ToBytes(asset.issuer)))
       );
@@ -399,7 +502,7 @@ export default function PortfolioBalances({
   // O(1) lookups per row: the old `assets.find` + `chainFavourites.some`
   // per row made every list render O(balances x assets).
   const assetMap = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, RowAsset>();
     for (const asset of assets || []) {
       if (asset && asset.id) map.set(asset.id, asset);
     }
@@ -413,26 +516,26 @@ export default function PortfolioBalances({
   useInitCache(_chain ?? "bitshares", []);
 
   const [balanceCounter, setBalanceCounter] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<UserBalanceRow[]>();
   const [balancesLoading, setBalancesLoading] = useState(false);
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           setBalancesLoading(Boolean(loading));
           if (data && !error && !loading) {
             const updatedData = data
-              .filter((balance: any) =>
-                assets.find((x: any) => x.id === balance.asset_id)
+              .filter((balance) =>
+                assets!.find((x) => x.id === balance.asset_id)
               )
-              .map((balance: any) => ({
+              .map((balance) => ({
                 ...balance,
-                symbol: assets.find((x: any) => x.id === balance.asset_id).symbol,
+                symbol: assets!.find((x) => x.id === balance.asset_id)!.symbol,
               }));
             setBalances(updatedData);
           }
@@ -454,12 +557,12 @@ export default function PortfolioBalances({
     enabled: Boolean(usr && usr.id),
   });
   useEffect(() => {
-    if (liveBalances.balances && assets.length) {
+    if (liveBalances.balances && assets!.length) {
       const updatedData = liveBalances.balances
-        .filter((balance) => assets.find((x: any) => x.id === balance.asset_id))
+        .filter((balance) => assets!.find((x) => x.id === balance.asset_id))
         .map((balance) => ({
           ...balance,
-          symbol: assets.find((x: any) => x.id === balance.asset_id).symbol,
+          symbol: assets!.find((x) => x.id === balance.asset_id)!.symbol,
         }));
       setBalances(updatedData);
       setBalancesLoading(false);
@@ -470,18 +573,18 @@ export default function PortfolioBalances({
     if (!balances || !balances.length) return [];
     const balancesCopy = [...balances];
 
-    const extractIdNumber = (assetId: any) => {
+    const extractIdNumber = (assetId: string) => {
       // Sort by the trailing number after "1.3.x"
       const parts = String(assetId).split(".");
       const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
       return Number.isFinite(maybe) ? maybe : 0;
     };
 
-    const assetPrecision = (assetId: any) => {
+    const assetPrecision = (assetId: string) => {
       return assetMap.get(assetId)?.precision ?? 5;
     };
 
-    const cmp = (a: any, b: any) => {
+    const cmp = (a: UserBalanceRow, b: UserBalanceRow) => {
       let r = 0;
       if (sortType === "symbol") {
         r = String(a.symbol).localeCompare(String(b.symbol), undefined, {

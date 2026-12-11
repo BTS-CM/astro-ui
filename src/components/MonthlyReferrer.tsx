@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { KeyInput } from "@nanostores/query";
+import type { RowComponentProps } from "react-window";
 
 import { Crown, HandCoins, Gift, Send } from "lucide-react";
 
@@ -15,6 +15,8 @@ import { Spinner } from "@/components/ui/spinner";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNode } from "@/stores/node.ts";
+import type { Account, Asset, ChainObject } from "@/types/chain";
+import type { TopDonator } from "@/nanoeffects/TopDonators.ts";
 
 import { humanReadableFloat, blockchainFloat } from "@/lib/common.ts";
 import { getObjects } from "@/nanoeffects/src/common";
@@ -22,6 +24,7 @@ import { getObjects } from "@/nanoeffects/src/common";
 import { createTopDonatorsStore } from "@/nanoeffects/TopDonators.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { createAssetFromSymbolStore } from "@/nanoeffects/Assets.ts";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
@@ -48,7 +51,7 @@ export default function MonthlyReferrer() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const currentNode = useSyncExternalStore(
     $currentNode.subscribe,
@@ -62,9 +65,9 @@ export default function MonthlyReferrer() {
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
 
   const [refreshCounter, setRefreshCounter] = useState(0);
-  const [donors, setDonors] = useState<any[]>([]);
+  const [donors, setDonors] = useState<TopDonator[]>([]);
   const [loading, setLoading] = useState(false);
-  const [accounts, setAccounts] = useState<any>({});
+  const [accounts, setAccounts] = useState<Record<string, Account>>({});
 
   const [donationAmount, setDonationAmount] = useState("");
   const [donateDialog, setDonateDialog] = useState(false);
@@ -72,8 +75,8 @@ export default function MonthlyReferrer() {
 
   useEffect(() => {
     if (!usr || !usr.chain) return;
-    const store = createAssetFromSymbolStore([usr.chain, "BTS"]);
-    const unsub = store.subscribe(({data, error}: any) => {
+    const store = createAssetFromSymbolStore<{ assetData: Asset; extra: ChainObject[]; assetID: string }>([usr.chain, "BTS"]);
+    const unsub = store.subscribe(({data, error}) => {
       if (data && !error && data.assetData) {
         setBtsPrecision(data.assetData.precision);
       }
@@ -83,13 +86,13 @@ export default function MonthlyReferrer() {
 
   useEffect(() => {
     if (isTestnet) return;
-    const store = createTopDonatorsStore([
+    const store = createTopDonatorsStore<TopDonator[]>([
       DONATIONS_TARGET_ID,
       DONATIONS_ASSET_ID,
       DONATIONS_LIMIT,
       DONATIONS_LOOKBACK_DAYS,
     ]);
-    const unsub = store.subscribe(({data, error, loading}: any) => {
+    const unsub = store.subscribe(({data, error, loading}) => {
       setLoading(Boolean(loading));
       if (data && !error && !loading) {
         setDonors(data || []);
@@ -109,13 +112,13 @@ export default function MonthlyReferrer() {
       try {
         const nodeURL = currentNode ? currentNode.url : null;
         const ids = donors.map((d) => d.id);
-        const results = await getObjects("bitshares", ids, nodeURL);
-        const map: any = {};
+        const results = await getObjects<Account>("bitshares", ids, nodeURL);
+        const map: Record<string, Account> = {};
         for (const acc of results || []) {
           if (acc && acc.id) map[acc.id] = acc;
         }
         setAccounts(map);
-      } catch (e: any) {
+      } catch (e) {
         console.log(e);
       }
     }
@@ -125,14 +128,14 @@ export default function MonthlyReferrer() {
   const [btsBalanceSats, setBtsBalanceSats] = useState(0);
   useEffect(() => {
     if (isTestnet || !usr || !usr.id) return;
-    const store = createUserBalancesStore([
+    const store = createUserBalancesStore<AccountBalanceAmount[]>([
       usr.chain,
       usr.id,
       currentNode ? currentNode.url : null,
-    ]);
-    const unsub = store.subscribe(({data, error, loading}: any) => {
+    ] as KeyInput);
+    const unsub = store.subscribe(({data, error, loading}) => {
       if (data && !error && !loading) {
-        const bts = (data || []).find((b: any) => b.asset_id === DONATIONS_ASSET_ID);
+        const bts = (data || []).find((b) => b.asset_id === DONATIONS_ASSET_ID);
         setBtsBalanceSats(bts ? Number(bts.amount ?? 0) : 0);
       }
     });
@@ -181,7 +184,7 @@ export default function MonthlyReferrer() {
     ? topDonorName
     : DONATIONS_DEFAULT_REFERRER_NAME;
 
-  const DonorRow = ({ index, style, items }: any) => {
+  const DonorRow = ({ index, style, items }: RowComponentProps<{ items: TopDonator[] }>) => {
     const d = items[index];
     if (!d) return null;
     const acc = accounts[d.id];
@@ -421,7 +424,7 @@ export default function MonthlyReferrer() {
                     {t("MonthlyReferrer:th.amount", "Total")}
                   </div>
                 </div>
-                <ListAny
+                <List
                   rowComponent={DonorRow}
                   rowCount={donors.length}
                   rowHeight={DONOR_ROW_HEIGHT}

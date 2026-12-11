@@ -17,7 +17,7 @@ function ThemeSync() {
 }
 
 // @lat: [[ui-components#Shared widgets]]
-export default function ThemeProvider({ children }: any) {
+export default function ThemeProvider({ children }: { children: React.ReactNode }) {
   return (
     <NextThemesProvider
       attribute="class"

@@ -46,7 +46,10 @@ import {
 
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { humanReadableFloat, blockchainFloat, trimPrice } from "@/lib/common";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 
 import { Avatar } from "./Avatar.tsx";
 import AccountSearch from "./AccountSearch.tsx";
@@ -54,6 +57,44 @@ import AssetDropDownCard from "./Market/AssetDropDownCard.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 import { Lock, Clock, Hash, User, Coins, Send, AlertTriangle, Shield, KeyRound, Info, Zap } from "lucide-react";
+
+/** A market-search asset row as handed to the asset picker. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  bitasset_data_id?: string;
+}
+
+/** Account identity used for the recipient field. */
+interface HtlcAccount {
+  id: string;
+  name: string;
+}
+
+/** Current-user snapshot from `$currentUser`. */
+interface HtlcUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** One `get_global_properties` fee parameter entry (id 49 = htlc_create). */
+interface GlobalParamEntry {
+  id: number;
+  data: { fee: number; [key: string]: unknown };
+}
+
+interface HtlcCreateDialogProps {
+  usr: HtlcUser;
+  assets?: AssetSummary[];
+  marketSearch?: unknown;
+  globalParams?: unknown;
+  showDialog: boolean;
+  setShowDialog: (open: boolean) => void;
+  _targetUser?: HtlcAccount | null;
+}
 
 // Common claim periods in seconds
 const claimPeriods = {
@@ -66,8 +107,8 @@ const claimPeriods = {
 
 // @lat: [[ui-components#Account and wallet components]]
 // Utility function to calculate hash
-const calculateHash = (cipher: any, preimage: any) => {
-  let preimageHash = null;
+const calculateHash = (cipher: string, preimage: string): string => {
+  let preimageHash: string | null = null;
   switch (cipher) {
     case "sha256":
       preimageHash = toHex(sha256(new TextEncoder().encode(preimage)));
@@ -78,12 +119,12 @@ const calculateHash = (cipher: any, preimage: any) => {
     default:
       throw new Error("Unsupported cipher. Use 'sha256' or 'ripemd160'.");
   }
-  return preimageHash;
+  return preimageHash as string;
 };
 
 // @lat: [[ui-components#Account and wallet components]]
 // Utility function to get cipher integer
-const getCipherInt = (cipher: any) => {
+const getCipherInt = (cipher: string): number => {
   switch (cipher) {
     case "sha256":
       return 2;
@@ -97,7 +138,7 @@ const getCipherInt = (cipher: any) => {
 // @lat: [[ui-components#Account and wallet components]]
 // Info icon with a hover tooltip, used in field labels so the helper text
 // doesn't take up vertical space in the dialog.
-function FieldInfoTip({ text }: any) {
+function FieldInfoTip({ text }: { text?: string }) {
   if (!text) return null;
   return (
     <TooltipProvider delayDuration={300}>
@@ -116,7 +157,7 @@ function FieldInfoTip({ text }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function HtlcCreateDialog(properties: any) {
+export default function HtlcCreateDialog(properties: HtlcCreateDialogProps) {
   const {
     usr,
     assets,
@@ -131,8 +172,8 @@ export default function HtlcCreateDialog(properties: any) {
   const form = useForm();
   const currentNodeUrl = useStore($currentNodeUrl);
 
-  const [toAccount, setToAccount] = useState(_targetUser ?? null);
-  const [selectedAssetSymbol, setSelectedAssetSymbol] = useState<any>(null);
+  const [toAccount, setToAccount] = useState<HtlcAccount | null>(_targetUser ?? null);
+  const [selectedAssetSymbol, setSelectedAssetSymbol] = useState<string | null>(null);
   const [amount, setAmount] = useState(0);
   const [preimage, setPreimage] = useState("");
   const [claimPeriodSeconds, setClaimPeriodSeconds] = useState(
@@ -155,15 +196,15 @@ export default function HtlcCreateDialog(properties: any) {
 
   // Fee calculation
   const fee = useMemo(() => {
-    if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 49); // Operation ID for htlc_create
+    if (globalParams && (globalParams as GlobalParamEntry[]).length) {
+      const foundFee = (globalParams as GlobalParamEntry[]).find((x) => x.id === 49); // Operation ID for htlc_create
       return foundFee ? humanReadableFloat(foundFee.data.fee, 5) : 0;
     }
     return 0;
   }, [globalParams]);
 
   // Balances
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (!(usr && usr.id && currentNodeUrl && assets && assets.length)) {
@@ -171,16 +212,16 @@ export default function HtlcCreateDialog(properties: any) {
         return;
       }
 
-      const userBalancesStore = createUserBalancesStore([
+      const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
         _chain,
         usr.id,
         currentNodeUrl,
       ]);
 
-      userBalancesStore.subscribe(({data, error, loading}: any) => {
+      userBalancesStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          const filteredData = data.filter((balance: any) =>
-            assets.find((x: any) => x.id === balance.asset_id)
+          const filteredData = data.filter((balance) =>
+            assets.find((x) => x.id === balance.asset_id)
           );
           setBalances(filteredData);
         }
@@ -193,7 +234,7 @@ export default function HtlcCreateDialog(properties: any) {
   // Asset details
   const foundAsset = useMemo(() => {
     if (selectedAssetSymbol && assets) {
-      return assets.find((asset: any) => asset.symbol === selectedAssetSymbol);
+      return assets.find((asset) => asset.symbol === selectedAssetSymbol);
     }
     return null;
   }, [selectedAssetSymbol, assets]);
@@ -201,9 +242,9 @@ export default function HtlcCreateDialog(properties: any) {
   // Asset balance
   const foundAssetBalance = useMemo(() => {
     if (foundAsset && balances) {
-      const balanceInfo = balances.find((b: any) => b.asset_id === foundAsset.id);
+      const balanceInfo = balances.find((b) => b.asset_id === foundAsset.id);
       return balanceInfo
-        ? humanReadableFloat(balanceInfo.amount, foundAsset.precision)
+        ? humanReadableFloat(balanceInfo.amount as unknown as number, foundAsset.precision)
         : 0;
     }
     return 0;
@@ -262,14 +303,14 @@ export default function HtlcCreateDialog(properties: any) {
     return [
       {
         from: usr.id,
-        to: toAccount.id,
+        to: toAccount!.id,
         amount: {
-          amount: blockchainFloat(amount, foundAsset.precision),
-          asset_id: foundAsset.id,
+          amount: blockchainFloat(amount, foundAsset!.precision),
+          asset_id: foundAsset!.id,
         },
         preimage_hash: [preimageHashCipher, preimageHash], // Include cipher type
         preimage_size: preimageSize,
-        claim_period_seconds: parseInt(claimPeriodSeconds as any, 10),
+        claim_period_seconds: parseInt(claimPeriodSeconds as unknown as string, 10),
         extensions: {},
       },
     ];
@@ -385,7 +426,7 @@ export default function HtlcCreateDialog(properties: any) {
                         <AccountSearch
                           chain={_chain}
                           excludedUsers={usr ? [usr] : []}
-                          setChosenAccount={(acc: any) => {
+                          setChosenAccount={(acc) => {
                             setToAccount(acc);
                             setTargetUserDialogOpen(false);
                           }}
@@ -436,10 +477,10 @@ export default function HtlcCreateDialog(properties: any) {
                       assetData={foundAsset}
                       storeCallback={setSelectedAssetSymbol}
                       otherAsset={null}
-                      marketSearch={marketSearch}
+                      marketSearch={marketSearch as React.ComponentProps<typeof AssetDropDownCard>["marketSearch"]}
                       type={"sell"}
                       chain={_chain}
-                      balances={balances}
+                      balances={balances as React.ComponentProps<typeof AssetDropDownCard>["balances"]}
                       size="small"
                       autoWidth
                       triggerClassName="shrink-0"
@@ -476,13 +517,13 @@ export default function HtlcCreateDialog(properties: any) {
                                   parts[1] &&
                                   parts[1].length > foundAsset.precision
                                 ) {
-                                  const fixed = parseFloat(val as any).toFixed(
+                                  const fixed = parseFloat(val).toFixed(
                                     foundAsset.precision
                                   );
-                                  setAmount(fixed as any);
+                                  setAmount(fixed as unknown as number);
                                   field.onChange(fixed);
                                 } else {
-                                  setAmount(val as any);
+                                  setAmount(val as unknown as number);
                                   field.onChange(val);
                                 }
                               }

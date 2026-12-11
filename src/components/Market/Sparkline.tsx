@@ -7,6 +7,34 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
+/** One data point: a numeric value plus an optional hover label. */
+export interface SparklinePoint {
+  value: number;
+  label?: string;
+  [key: string]: unknown;
+}
+
+interface SparklineProps {
+  data?: SparklinePoint[];
+  width?: number;
+  height?: number;
+  strokeWidth?: number;
+  showArea?: boolean;
+  className?: string;
+}
+
+/** Projected point: original datum plus its pixel coordinates. */
+type ProjectedPoint = SparklinePoint & { x: number; y: number };
+
+interface SparklineGeometry {
+  path: string;
+  areaPath: string;
+  points: ProjectedPoint[];
+  min: number;
+  max: number;
+  trend: number;
+}
+
 // @lat: [[ui-components#Market detail components]]
 export default function Sparkline({
   data = [],
@@ -15,10 +43,10 @@ export default function Sparkline({
   strokeWidth = 1.5,
   showArea = true,
   className = "",
-}: any) {
-  const [hoverIdx, setHoverIdx] = useState<any>(null);
+}: SparklineProps) {
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const { path, areaPath, points, min, max, trend } = useMemo(() => {
+  const { path, areaPath, points, min, max, trend } = useMemo<SparklineGeometry>(() => {
     if (!data || data.length < 2) {
       return {
         path: "",
@@ -29,7 +57,7 @@ export default function Sparkline({
         trend: 0,
       };
     }
-    const values = data.map((d: any) => d.value);
+    const values = data.map((d) => d.value);
     const mn = Math.min(...values);
     const mx = Math.max(...values);
     const range = mx - mn || 1;
@@ -37,14 +65,14 @@ export default function Sparkline({
     const pad = 4;
     const innerH = height - pad * 2;
 
-    const pts = data.map((d: any, i: any) => ({
+    const pts = data.map((d, i) => ({
       x: i * stepX,
       y: pad + (1 - (d.value - mn) / range) * innerH,
       ...d,
     }));
 
     const linePath = pts
-      .map((p: any, i: any) => `${i === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`)
+      .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`)
       .join(" ");
 
     const first = pts[0];

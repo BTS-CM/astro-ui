@@ -28,6 +28,67 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+import type { Asset, AssetOptions } from "@/types/chain";
+
+/** Compact asset summary the parent builds from the asset snapshot. */
+interface AssetInfo {
+  id: string;
+  s: string;
+  u: string;
+}
+
+/** Compact bitasset summary (ratios are raw chain units, /10 for %). */
+interface BitassetInfo {
+  id?: string;
+  issuer?: { id: string };
+  mcr: number;
+  mssr: number;
+  icr: number;
+  feeds: unknown[];
+}
+
+/**
+ * Asset-options extensions, as stored per asset. Core ships them as an
+ * extension array, but the API layer flattens them into an object here.
+ */
+interface AssetOptionsExtensions {
+  taker_fee_percent?: number;
+  reward_percent?: number;
+  force_settle_fee_percent?: number;
+  margin_call_fee_ratio?: number;
+  black_swan_response_method?: number;
+  initial_collateral_ratio?: number;
+  maintenance_collateral_ratio?: number;
+  maximum_short_squeeze_ratio?: number;
+  [key: string]: unknown;
+}
+
+type FullAsset = Asset & {
+  options: Omit<AssetOptions, "extensions"> & {
+    extensions?: AssetOptionsExtensions;
+  };
+};
+
+interface FullBitassetInfo {
+  options?: {
+    force_settlement_offset_percent?: number;
+    extensions?: AssetOptionsExtensions;
+  };
+}
+
+interface AboutAssetCardProps {
+  assetInfo: AssetInfo;
+  /** `{}` is passed while the bitasset snapshot has not loaded yet. */
+  bitassetInfo: BitassetInfo | Record<string, never>;
+  fullAssetInfo: FullAsset;
+  fullBitassetInfo: FullBitassetInfo;
+  type: "debt" | "collateral";
+  assetInfoFlags?: React.ReactNode[];
+  assetPermissions?: React.ReactNode[];
+  parsedCollateralAsset?: AssetInfo;
+  usr?: { id?: string; username?: string; chain?: string } | null;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
 export default function AboutAssetCard({
   assetInfo,
@@ -39,7 +100,7 @@ export default function AboutAssetCard({
   assetPermissions,
   parsedCollateralAsset,
   usr,
-}: any) {
+}: AboutAssetCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (

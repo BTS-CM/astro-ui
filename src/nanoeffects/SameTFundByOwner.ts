@@ -1,6 +1,7 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { SameTFund } from "./SameTFunds";
 
 const MAXIMUM_CREDIT_OFFERS = 1000;
 const BTS_LIMIT = 50;
@@ -16,10 +17,10 @@ function getSameTFundsByOwner(
   account_name_or_id: string,
   specificNode?: string | null
 ) {
-  return new Promise(async (resolve, reject) => {
+  return new Promise<SameTFund[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0].url;
 
     let currentAPI;
     try {
@@ -39,13 +40,13 @@ function getSameTFundsByOwner(
     let limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
     const maxIterations =
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
-    let allSameTFunds: any[] = [];
+    let allSameTFunds: SameTFund[] = [];
 
-    let firstPageOffers;
+    let firstPageOffers: SameTFund[];
     try {
       firstPageOffers = await currentAPI
         .db_api()
-        .exec("get_samet_funds_by_owner", [account_name_or_id, limit]);
+        .exec<SameTFund[]>("get_samet_funds_by_owner", [account_name_or_id, limit]);
     } catch (error) {
       console.log({ error });
       reject(error);
@@ -78,11 +79,11 @@ function getSameTFundsByOwner(
 
         for (let i = 1; i < maxIterations; i++) {
           let options = [account_name_or_id, limit, start_id];
-          let pageOffers;
+          let pageOffers: SameTFund[];
           try {
             pageOffers = await currentAPI
               .db_api()
-              .exec("get_samet_funds_by_owner", options);
+              .exec<SameTFund[]>("get_samet_funds_by_owner", options);
           } catch (error) {
             console.log({ error });
             reject(error);
@@ -102,7 +103,9 @@ function getSameTFundsByOwner(
 
     // Defense in depth: drop any duplicate ids from inclusive-cursor overlap.
     allSameTFunds = [
-      ...new Map(allSameTFunds.map((fund: any) => [fund.id, fund])).values(),
+      ...new Map(
+        allSameTFunds.map((fund): [string, SameTFund] => [fund.id, fund])
+      ).values(),
     ];
 
     currentAPI.close();
@@ -116,7 +119,7 @@ const [createSameTFundByOwnerStore] = nanoquery({
     const account_name_or_id = args[1] as string;
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: SameTFund[] | undefined;
     try {
       response = await getSameTFundsByOwner(
         chain,

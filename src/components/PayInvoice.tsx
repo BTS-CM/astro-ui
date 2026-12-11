@@ -6,9 +6,82 @@ import React, {
   useRef,
   useCallback,
 } from "react";
+import type { ReactElement } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { ChainObject } from "@/types/chain";
+import type { AccountOptions } from "@/types/chain";
+import type { FetcherValue } from "@nanostores/query";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+// react-window v2 types are stricter than the v1-style usage here: the old
+// v1 `height`/`width` props are no longer part of `ListProps`.
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Asset summary passed from the page's content collections. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+}
+
+/** Balance row from `get_account_balances`. */
+interface BalanceRow {
+  amount: string;
+  asset_id: string;
+}
+
+/** One payment option of an invoice item. */
+interface InvoicePrice {
+  price: number | string;
+  asset: string;
+}
+
+/** One invoice line item. */
+interface InvoiceItem {
+  id: string;
+  name?: string;
+  description?: string;
+  quantity: number | string;
+  prices: InvoicePrice[];
+}
+
+/** Decoded invoice payload (all fields are optional in stored invoices). */
+interface InvoiceData {
+  recipientId?: string;
+  recipientName?: string;
+  identifier?: string;
+  note?: string;
+  timestamp?: string;
+  items?: InvoiceItem[];
+}
+
+/** A payment method chosen for one item. */
+interface ChosenPayment extends InvoicePrice {
+  itemId: string;
+}
+
+/** Account object with the fields the memo construction reads. */
+interface MemoAccount extends ChainObject {
+  name?: string;
+  options: AccountOptions;
+}
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -86,18 +159,20 @@ import {
 /**
  * Decompresses the data and decodes it back into the original JSON object.
  */
-async function decompressAndGetJson(invoiceData: any) {
+async function decompressAndGetJson(
+  invoiceData: string
+): Promise<InvoiceData | undefined> {
   const compressedBytes = decode(invoiceData);
 
-  const decompressedStream = new Blob([compressedBytes as any])
+  const decompressedStream = new Blob([compressedBytes as unknown as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
 
   const decompressedText = await new Response(decompressedStream).text();
 
-  let parsedJSON;
+  let parsedJSON: InvoiceData;
   try {
-    parsedJSON = JSON.parse(decompressedText);
+    parsedJSON = JSON.parse(decompressedText) as InvoiceData;
   } catch (error) {
     console.error("Error parsing JSON:", error);
     return;
@@ -107,8 +182,15 @@ async function decompressAndGetJson(invoiceData: any) {
 }
 
 
+interface PayChosenRowProps {
+  selectedItems: InvoiceItem[];
+  t: TFunction;
+  itemPaymentMethods: ChosenPayment[];
+  onSelectPayment: (value: string, item: InvoiceItem) => void;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSelectPayment }: any) {
+function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSelectPayment }: RowComponentProps<PayChosenRowProps>) {
     const it = selectedItems[index];
     if (!it) return null;
 
@@ -122,7 +204,7 @@ function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSe
       _description = _description.slice(0, 15) + "...";
     }
 
-    const chosenEntry = itemPaymentMethods.find((p: any) => p.itemId === it.id);
+    const chosenEntry = itemPaymentMethods.find((p) => p.itemId === it.id);
     const chosenValue = chosenEntry
       ? `${chosenEntry.price} ${chosenEntry.asset}`
       : "";
@@ -171,7 +253,7 @@ function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSe
                       <SelectLabel>
                         {t("PayInvoice:invoiceItems.paymentMethodsLabel")}
                       </SelectLabel>
-                      {it.prices.map((p: any, idx: any) => {
+                      {it.prices.map((p, idx) => {
                         const q = Number(it.quantity) || 1;
                         const total = Number(p.price) * q;
                         const totalStr = Number.isFinite(total)
@@ -200,21 +282,28 @@ function PayChosenRow({ index, style, selectedItems, t, itemPaymentMethods, onSe
 }
 const MemoPayChosenRow = React.memo(PayChosenRow);
 
+interface PayFinalRowProps {
+  totalAssetAmounts: Record<string, number>;
+  assets: AssetSummary[];
+  balances: BalanceRow[] | undefined;
+  t: TFunction;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }: any) {
+function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }: RowComponentProps<PayFinalRowProps>) {
     const assetSymbols = Object.keys(totalAssetAmounts);
     const assetSymbol = assetSymbols[index];
     const totalAmount = totalAssetAmounts[assetSymbol];
-    const foundAsset = assets.find((a: any) => a.symbol === assetSymbol);
+    const foundAsset = assets.find((a) => a.symbol === assetSymbol);
 
     const balanceEntry = balances
-      ? balances.find((b: any) => {
+      ? balances.find((b) => {
           return foundAsset && foundAsset.symbol === assetSymbol;
         })
       : null;
 
     const balanceAmount = balanceEntry
-      ? humanReadableFloat(balanceEntry.amount, foundAsset.precision)
+      ? humanReadableFloat(balanceEntry.amount as unknown as number, foundAsset!.precision)
       : 0;
 
     const sufficientBalance = balanceAmount >= totalAmount;
@@ -273,13 +362,18 @@ function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }: a
 }
 const MemoPayFinalRow = React.memo(PayFinalRow);
 
+interface PayInvoiceProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-export default function PayInvoice(properties: any) {
+export default function PayInvoice(properties: PayInvoiceProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -301,7 +395,7 @@ export default function PayInvoice(properties: any) {
     return [];
   }, [_chain, _assetsBTS, _assetsTEST]);
 
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<BalanceRow[]>();
   useEffect(() => {
     async function fetchBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
@@ -311,10 +405,10 @@ export default function PayInvoice(properties: any) {
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = (data as AccountBalanceAmount[]).filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -329,7 +423,8 @@ export default function PayInvoice(properties: any) {
   useStore($receivedInvoiceStorage);
 
   const [invoiceCode, setInvoiceCode] = useState("");
-  const [processedInvoiceCode, setProcessedInvoiceCode] = useState<any>(null);
+  const [processedInvoiceCode, setProcessedInvoiceCode] =
+    useState<Partial<InvoiceData> | null>(null);
 
   const processInvoiceCode = useCallback(async () => {
     let processedCode;
@@ -345,7 +440,7 @@ export default function PayInvoice(properties: any) {
       console.error("Error processing invoice code:", error);
     }
 
-    setProcessedInvoiceCode(processedCode ?? true);
+    setProcessedInvoiceCode(processedCode ?? (true as unknown as Partial<InvoiceData>));
   }, [invoiceCode]);
 
   // Allow passing encoded invoice via prop `id` or URL query param `?id=...`
@@ -356,7 +451,7 @@ export default function PayInvoice(properties: any) {
         const q = sp.get("id");
         return q ? String(q) : "";
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (import.meta.env?.DEV) console.debug("Failed to parse invoice id param", e);
     }
     return "";
@@ -369,8 +464,8 @@ export default function PayInvoice(properties: any) {
       (async () => {
         try {
           const processed = await decompressAndGetJson(urlProvidedCode);
-          setProcessedInvoiceCode(processed ?? true);
-        } catch (e: any) {
+          setProcessedInvoiceCode(processed ?? (true as unknown as Partial<InvoiceData>));
+        } catch (e: unknown) {
           console.error("Error processing urlProvidedCode:", e);
         }
       })();
@@ -382,7 +477,7 @@ export default function PayInvoice(properties: any) {
   const [timestamp, setTimestamp] = useState("");
   const [recipientName, setRecipientName] = useState("");
   const [note, setNote] = useState("");
-  const [selectedItems, setSelectedItems] = useState<any[]>([]);
+  const [selectedItems, setSelectedItems] = useState<InvoiceItem[]>([]);
 
   useEffect(() => {
     if (processedInvoiceCode) {
@@ -415,17 +510,17 @@ export default function PayInvoice(properties: any) {
     }
   }, [processedInvoiceCode]);
 
-  const [bothUsers, setBothUsers] = useState<any>(false); // 0: self, 1: invoice creator
+  const [bothUsers, setBothUsers] = useState<MemoAccount[] | false>(false); // 0: self, 1: invoice creator
   useEffect(() => {
     if (usr && usr.chain && currentNodeUrl && recipientId) {
       const userStore = createObjectStore([
         usr.chain,
         JSON.stringify([usr.id, recipientId]),
-        currentNodeUrl || null,
+        currentNodeUrl || (null as unknown as string),
       ]);
-      userStore.subscribe(({data, error, loading}: any) => {
+      userStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
-          setBothUsers(data);
+          setBothUsers(data as MemoAccount[]);
         }
       });
     }
@@ -444,13 +539,13 @@ export default function PayInvoice(properties: any) {
     return false;
   }, [processedInvoiceCode, recipientId, recipientName, selectedItems]);
 
-  const [itemPaymentMethods, setItemPaymentMethods] = useState<any[]>([]);
+  const [itemPaymentMethods, setItemPaymentMethods] = useState<ChosenPayment[]>([]);
 
   const [showInvoicePaymentDialog, setShowInvoicePaymentDialog] =
     useState(false);
 
   const totalAssetAmounts = useMemo(() => {
-    const totals: any = {};
+    const totals: Record<string, number> = {};
     itemPaymentMethods.forEach((ipm) => {
       if (!totals[ipm.asset]) {
         totals[ipm.asset] = Number(ipm.price);
@@ -468,7 +563,7 @@ export default function PayInvoice(properties: any) {
     // But if there's 4 items and 4 different assets, that'll require 4 transfer operations in the operation JSON array.
     return Object.keys(totalAssetAmounts).map((assetSymbol) => {
       const totalAmount = totalAssetAmounts[assetSymbol];
-      const foundAsset = assets.find((a: any) => a.symbol === assetSymbol);
+      const foundAsset = assets.find((a) => a.symbol === assetSymbol);
       return {
         fee: {
           amount: 0,
@@ -477,13 +572,13 @@ export default function PayInvoice(properties: any) {
         from: usr.id,
         to: recipientId,
         amount: {
-          amount: blockchainFloat(totalAmount, foundAsset.precision).toFixed(0),
-          asset_id: foundAsset.id,
+          amount: blockchainFloat(totalAmount, foundAsset!.precision).toFixed(0),
+          asset_id: foundAsset!.id,
         },
         memo: {
           // clear-text until processed by beeteos!
-          from: bothUsers[0].options.memo_key, // self (invoice payer)
-          to: bothUsers[1].options.memo_key, // invoice creator
+          from: (bothUsers as MemoAccount[])[0].options.memo_key, // self (invoice payer)
+          to: (bothUsers as MemoAccount[])[1].options.memo_key, // invoice creator
           nonce: String(Date.now()),
           message: identifier,
         },
@@ -500,7 +595,7 @@ export default function PayInvoice(properties: any) {
     identifier,
   ]);
 
-  const handleSelectPayment = useCallback((value: any, it: any) => {
+  const handleSelectPayment = useCallback((value: string, it: InvoiceItem) => {
     let parts = value.split("_");
     let index = parts.at(-1);
     let chosenPrice = it.prices[Number(index)];
@@ -649,10 +744,10 @@ export default function PayInvoice(properties: any) {
                                   </div>
                                 </div>
                                 <div className="w-full h-[300px]">
-                                  <ListAny
+                                  <ListAny<PayChosenRowProps>
                                     height={300}
                                     width="100%"
-                                    rowComponent={MemoPayChosenRow}
+                                    rowComponent={MemoPayChosenRow as unknown as RowComponent<PayChosenRowProps>}
                                     rowCount={selectedItems.length}
                                     rowHeight={64}
                                     rowProps={chosenRowProps}
@@ -757,10 +852,10 @@ export default function PayInvoice(properties: any) {
                               </div>
                             </div>
                           <div className="w-full h-[300px]">
-                            <ListAny
+                            <ListAny<PayFinalRowProps>
                               height={300}
                               width="100%"
-                              rowComponent={MemoPayFinalRow}
+                              rowComponent={MemoPayFinalRow as unknown as RowComponent<PayFinalRowProps>}
                               rowCount={Object.keys(totalAssetAmounts).length}
                               rowHeight={42}
                               rowProps={finalRowProps}

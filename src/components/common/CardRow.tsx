@@ -21,13 +21,21 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+interface CardRowProps {
+  title: React.ReactNode;
+  button: React.ReactNode;
+  dialogtitle: React.ReactNode;
+  dialogdescription?: React.ReactNode;
+  tooltip?: React.ReactNode;
+}
+
 // @lat: [[ui-components#Shared widgets]]
-export default function CardRow(properties: any) {
+export default function CardRow(properties: CardRowProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [tooltipOpen, setTooltipOpen] = useState(false);
 
-  const handleTooltipClick = (e: any) => {
+  const handleTooltipClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (!dialogOpen) {
       setDialogOpen(true);
@@ -66,7 +74,9 @@ export default function CardRow(properties: any) {
                     onMouseOver: () => {
                       setTooltipOpen(true);
                     },
-                  } as any)}
+                  } as React.ComponentProps<typeof TooltipTrigger> & {
+                    open: boolean;
+                  })}
                 >
                   <DialogTrigger asChild>
                     <Button

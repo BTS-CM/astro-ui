@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import type { TFunction } from "i18next";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,7 +40,15 @@ import {
 // only has to emit the correct JSON shape.
 
 // restriction_type (function) enum
-export const RESTRICTION_TYPES = [
+interface RestrictionTypeMeta {
+  value: number;
+  key: string;
+  takesArg: boolean;
+  argCardinality?: "single" | "set";
+  nested?: "list" | "branches" | "variant";
+}
+
+export const RESTRICTION_TYPES: RestrictionTypeMeta[] = [
   { value: 0, key: "eq", takesArg: true, argCardinality: "single" },
   { value: 1, key: "ne", takesArg: true, argCardinality: "single" },
   { value: 2, key: "lt", takesArg: true, argCardinality: "single" },
@@ -55,9 +64,8 @@ export const RESTRICTION_TYPES = [
   { value: 12, key: "variant_assert", takesArg: false, nested: "variant" },
 ];
 
-export const RESTRICTION_TYPE_BY_VALUE = Object.fromEntries(
-  RESTRICTION_TYPES.map((r) => [r.value, r])
-);
+export const RESTRICTION_TYPE_BY_VALUE: Record<number, RestrictionTypeMeta> =
+  Object.fromEntries(RESTRICTION_TYPES.map((r) => [r.value, r]));
 
 // argument static_variant tag for void_result (index 0). Used to pin a member
 // to "none" (eq + void) so an authorized party cannot set it.
@@ -67,7 +75,14 @@ const VOID_ARG_TAG = 0;
 // Only the commonly useful primitive/container tags are surfaced in the UI.
 // "single" tags are for eq/ne/lt/le/gt/ge; the matching "+20" tag is the set
 // form used by in/not_in/has_all/has_none.
-export const ARG_TYPES = [
+interface ArgTypeMeta {
+  single: number;
+  set: number;
+  key: string;
+  input: "bool" | "number" | "text" | "datetime" | "void";
+}
+
+export const ARG_TYPES: ArgTypeMeta[] = [
   { single: 1, set: 20, key: "bool", input: "bool" },
   { single: 2, set: 21, key: "int64", input: "number" },
   { single: 3, set: 22, key: "string", input: "text" },
@@ -78,9 +93,18 @@ export const ARG_TYPES = [
   { single: 0, set: 0, key: "void", input: "void" },
 ];
 
-export const ARG_TYPE_BY_SINGLE = Object.fromEntries(
+export const ARG_TYPE_BY_SINGLE: Record<number, ArgTypeMeta> = Object.fromEntries(
   ARG_TYPES.map((a) => [a.single, a])
 );
+
+/** One field of a target operation (member_index metadata). */
+interface OpField {
+  index: number;
+  key: string;
+  argKey: string;
+  kind: "mandatory" | "optional" | "extensions";
+  isAsset?: boolean;
+}
 
 // Per-operation field maps (member_index -> field metadata).
 // argKey chooses the default argument type for that field.
@@ -89,7 +113,7 @@ export const ARG_TYPE_BY_SINGLE = Object.fromEntries(
 //   party does not want the authorized party to set them (BSIP-40 precaution).
 //   extensions members cannot be forced to void as a whole; each sub-member
 //   must be individually restricted, so we flag them for a warning.
-export const OP_FIELDS = {
+export const OP_FIELDS: Record<number, OpField[]> = {
   // transfer_operation
   0: [
     { index: 1, key: "from", argKey: "account_id", kind: "mandatory" },
@@ -167,7 +191,7 @@ export const OP_FIELDS = {
 
 // Per-operation advisories. `broad` flags operations that are powerful/flexible
 // enough that they should be tightly restricted (BSIP-40 precautions).
-export const OP_META = {
+export const OP_META: Record<number, { broad?: boolean }> = {
   6: { broad: true }, // account_update_operation (e.g. voting key use)
   38: { broad: true }, // override_transfer_operation
 };
@@ -246,13 +270,69 @@ export const TEMPLATES = [
 // Restriction factory helpers
 // ---------------------------------------------------------------------------
 
+/** Argument static_variant pair: `[typeTag, value]`. */
+type RestrictionArgument = [number, unknown];
+
+/**
+ * One authority restriction in UI form. Rows edited in the builder carry
+ * optional nested fields; normalized rows are broadcast-ready.
+ */
+interface RestrictionRow {
+  member_index: number;
+  restriction_type: number;
+  argument?: unknown[];
+  extensions?: unknown[];
+  children?: RestrictionRow[];
+  branches?: RestrictionRow[][];
+  variant_tag?: number;
+}
+
+/** Broadcast-ready restriction produced by `normalizeRestrictions`. */
+interface NormalizedRestriction {
+  member_index: number;
+  restriction_type: number;
+  argument: RestrictionArgument;
+  extensions: unknown[];
+}
+
+interface MakeRestrictionArgs {
+  member_index?: number;
+  restriction_type?: number;
+  argTag?: number;
+  value?: unknown;
+}
+
+interface ValidationFailure {
+  ok: false;
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+type ValidationResult = { ok: true } | ValidationFailure;
+
+/** One operation field plus its coverage status. */
+interface CoverageItem extends OpField {
+  covered: boolean;
+  voidPinned: boolean;
+}
+
+interface CoverageAnalysis {
+  items: CoverageItem[];
+  hasFields: boolean;
+  uncoveredMandatory: CoverageItem[];
+  unpinnedOptional: CoverageItem[];
+  extensionsFields: CoverageItem[];
+  uncoveredExtensions: CoverageItem[];
+  broad: boolean;
+}
+
 // @lat: [[ui-components#Governance components]]
 export function makeRestriction({
   member_index = 0,
   restriction_type = 0,
   argTag = 7,
   value = "",
-}: any = {}) {
+}: MakeRestrictionArgs = {}): NormalizedRestriction {
   return {
     member_index: Number(member_index),
     restriction_type: Number(restriction_type),
@@ -262,7 +342,7 @@ export function makeRestriction({
 }
 
 // @lat: [[ui-components#Governance components]]
-function defaultArgTagFor(field: any, rtype: any) {
+function defaultArgTagFor(field: OpField | undefined, rtype: number) {
   const argMeta =
     ARG_TYPES.find((a) => a.key === (field?.argKey ?? "account_id")) ??
     ARG_TYPE_BY_SINGLE[7];
@@ -272,7 +352,7 @@ function defaultArgTagFor(field: any, rtype: any) {
 
 // @lat: [[ui-components#Governance components]]
 // Convert a UI restriction row into the on-chain argument shape.
-function coerceValue(argTag: any, raw: any) {
+function coerceValue(argTag: number, raw: unknown) {
   // void_result (tag 0) is an empty struct — it must serialize as {} so the
   // wallet encodes an absent/none value (used to pin optional members off).
   if (Number(argTag) === VOID_ARG_TAG) return {};
@@ -285,7 +365,7 @@ function coerceValue(argTag: any, raw: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function coerceScalar(input: any, raw: any) {
+function coerceScalar(input: ArgTypeMeta["input"] | undefined, raw: unknown) {
   if (input === "number") {
     const n = Number(raw);
     return Number.isFinite(n) ? n : 0;
@@ -297,12 +377,12 @@ function coerceScalar(input: any, raw: any) {
 
 // @lat: [[ui-components#Governance components]]
 // Normalize the whole restriction tree into broadcast-ready JSON.
-export function normalizeRestrictions(rows: any) {
-  return (rows || []).map((row: any) => normalizeRestriction(row));
+export function normalizeRestrictions(rows: RestrictionRow[] | undefined) {
+  return (rows || []).map((row) => normalizeRestriction(row));
 }
 
 // @lat: [[ui-components#Governance components]]
-function normalizeRestriction(row: any) {
+function normalizeRestriction(row: RestrictionRow): NormalizedRestriction {
   const rtype = Number(row.restriction_type);
   const meta = RESTRICTION_TYPE_BY_VALUE[rtype];
 
@@ -326,7 +406,7 @@ function normalizeRestriction(row: any) {
       restriction_type: rtype,
       argument: [
         40,
-        (row.branches || []).map((branch: any) => normalizeRestrictions(branch)),
+        (row.branches || []).map((branch) => normalizeRestrictions(branch)),
       ],
       extensions: [],
     };
@@ -368,19 +448,19 @@ const MAX_ARG_TAG = 41;
 
 // @lat: [[ui-components#Governance components]]
 // Returns { ok: true } or { ok: false, key, params } where key is an i18n key.
-export function validateRestrictionsJSON(parsed: any) {
+export function validateRestrictionsJSON(parsed: unknown): ValidationResult {
   if (!Array.isArray(parsed)) {
     return { ok: false, key: "vErrNotArray" };
   }
   for (let i = 0; i < parsed.length; i++) {
-    const res: any = validateOneRestriction(parsed[i], `[${i}]`);
+    const res = validateOneRestriction(parsed[i] as RestrictionRow, `[${i}]`);
     if (!res.ok) return res;
   }
   return { ok: true };
 }
 
 // @lat: [[ui-components#Governance components]]
-function validateOneRestriction(r: any, path: any) {
+function validateOneRestriction(r: RestrictionRow, path: string): ValidationResult {
   if (r === null || typeof r !== "object" || Array.isArray(r)) {
     return { ok: false, key: "vErrNotObject", params: { path } };
   }
@@ -401,7 +481,7 @@ function validateOneRestriction(r: any, path: any) {
     return { ok: false, key: "vErrArgumentShape", params: { path } };
   }
 
-  const [tag, value] = r.argument;
+  const [tag, value] = r.argument as RestrictionArgument;
   if (!Number.isInteger(tag) || tag < 0 || tag > MAX_ARG_TAG) {
     return { ok: false, key: "vErrArgTag", params: { path } };
   }
@@ -420,7 +500,7 @@ function validateOneRestriction(r: any, path: any) {
     if (!Array.isArray(value) || value.length !== 2 || !Array.isArray(value[1])) {
       return { ok: false, key: "vErrAttrShape", params: { path } };
     }
-    return validateNested(value[1], path);
+    return validateNested(value[1] as RestrictionRow[], path);
   }
   if (tag === 40) {
     // value = [[restrictions], [restrictions], ...]
@@ -431,7 +511,7 @@ function validateOneRestriction(r: any, path: any) {
       if (!Array.isArray(value[b])) {
         return { ok: false, key: "vErrOrShape", params: { path } };
       }
-      const nested = validateNested(value[b], `${path}[or:${b}]`);
+      const nested = validateNested(value[b] as RestrictionRow[], `${path}[or:${b}]`);
       if (!nested.ok) return nested;
     }
     return { ok: true };
@@ -446,16 +526,16 @@ function validateOneRestriction(r: any, path: any) {
     ) {
       return { ok: false, key: "vErrVariantShape", params: { path } };
     }
-    return validateNested(value[1], path);
+    return validateNested(value[1] as RestrictionRow[], path);
   }
 
   return { ok: true };
 }
 
 // @lat: [[ui-components#Governance components]]
-function validateNested(list: any, path: any) {
+function validateNested(list: RestrictionRow[], path: string): ValidationResult {
   for (let i = 0; i < list.length; i++) {
-    const res: any = validateOneRestriction(list[i], `${path}.${i}`);
+    const res = validateOneRestriction(list[i], `${path}.${i}`);
     if (!res.ok) return res;
   }
   return { ok: true };
@@ -471,7 +551,7 @@ function validateNested(list: any, path: any) {
 // optional members are correctly pinned to void (eq + void argument).
 
 // @lat: [[ui-components#Governance components]]
-function isVoidPin(row: any) {
+function isVoidPin(row: RestrictionRow) {
   return (
     Number(row.restriction_type) === 0 &&
     Number(row.argument?.[0]) === VOID_ARG_TAG
@@ -479,16 +559,19 @@ function isVoidPin(row: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-export function analyzeCoverage(rows: any, opType: any) {
-  const fields = (OP_FIELDS as any)[Number(opType)] ?? [];
+export function analyzeCoverage(
+  rows: RestrictionRow[] | undefined,
+  opType: number | string
+): CoverageAnalysis {
+  const fields = OP_FIELDS[Number(opType)] ?? [];
   const covered = new Set(
-    (rows || []).map((r: any) => Number(r.member_index))
+    (rows || []).map((r) => Number(r.member_index))
   );
 
-  const items = fields.map((f: any) => {
+  const items: CoverageItem[] = fields.map((f) => {
     const isCovered = covered.has(f.index);
     const row = (rows || []).find(
-      (r: any) => Number(r.member_index) === f.index
+      (r) => Number(r.member_index) === f.index
     );
     return {
       ...f,
@@ -499,13 +582,13 @@ export function analyzeCoverage(rows: any, opType: any) {
   });
 
   const uncoveredMandatory = items.filter(
-    (i: any) => i.kind === "mandatory" && !i.covered
+    (i) => i.kind === "mandatory" && !i.covered
   );
   const unpinnedOptional = items.filter(
-    (i: any) => i.kind === "optional" && !i.voidPinned
+    (i) => i.kind === "optional" && !i.voidPinned
   );
-  const extensionsFields = items.filter((i: any) => i.kind === "extensions");
-  const uncoveredExtensions = extensionsFields.filter((i: any) => !i.covered);
+  const extensionsFields = items.filter((i) => i.kind === "extensions");
+  const uncoveredExtensions = extensionsFields.filter((i) => !i.covered);
 
   return {
     items,
@@ -514,7 +597,7 @@ export function analyzeCoverage(rows: any, opType: any) {
     unpinnedOptional,
     extensionsFields,
     uncoveredExtensions,
-    broad: Boolean((OP_META as any)[Number(opType)]?.broad),
+    broad: Boolean(OP_META[Number(opType)]?.broad),
   };
 }
 
@@ -527,19 +610,28 @@ const SUBTLE_LABEL =
   "text-[10px] uppercase tracking-wider text-muted-foreground/70";
 
 // @lat: [[ui-components#Governance components]]
-function fieldOptions(opType: any) {
-  return (OP_FIELDS as any)[opType] ?? [];
+function fieldOptions(opType: number): OpField[] {
+  return OP_FIELDS[opType] ?? [];
+}
+
+interface RestrictionRowProps {
+  row: RestrictionRow;
+  opType: number;
+  depth: number;
+  t: TFunction;
+  onChange: (row: RestrictionRow) => void;
+  onRemove: () => void;
 }
 
 // @lat: [[ui-components#Governance components]]
-function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
+function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: RestrictionRowProps) {
   const [open, setOpen] = useState(true);
-  const rtypeMeta = (RESTRICTION_TYPE_BY_VALUE as any)[Number(row.restriction_type)];
+  const rtypeMeta = RESTRICTION_TYPE_BY_VALUE[Number(row.restriction_type)];
   const fields = fieldOptions(opType);
   const isNested = Boolean(rtypeMeta?.nested);
 
-  const setMemberIndex = (mi: any) => {
-    const field = fields.find((f: any) => String(f.index) === String(mi));
+  const setMemberIndex = (mi: string) => {
+    const field = fields.find((f) => String(f.index) === String(mi));
     const nextTag = defaultArgTagFor(field, Number(row.restriction_type));
     onChange({
       ...row,
@@ -548,9 +640,9 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
     });
   };
 
-  const setRType = (rt: any) => {
+  const setRType = (rt: string) => {
     const nextMeta = RESTRICTION_TYPE_BY_VALUE[Number(rt)];
-    const next = { ...row, restriction_type: Number(rt) };
+    const next: RestrictionRow = { ...row, restriction_type: Number(rt) };
     if (nextMeta?.nested === "list" || nextMeta?.nested === "variant") {
       next.children = row.children ?? [];
     }
@@ -559,7 +651,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
     }
     if (!nextMeta?.nested) {
       const field = fields.find(
-        (f: any) => String(f.index) === String(row.member_index)
+        (f) => String(f.index) === String(row.member_index)
       );
       const tag = defaultArgTagFor(field, Number(rt));
       const isSet = nextMeta?.argCardinality === "set";
@@ -568,7 +660,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
     onChange(next);
   };
 
-  const setArgTag = (tag: any) => {
+  const setArgTag = (tag: string) => {
     const isSet = RESTRICTION_TYPE_BY_VALUE[Number(row.restriction_type)]
       ?.argCardinality === "set";
     const nextValue =
@@ -576,7 +668,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
     onChange({ ...row, argument: [Number(tag), nextValue] });
   };
 
-  const setValue = (val: any) => {
+  const setValue = (val: unknown) => {
     onChange({ ...row, argument: [Number(row.argument?.[0] ?? 7), val] });
   };
 
@@ -617,7 +709,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
             </SelectTrigger>
             <SelectContent>
               {fields.length ? (
-                fields.map((f: any) => (
+                fields.map((f) => (
                   <SelectItem key={f.index} value={String(f.index)}>
                     <span className="font-mono text-[10px] text-muted-foreground mr-2">
                       {f.index}
@@ -707,7 +799,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
                 <Textarea
                   className="font-mono text-xs min-h-[38px] h-9 py-1.5"
                   placeholder={t("CustomAuthorities:setValuePlaceholder")}
-                  value={(row.argument?.[1] || []).join(", ")}
+                  value={((row.argument?.[1] as unknown[]) || []).join(", ")}
                   onChange={(e) =>
                     setValue(
                       e.target.value
@@ -721,7 +813,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
                 <Input
                   className="h-8 text-xs font-mono"
                   type={argMeta?.input === "number" ? "number" : "text"}
-                  value={row.argument?.[1] ?? ""}
+                  value={(row.argument?.[1] as string | number) ?? ""}
                   onChange={(e) => setValue(e.target.value)}
                   placeholder={t(`CustomAuthorities:argType.${argMeta?.key}`)}
                 />
@@ -756,7 +848,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
             opType={opType}
             depth={depth + 1}
             t={t}
-            onChange={(children: any) => onChange({ ...row, children })}
+            onChange={(children) => onChange({ ...row, children })}
           />
         </div>
       ) : null}
@@ -764,7 +856,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
       {/* Nested branches (logical_or) */}
       {open && rtypeMeta?.nested === "branches" ? (
         <div className="space-y-2">
-          {(row.branches ?? []).map((branch: any, bIdx: any) => (
+          {(row.branches ?? []).map((branch, bIdx) => (
             <div
               key={bIdx}
               className="pl-2 border-l border-[hsl(var(--accent-3)/0.35)] space-y-2"
@@ -781,7 +873,7 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
                   onClick={() =>
                     onChange({
                       ...row,
-                      branches: row.branches.filter((_: any, i: any) => i !== bIdx),
+                      branches: row.branches!.filter((_, i) => i !== bIdx),
                     })
                   }
                 >
@@ -793,8 +885,8 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
                 opType={opType}
                 depth={depth + 1}
                 t={t}
-                onChange={(next: any) => {
-                  const branches = [...row.branches];
+                onChange={(next) => {
+                  const branches = [...row.branches!];
                   branches[bIdx] = next;
                   onChange({ ...row, branches });
                 }}
@@ -820,7 +912,16 @@ function RestrictionRow({ row, opType, depth, t, onChange, onRemove }: any) {
 }
 
 // @lat: [[ui-components#Governance components]]
-function RestrictionList({ rows, opType, depth, t, onChange }: any) {
+interface RestrictionListProps {
+  rows: RestrictionRow[];
+  opType: number;
+  depth: number;
+  t: TFunction;
+  onChange: (rows: RestrictionRow[]) => void;
+}
+
+// @lat: [[ui-components#Governance components]]
+function RestrictionList({ rows, opType, depth, t, onChange }: RestrictionListProps) {
   const addRow = () => {
     const fields = fieldOptions(opType);
     const field = fields[0];
@@ -837,19 +938,19 @@ function RestrictionList({ rows, opType, depth, t, onChange }: any) {
 
   return (
     <div className="space-y-2">
-      {rows.map((row: any, idx: any) => (
+      {rows.map((row, idx) => (
         <RestrictionRow
           key={idx}
           row={row}
           opType={opType}
           depth={depth}
           t={t}
-          onChange={(next: any) => {
+          onChange={(next) => {
             const copy = [...rows];
             copy[idx] = next;
             onChange(copy);
           }}
-          onRemove={() => onChange(rows.filter((_: any, i: any) => i !== idx))}
+          onRemove={() => onChange(rows.filter((_, i) => i !== idx))}
         />
       ))}
       <Button
@@ -866,8 +967,15 @@ function RestrictionList({ rows, opType, depth, t, onChange }: any) {
   );
 }
 
+interface CoveragePanelProps {
+  rows: RestrictionRow[];
+  opType: number | string;
+  t: TFunction;
+  onPinVoid: (memberIndex: number) => void;
+}
+
 // @lat: [[ui-components#Governance components]]
-function CoveragePanel({ rows, opType, t, onPinVoid }: any) {
+function CoveragePanel({ rows, opType, t, onPinVoid }: CoveragePanelProps) {
   const analysis = useMemo(
     () => analyzeCoverage(rows, opType),
     [rows, opType]
@@ -908,7 +1016,7 @@ function CoveragePanel({ rows, opType, t, onPinVoid }: any) {
 
       {/* Per-member coverage list */}
       <div className="space-y-1">
-        {analysis.items.map((item: any) => {
+        {analysis.items.map((item) => {
           const safe =
             item.kind === "mandatory"
               ? item.covered
@@ -962,7 +1070,7 @@ function CoveragePanel({ rows, opType, t, onPinVoid }: any) {
             <div className="text-[11px] text-[hsl(var(--accent-warning-fg))]">
               {t("CustomAuthorities:warnUncoveredMandatory", {
                 fields: analysis.uncoveredMandatory
-                  .map((f: any) =>
+                  .map((f) =>
                     t(`CustomAuthorities:field.${opType}.${f.key}`, {
                       defaultValue: f.key,
                     })
@@ -975,7 +1083,7 @@ function CoveragePanel({ rows, opType, t, onPinVoid }: any) {
             <div className="text-[11px] text-[hsl(var(--accent-warning-fg))]">
               {t("CustomAuthorities:warnUnpinnedOptional", {
                 fields: analysis.unpinnedOptional
-                  .map((f: any) =>
+                  .map((f) =>
                     t(`CustomAuthorities:field.${opType}.${f.key}`, {
                       defaultValue: f.key,
                     })
@@ -1004,15 +1112,24 @@ function CoveragePanel({ rows, opType, t, onPinVoid }: any) {
   );
 }
 
+interface RestrictionBuilderProps<Row extends RestrictionRow = RestrictionRow> {
+  restrictions: Row[];
+  opType: number | string;
+  t: TFunction;
+  onChange: (rows: Row[]) => void;
+  label: string;
+  hint?: string;
+}
+
 // @lat: [[ui-components#Governance components]]
-export function RestrictionBuilder({
+export function RestrictionBuilder<Row extends RestrictionRow = RestrictionRow>({
   restrictions,
   opType,
   t,
   onChange,
   label,
   hint,
-}: any) {
+}: RestrictionBuilderProps<Row>) {
   const templates = useMemo(
     () => TEMPLATES.filter((tpl) => tpl.opType === Number(opType)),
     [opType]
@@ -1039,7 +1156,7 @@ export function RestrictionBuilder({
     let parsed;
     try {
       parsed = JSON.parse(jsonText);
-    } catch (e: any) {
+    } catch (e) {
       setJsonError(t("CustomAuthorities:invalidRestrictionsJson"));
       return;
     }
@@ -1052,15 +1169,15 @@ export function RestrictionBuilder({
     }
 
     setJsonError("");
-    onChange(parsed);
+    onChange(parsed as unknown as Row[]);
     setAdvanced(false);
   };
 
   // Pin an optional member to void (eq + void argument) so an authorized party
   // cannot set it — the BSIP-40 way to prohibit an optional member.
-  const pinVoid = (memberIndex: any) => {
+  const pinVoid = (memberIndex: number) => {
     const withoutExisting = restrictions.filter(
-      (r: any) => Number(r.member_index) !== Number(memberIndex)
+      (r) => Number(r.member_index) !== Number(memberIndex)
     );
     onChange([
       ...withoutExisting,
@@ -1069,7 +1186,7 @@ export function RestrictionBuilder({
         restriction_type: 0,
         argTag: VOID_ARG_TAG,
         value: {},
-      }),
+      }) as unknown as Row,
     ]);
   };
 
@@ -1083,7 +1200,7 @@ export function RestrictionBuilder({
               value=""
               onValueChange={(k) => {
                 const tpl = templates.find((x) => x.key === k);
-                if (tpl) onChange(tpl.build());
+                if (tpl) onChange(tpl.build() as unknown as Row[]);
               }}
             >
               <SelectTrigger className="h-7 w-[150px] text-xs gap-1">
@@ -1141,14 +1258,14 @@ export function RestrictionBuilder({
             {t("CustomAuthorities:applyJson")}
           </Button>
         </div>
-      ) : restrictions.length || fieldOptions(opType).length ? (
+      ) : restrictions.length || fieldOptions(opType as number).length ? (
         <>
           <RestrictionList
             rows={restrictions}
             opType={Number(opType)}
             depth={0}
             t={t}
-            onChange={onChange}
+            onChange={onChange as (rows: RestrictionRow[]) => void}
           />
           <CoveragePanel
             rows={restrictions}

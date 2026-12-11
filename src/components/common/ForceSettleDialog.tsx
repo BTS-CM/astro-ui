@@ -23,9 +23,44 @@ import {
   getFlagBooleans,
   assetAmountRegex,
 } from "@/lib/common.ts";
+import type { Asset, AssetBitassetData, ChainObject, Price, PriceFeed } from "@/types/chain";
+
+interface ForceSettleBitassetOptionsExtension {
+  force_settle_fee_percent?: number | string;
+}
+
+interface ForceSettleBitassetOptions
+  extends Omit<AssetBitassetData["options"], "extensions"> {
+  extensions?: ForceSettleBitassetOptionsExtension;
+}
+
+interface ForceSettleBitasset extends ChainObject {
+  current_feed?: PriceFeed;
+  options?: ForceSettleBitassetOptions;
+}
+
+interface ObjectFetcherStore {
+  subscribe: (
+    callback: (value: { data?: unknown; error?: unknown; loading: boolean }) => void
+  ) => () => void;
+}
+
+interface ForceSettleDialogProps {
+  open: boolean;
+  onClose?: () => void;
+  assetId: string;
+  symbol: string;
+  precision?: number;
+  humanBalance: number;
+  chain: string;
+  accountId?: string;
+  username?: string;
+  assets?: Asset[];
+  nodeUrl?: string | null;
+}
 
 // @lat: [[ui-components#Shared widgets]]
-function formatDelay(seconds: any) {
+function formatDelay(seconds: number) {
   const s = Number(seconds) || 0;
   if (s <= 0) return "0m";
   if (s < 3600) return `${Math.round(s / 60)}m`;
@@ -39,7 +74,7 @@ function formatDelay(seconds: any) {
  * Feed convention is base = debt leg, quote = collateral leg, but orient
  * by asset id so inverted feeds still produce the right rate.
  */
-function feedRateCollateralPerDebt(feedPrice: any, debtId: any, collateralId: any, debtPrec: any, collPrec: any) {
+function feedRateCollateralPerDebt(feedPrice: Price | null | undefined, debtId: string, collateralId: string, debtPrec: number, collPrec: number) {
   if (!feedPrice || !feedPrice.base || !feedPrice.quote) return 0;
   const { base, quote } = feedPrice;
   const baseAmt = Number(base.amount);
@@ -76,12 +111,12 @@ export default function ForceSettleDialog({
   username,
   assets,
   nodeUrl,
-}: any) {
+}: ForceSettleDialogProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
-  const [fullAsset, setFullAsset] = useState<any>(null);
-  const [bitasset, setBitasset] = useState<any>(null);
-  const [collateralAsset, setCollateralAsset] = useState<any>(null);
+  const [fullAsset, setFullAsset] = useState<Asset | null>(null);
+  const [bitasset, setBitasset] = useState<ForceSettleBitasset | null>(null);
+  const [collateralAsset, setCollateralAsset] = useState<Asset | null>(null);
   const [loading, setLoading] = useState(false);
   const [amount, setAmount] = useState("");
   const [showBroadcast, setShowBroadcast] = useState(false);
@@ -100,15 +135,15 @@ export default function ForceSettleDialog({
     let cancelled = false;
     setLoading(true);
 
-    const fetchOnce = (store: any) =>
-      new Promise<any>((resolve) => {
-        let unsub: any;
-        unsub = store.subscribe(({ data, error, loading: l }: any) => {
+    const fetchOnce = <T,>(store: ObjectFetcherStore) =>
+      new Promise<T[] | null | undefined>((resolve) => {
+        let unsub: (() => void) | undefined;
+        unsub = store.subscribe(({ data, error, loading: l }) => {
           if (l) return;
           try {
             if (typeof unsub === "function") unsub();
           } catch {}
-          resolve(!error ? data : null);
+          resolve(!error ? (data as T[]) : null);
         });
       });
 
@@ -117,11 +152,11 @@ export default function ForceSettleDialog({
         const assetStore = createObjectStore([
           chain,
           JSON.stringify([assetId]),
-          nodeUrl || null,
+          nodeUrl || (null as unknown as string),
         ]);
-        const assetData = await fetchOnce(assetStore);
+        const assetData = await fetchOnce<Asset>(assetStore);
         if (cancelled) return;
-        const fetchedAsset = (assetData || []).find((a: any) => a && a.id === assetId) || null;
+        const fetchedAsset = (assetData || []).find((a) => a && a.id === assetId) || null;
         setFullAsset(fetchedAsset);
 
         const bitassetId = fetchedAsset?.bitasset_data_id;
@@ -131,24 +166,24 @@ export default function ForceSettleDialog({
         const bitStore = createObjectStore([
           chain,
           JSON.stringify([bitassetId]),
-          nodeUrl || null,
+          nodeUrl || (null as unknown as string),
         ]);
-        const bitData = await fetchOnce(bitStore);
+        const bitData = await fetchOnce<ForceSettleBitasset>(bitStore);
         if (cancelled) return;
-        const fetchedBitasset = (bitData || []).find((b: any) => b && b.id === bitassetId) || null;
+        const fetchedBitasset = (bitData || []).find((b) => b && b.id === bitassetId) || null;
         setBitasset(fetchedBitasset);
 
         const collateralId = fetchedBitasset?.options?.short_backing_asset;
-        if (collateralId && !(assets || []).some((a: any) => a && a.id === collateralId)) {
+        if (collateralId && !(assets || []).some((a) => a && a.id === collateralId)) {
           const colStore = createObjectStore([
             chain,
             JSON.stringify([collateralId]),
-            nodeUrl || null,
+            nodeUrl || (null as unknown as string),
           ]);
-          const colData = await fetchOnce(colStore);
+          const colData = await fetchOnce<Asset>(colStore);
           if (cancelled) return;
           const fetchedCollateral =
-            (colData || []).find((a: any) => a && a.id === collateralId) || null;
+            (colData || []).find((a) => a && a.id === collateralId) || null;
           setCollateralAsset(fetchedCollateral);
         }
       } catch {
@@ -168,7 +203,7 @@ export default function ForceSettleDialog({
   const collateralId = bitasset?.options?.short_backing_asset;
   const resolvedCollateral =
     collateralAsset ||
-    (assets || []).find((a: any) => a && a.id === collateralId) ||
+    (assets || []).find((a) => a && a.id === collateralId) ||
     null;
   const collPrec = resolvedCollateral?.precision ?? 5;
   const collSymbol = resolvedCollateral?.symbol || collateralId || "?";

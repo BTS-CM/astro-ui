@@ -13,12 +13,89 @@
 
 export const ATTACH_TYPES = ["asset", "pair", "pool", "offer"];
 
+/** Kinds a (validated or dialog-built) attachment can resolve to. */
+export type AttachKind = "asset" | "pair" | "pool" | "offer" | "barter";
+
+/** One barter leg entry: asset instance number + human amount string. */
+export interface BarterLegEntry { a: number; n: string }
+/** Optional barter escrow block. */
+export interface BarterEscrow { a: number; f: string; first: "me" | "them" }
+
+/**
+ * Canonical validated attachment. `t` is the protocol type number; the
+ * populated fields depend on it: 3+`id` asset, 3+`a`/`b` pair, 19 pool,
+ * 21 offer, 99 barter (`offer`/`want`/optional `escrow`).
+ */
+export interface AttachmentShape {
+  t: number;
+  id?: number;
+  a?: number;
+  b?: number;
+  offer?: BarterLegEntry[];
+  want?: BarterLegEntry[];
+  escrow?: BarterEscrow;
+}
+
+/** Minimal asset fields used by attachment resolution. */
+export interface AssetLike {
+  id?: string;
+  symbol?: string;
+  precision: number;
+  max_supply?: string | number | null;
+  options?: { max_supply?: string | number | null } | null;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Minimal liquidity-pool fields used by attachment resolution. */
+export interface PoolLike {
+  id?: string;
+  asset_a_symbol?: string;
+  asset_b_symbol?: string;
+  [key: string]: unknown;
+}
+
+/** Trusted build-time lists used to resolve attachments. */
+export interface AttachmentLists {
+  assets?: AssetLike[] | null;
+  pools?: PoolLike[] | null;
+}
+/** Per-message context used to build navigation links. */
+export interface AttachmentContext { counterparty?: string | null }
+
+/** A resolved barter leg entry (symbol looked up in the trusted asset list). */
+export interface ResolvedAttachmentLeg {
+  instance: number;
+  id: string;
+  symbol: string;
+  amount: string;
+}
+/** Resolved escrow summary for a barter attachment. */
+export interface ResolvedBarterEscrow {
+  account: string;
+  fee: string;
+  first: "me" | "them";
+}
+export interface BarterDetails {
+  offer: ResolvedAttachmentLeg[];
+  want: ResolvedAttachmentLeg[];
+  escrow: ResolvedBarterEscrow | null;
+}
+/** A navigation action derived from trusted data (never raw payload). */
+export interface AttachmentAction { key: string; href: string }
+
+/** Resolved attachment metadata (null when unresolved). `label`/`details`
+ *  are mode-specific: label for non-barter kinds, details for barter. */
+export type ResolvedAttachment =
+  | { type: "barter"; details: BarterDetails; actions: AttachmentAction[]; label?: string }
+  | { type: "asset" | "pair" | "pool" | "offer"; label: string; actions: AttachmentAction[]; details?: BarterDetails };
+
 // Protocol object type numbers (the middle of "1.<type>.<instance>").
 // Stored on-chain instead of type name strings: 1-2 digits vs 5+ letters.
 // Asset and pair share type 3 and are told apart by shape (id vs a/b).
 // Barter has no chain object: 99 is an app-level namespace explicitly
 // outside protocol object-type range, documented here to avoid collision.
-const TYPE_NUMBER = { asset: 3, pair: 3, pool: 19, offer: 21, barter: 99 };
+const TYPE_NUMBER: Record<string, number> = { asset: 3, pair: 3, pool: 19, offer: 21, barter: 99 };
 const VALID_TYPE_NUMS = [3, 19, 21, 99];
 const BARTER_TYPE = 99;
 const BARTER_MAX_LEGS = 10;
@@ -36,7 +113,7 @@ const TYPE_SPACE = {
 
 // @lat: [[lib#Trollbox attachments]]
 /** Coerce a type tag to its protocol type number. Legacy names map too. */
-function toTypeNumber(t: any) {
+function toTypeNumber(t: unknown): number | null {
   if (typeof t === "number") {
     return Number.isInteger(t) && VALID_TYPE_NUMS.includes(t) ? t : null;
   }
@@ -44,7 +121,7 @@ function toTypeNumber(t: any) {
     typeof t === "string" &&
     Object.prototype.hasOwnProperty.call(TYPE_NUMBER, t)
   ) {
-    return (TYPE_NUMBER as any)[t];
+    return TYPE_NUMBER[t];
   }
   return null;
 }
@@ -57,7 +134,7 @@ const LEGACY_ID_RE = /^1\.(\d+)\.(\d+)$/;
  * and legacy "1.x.y" strings (space must match the expected type).
  * Anything else → null.
  */
-function toIdNumber(value: any, space: any) {
+function toIdNumber(value: unknown, space: string): number | null {
   if (typeof value === "number") {
     return Number.isInteger(value) && value >= 0 ? value : null;
   }
@@ -73,14 +150,14 @@ function toIdNumber(value: any, space: any) {
 }
 
 // @lat: [[lib#Trollbox attachments]]
-function isPlainObject(v: any) {
+function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
 // @lat: [[lib#Trollbox attachments]]
 /** Human amount string: positive decimal, at most 12 fraction digits
  *  (asset precision itself is checked against chain data at pick/send). */
-function isAmountString(v: any) {
+function isAmountString(v: unknown): v is string {
   return (
     typeof v === "string" &&
     /^\d+(\.\d{1,12})?$/.test(v) &&
@@ -90,13 +167,13 @@ function isAmountString(v: any) {
 
 // @lat: [[lib#Trollbox attachments]]
 /** Validate one barter leg (offer/want): 1..10 unique-asset entries. */
-function validBarterLeg(leg: any) {
+function validBarterLeg(leg: unknown): BarterLegEntry[] | null {
   if (!Array.isArray(leg) || leg.length === 0 || leg.length > BARTER_MAX_LEGS) {
     return null;
   }
-  const out = [];
-  const seen = new Set();
-  for (const e of leg) {
+  const out: BarterLegEntry[] = [];
+  const seen = new Set<number>();
+  for (const e of leg as unknown[]) {
     if (!isPlainObject(e) || !hasExactKeys(e, ["a", "n"])) {
       return null;
     }
@@ -115,7 +192,7 @@ function validBarterLeg(leg: any) {
 
 // @lat: [[lib#Trollbox attachments]]
 /** Validate the optional barter escrow block. Absent → undefined. */
-function validBarterEscrow(e: any) {
+function validBarterEscrow(e: unknown): BarterEscrow | null | undefined {
   if (e === undefined || e === null) {
     return undefined;
   }
@@ -132,11 +209,11 @@ function validBarterEscrow(e: any) {
   if (e.first !== "me" && e.first !== "them") {
     return null;
   }
-  return { a, f: e.f, first: e.first };
+  return { a, f: e.f, first: e.first as "me" | "them" };
 }
 
 // @lat: [[lib#Trollbox attachments]]
-function hasExactKeys(obj: any, keys: any) {
+function hasExactKeys(obj: Record<string, unknown>, keys: readonly string[]) {
   const actual = Object.keys(obj).sort();
   const expected = [...keys].sort();
   return (
@@ -156,7 +233,7 @@ function hasExactKeys(obj: any, keys: any) {
  * values, space mismatches, identical pair legs. "__proto__" style keys
  * fail the exact-keys check.
  */
-export function validateAttachmentShape(raw: any) {
+export function validateAttachmentShape(raw: unknown): AttachmentShape | null {
   if (!isPlainObject(raw)) {
     return null;
   }
@@ -179,7 +256,7 @@ export function validateAttachmentShape(raw: any) {
     if (!offer || !want) {
       return null;
     }
-    const out: any = { t: BARTER_TYPE, offer, want };
+    const out: AttachmentShape = { t: BARTER_TYPE, offer, want };
     if (hasEscrow) {
       const escrow = validBarterEscrow(raw.escrow);
       if (!escrow) {
@@ -214,7 +291,7 @@ export function validateAttachmentShape(raw: any) {
  * "asset" | "pair" | "pool" | "offer" | null. Used for icons, labels and
  * branching — never stored on-chain.
  */
-export function attachKind(attach: any) {
+export function attachKind(attach: unknown): AttachKind | null {
   if (!isPlainObject(attach)) {
     return null;
   }
@@ -242,7 +319,7 @@ export function attachKind(attach: any) {
 
 // @lat: [[lib#Trollbox attachments]]
 /** Full object ID for a stored type number + integer instance number. */
-export function fullObjectId(typeNum: any, instance: any) {
+export function fullObjectId(typeNum: unknown, instance: unknown): string | null {
   if (
     typeof typeNum !== "number" ||
     !VALID_TYPE_NUMS.includes(typeNum) ||
@@ -255,7 +332,7 @@ export function fullObjectId(typeNum: any, instance: any) {
 
 // @lat: [[lib#Trollbox attachments]]
 /** Object IDs referenced by an attachment (for live existence checks). */
-export function attachmentObjectIds(attach: any) {
+export function attachmentObjectIds(attach: AttachmentShape): string[] {
   const kind = attachKind(attach);
   if (kind === "pair") {
     const a = fullObjectId(3, attach.a);
@@ -263,12 +340,12 @@ export function attachmentObjectIds(attach: any) {
     return a && b ? [a, b] : [];
   }
   if (kind === "barter") {
-    const ids = [];
-    for (const leg of [attach.offer, attach.want]) {
+    const ids: string[] = [];
+    for (const leg of [attach.offer, attach.want] as (BarterLegEntry[] | undefined)[]) {
       if (!Array.isArray(leg)) {
         return [];
       }
-      for (const e of leg) {
+      for (const e of leg as BarterLegEntry[]) {
         if (!e || typeof e.a !== "number") {
           return [];
         }
@@ -291,8 +368,14 @@ export function attachmentObjectIds(attach: any) {
 }
 
 // @lat: [[lib#Trollbox attachments]]
-function findAsset(assets: any, id: any) {
-  return (assets || []).find((a: any) => a && a.id === id) || null;
+interface IdListItem { id?: unknown }
+interface IdIndex { set: Set<number>; max: number }
+
+function findAsset(
+  assets: AssetLike[] | null | undefined,
+  id: string | null | undefined
+): AssetLike | null {
+  return (assets || []).find((a) => a && a.id === id) || null;
 }
 
 // ---- Cached-data layer: id index + amount caps (no network) ----
@@ -302,9 +385,9 @@ function findAsset(assets: any, id: any) {
 // Lets resolution reject absurd instances BEFORE scanning, and resolve in
 // O(1). Anything unknown stays hidden — same outcome as a list miss, so a
 // stale snapshot can only hide (never invent) attachments.
-const idIndexCache = new WeakMap();
+const idIndexCache = new WeakMap<readonly IdListItem[], IdIndex>();
 // @lat: [[lib#Trollbox attachments]]
-function idIndexFor(list: any, space: any) {
+function idIndexFor(list: readonly IdListItem[] | null | undefined, space: string): IdIndex {
   const key = Array.isArray(list) ? list : null;
   if (key) {
     const cached = idIndexCache.get(key);
@@ -313,7 +396,7 @@ function idIndexFor(list: any, space: any) {
     }
   }
   const re = new RegExp(`^${space.split(".").join("\\.")}(\\d+)$`);
-  const set = new Set();
+  const set = new Set<number>();
   let max = -1;
   for (const item of list || []) {
     const id = item && item.id;
@@ -333,7 +416,7 @@ function idIndexFor(list: any, space: any) {
       max = n;
     }
   }
-  const entry = { set, max };
+  const entry: IdIndex = { set, max };
   if (key) {
     try {
       idIndexCache.set(key, entry);
@@ -344,11 +427,11 @@ function idIndexFor(list: any, space: any) {
   return entry;
 }
 // @lat: [[lib#Trollbox attachments]]
-function assetIdIndex(assets: any) {
+function assetIdIndex(assets: AssetLike[] | null | undefined) {
   return idIndexFor(assets, "1.3.");
 }
 // @lat: [[lib#Trollbox attachments]]
-function poolIdIndex(pools: any) {
+function poolIdIndex(pools: PoolLike[] | null | undefined) {
   return idIndexFor(pools, "1.19.");
 }
 
@@ -359,7 +442,10 @@ function poolIdIndex(pools: any) {
  * precision and the value must not exceed max_supply. Breach → false and
  * callers must reject the asset's presence entirely (hide, don't clamp).
  */
-export function isAmountWithinAsset(amountStr: any, asset: any) {
+export function isAmountWithinAsset(
+  amountStr: unknown,
+  asset: AssetLike | null | undefined
+): boolean {
   if (typeof amountStr !== "string" || !asset) {
     return false;
   }
@@ -390,7 +476,7 @@ export function isAmountWithinAsset(amountStr: any, asset: any) {
     asset.max_supply !== undefined && asset.max_supply !== null
       ? asset.max_supply
       : opts.max_supply;
-  let maxInt;
+  let maxInt: bigint;
   if (typeof rawMax === "string" && /^\d+$/.test(rawMax)) {
     maxInt = BigInt(rawMax);
   } else if (
@@ -403,7 +489,7 @@ export function isAmountWithinAsset(amountStr: any, asset: any) {
     return false;
   }
   const scale = 10n ** BigInt(precision);
-  let amountInt;
+  let amountInt: bigint;
   try {
     amountInt =
       BigInt(intPart) * scale +
@@ -415,12 +501,15 @@ export function isAmountWithinAsset(amountStr: any, asset: any) {
 }
 
 // @lat: [[lib#Trollbox attachments]]
-function findPool(pools: any, id: any) {
-  return (pools || []).find((p: any) => p && p.id === id) || null;
+function findPool(
+  pools: PoolLike[] | null | undefined,
+  id: string | null | undefined
+): PoolLike | null {
+  return (pools || []).find((p) => p && p.id === id) || null;
 }
 
 // @lat: [[lib#Trollbox attachments]]
-function marketOf(a: any, b: any) {
+function marketOf(a: string, b: string) {
   return `${encodeURIComponent(a)}_${encodeURIComponent(b)}`;
 }
 
@@ -449,10 +538,10 @@ function marketOf(a: any, b: any) {
  *   only by the barter proceed link
  */
 export function resolveAttachmentMeta(
-  attach: any,
-  { assets = [], pools = [] } = {},
-  context = {}
-) {
+  attach: AttachmentShape,
+  { assets = [], pools = [] }: AttachmentLists = {},
+  context: AttachmentContext = {}
+): ResolvedAttachment | null {
   const kind = attachKind(attach);
   if (!kind) {
     return null;
@@ -462,12 +551,12 @@ export function resolveAttachmentMeta(
   const assetIdx = assetIdIndex(assets);
   const poolIdx = poolIdIndex(pools);
   if (kind === "barter") {
-    const resolveLeg = (leg: any) => {
+    const resolveLeg = (leg: unknown): ResolvedAttachmentLeg[] | null => {
       if (!Array.isArray(leg)) {
         return null;
       }
-      const out = [];
-      for (const e of leg) {
+      const out: ResolvedAttachmentLeg[] = [];
+      for (const e of leg as (Record<string, unknown> | null)[]) {
         if (
           !e ||
           typeof e.a !== "number" ||
@@ -503,7 +592,7 @@ export function resolveAttachmentMeta(
     if (!offer || !want) {
       return null;
     }
-    let escrow = null;
+    let escrow: ResolvedBarterEscrow | null = null;
     if (attach.escrow) {
       const e = attach.escrow;
       if (
@@ -525,14 +614,14 @@ export function resolveAttachmentMeta(
       }
       escrow = { account: `1.2.${e.a}`, fee: e.f, first: e.first };
     }
-    const actions = [];
-    const counterparty = (context as any).counterparty;
+    const actions: AttachmentAction[] = [];
+    const counterparty = context.counterparty;
     if (typeof counterparty === "string" && /^1\.2\.\d+$/.test(counterparty)) {
       // Viewer takes the opposite side of the poster: the viewer's offer
       // is the poster's want and vice versa. "first" flips perspective —
       // creator-first "me" means the viewer goes second.
-      const legParam = (entries: any) =>
-        entries.map((e: any) => `1.3.${e.instance}:${e.amount}`).join(",");
+      const legParam = (entries: ResolvedAttachmentLeg[]) =>
+        entries.map((e) => `1.3.${e.instance}:${e.amount}`).join(",");
       const params = new URLSearchParams();
       params.set("from", legParam(want));
       params.set("to", legParam(offer));
@@ -551,12 +640,12 @@ export function resolveAttachmentMeta(
   }
   switch (kind) {
     case "asset": {
-      if (attach.id > assetIdx.max || !assetIdx.set.has(attach.id)) return null;
+      if (attach.id! > assetIdx.max || !assetIdx.set.has(attach.id!)) return null;
       const asset = findAsset(assets, fullObjectId(3, attach.id));
       if (!asset || typeof asset.symbol !== "string") return null;
       const sym = asset.symbol;
       const quote = sym === "BTS" ? "USD" : "BTS";
-      const actions = [
+      const actions: AttachmentAction[] = [
         { key: "trade", href: `/dex.html?market=${marketOf(sym, quote)}` },
         { key: "borrow", href: `/borrow.html?tab=searchOffers&searchTab=borrow&searchText=${encodeURIComponent(sym)}` },
         { key: "lend", href: `/lend.html?asset=${encodeURIComponent(sym)}` },
@@ -568,10 +657,10 @@ export function resolveAttachmentMeta(
     }
     case "pair": {
       if (
-        attach.a > assetIdx.max ||
-        attach.b > assetIdx.max ||
-        !assetIdx.set.has(attach.a) ||
-        !assetIdx.set.has(attach.b)
+        attach.a! > assetIdx.max ||
+        attach.b! > assetIdx.max ||
+        !assetIdx.set.has(attach.a!) ||
+        !assetIdx.set.has(attach.b!)
       )
         return null;
       const a = findAsset(assets, fullObjectId(3, attach.a));
@@ -590,7 +679,7 @@ export function resolveAttachmentMeta(
       };
     }
     case "pool": {
-      if (attach.id > poolIdx.max || !poolIdx.set.has(attach.id)) return null;
+      if (attach.id! > poolIdx.max || !poolIdx.set.has(attach.id!)) return null;
       const pool = findPool(pools, fullObjectId(19, attach.id));
       if (
         !pool ||

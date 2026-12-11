@@ -1,14 +1,68 @@
 import React, { useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps } from "react-window";
 import { Separator } from "@/components/ui/separator";
 
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 import { AllowedMarketsRow, BannedMarketsRow } from "./MarketsRow.tsx";
+
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Asset summary entry (`allAssets` content collection). */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  issuer: string;
+  precision?: number;
+}
+
+/** Account balance row handed through to the asset picker. */
+interface AssetBalance {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+/** Row props shared by {@link AllowedMarketsRow} / {@link BannedMarketsRow}. */
+interface MarketsRowProps {
+  items: string[];
+  assets: AssetSummary[];
+  marketSearch: MarketSearchAsset[];
+  onRemove: (id: string) => void;
+}
+
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps = ListProps<MarketsRowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+
+const ListAny: React.ComponentType<LegacyListProps> =
+  List as unknown as React.ComponentType<LegacyListProps>;
+
+interface MarketFilteringSectionProps {
+  allowedMarketsEnabled: boolean;
+  setAllowedMarketsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  allowedMarkets: string[];
+  setAllowedMarkets: React.Dispatch<React.SetStateAction<string[]>>;
+  bannedMarketsEnabled: boolean;
+  setBannedMarketsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  bannedMarkets: string[];
+  setBannedMarkets: React.Dispatch<React.SetStateAction<string[]>>;
+  assets: AssetSummary[];
+  marketSearch: MarketSearchAsset[];
+  usr?: { chain?: string } | null;
+  balances?: AssetBalance[] | null;
+}
 
 // @lat: [[ui-components#Asset creation forms]]
 export default function MarketFilteringSection({
@@ -24,18 +78,18 @@ export default function MarketFilteringSection({
   marketSearch,
   usr,
   balances,
-}: any) {
+}: MarketFilteringSectionProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const handleAllowedRemove = useCallback(
-    (id: any) => {
-      setAllowedMarkets(allowedMarkets.filter((x: any) => x !== id));
+    (id: string) => {
+      setAllowedMarkets(allowedMarkets.filter((x) => x !== id));
     },
     [allowedMarkets, setAllowedMarkets]
   );
   const handleBannedRemove = useCallback(
-    (id: any) => {
-      setBannedMarkets(bannedMarkets.filter((x: any) => x !== id));
+    (id: string) => {
+      setBannedMarkets(bannedMarkets.filter((x) => x !== id));
     },
     [bannedMarkets, setBannedMarkets]
   );
@@ -52,21 +106,21 @@ export default function MarketFilteringSection({
   // The picker matches against both symbol and id, so exclude both forms.
   const allowedExclusions = useMemo(() => {
     const symbols = allowedMarkets
-      .map((id: any) => assets.find((a: any) => a.id === id)?.symbol)
+      .map((id) => assets.find((a) => a.id === id)?.symbol)
       .filter(Boolean);
     return [...allowedMarkets, ...symbols];
   }, [allowedMarkets, assets]);
   const bannedExclusions = useMemo(() => {
     const symbols = bannedMarkets
-      .map((id: any) => assets.find((a: any) => a.id === id)?.symbol)
+      .map((id) => assets.find((a) => a.id === id)?.symbol)
       .filter(Boolean);
     return [...bannedMarkets, ...symbols];
   }, [bannedMarkets, assets]);
 
   const handleAllowedAdd = useCallback(
-    (input: any) => {
+    (input: string) => {
       const _foundAsset = assets.find(
-        (x: any) => x.symbol === input || x.id === input
+        (x) => x.symbol === input || x.id === input
       );
       if (!_foundAsset) {
         return;
@@ -82,9 +136,9 @@ export default function MarketFilteringSection({
     [assets, allowedMarkets, bannedMarkets, setAllowedMarkets]
   );
   const handleBannedAdd = useCallback(
-    (input: any) => {
+    (input: string) => {
       const _foundAsset = assets.find(
-        (x: any) => x.symbol === input || x.id === input
+        (x) => x.symbol === input || x.id === input
       );
       if (!_foundAsset) {
         return;
@@ -144,7 +198,7 @@ export default function MarketFilteringSection({
               <ListAny
                 height={300}
                 width="100%"
-                rowComponent={AllowedMarketsRow}
+                rowComponent={AllowedMarketsRow as LegacyListProps["rowComponent"]}
                 rowCount={allowedMarkets.length}
                 rowHeight={90}
                 rowProps={allowedRowProps}
@@ -200,7 +254,7 @@ export default function MarketFilteringSection({
               <ListAny
                 height={300}
                 width="100%"
-                rowComponent={BannedMarketsRow}
+                rowComponent={BannedMarketsRow as LegacyListProps["rowComponent"]}
                 rowCount={bannedMarkets.length}
                 rowHeight={90}
                 rowProps={bannedRowProps}

@@ -10,6 +10,15 @@ import ECSignature from "./ecsignature.ts";
 type ECSigLike = { r: bigint; s: bigint };
 import { Buffer } from "buffer";
 
+/** A point on secp256k1, as produced by `secp256k1.Point`. */
+export type Secp256k1Point = InstanceType<typeof secp256k1.Point>;
+
+/**
+ * Curve descriptor: callers pass either the local `curve` below or the noble
+ * `secp256k1` object (whose runtime `n` is not part of its published type).
+ */
+type CurveLike = { n: bigint } | typeof secp256k1;
+
 // @noble/curves@2.x removed the CURVE.n accessor. The secp256k1 group order is a
 // fixed constant, so we keep it here for the RFC6979 loop bound and child-derivation
 // range checks.
@@ -24,7 +33,7 @@ const CURVE_N =
 // @lat: [[bts-ecc#Signatures]]
 // https://tools.ietf.org/html/rfc6979#section-3.2
 function deterministicGenerateK(
-  curve: any,
+  curve: CurveLike,
   hash: Uint8Array,
   d: bigint,
   checkSig: (t: bigint) => boolean,
@@ -68,7 +77,7 @@ function deterministicGenerateK(
   var T = BigInt("0x" + v.toString("hex"));
 
   // Step H3, repeat until T is within the interval [1, n - 1]
-  while (T <= 0n || T >= curve.n || !checkSig(T)) {
+  while (T <= 0n || T >= (curve as { n: bigint }).n || !checkSig(T)) {
     k = HmacSHA256(Buffer.concat([v, Buffer.from([0])]), k);
     v = HmacSHA256(v, k);
 
@@ -82,13 +91,13 @@ function deterministicGenerateK(
 
 // @lat: [[bts-ecc#Signatures]]
 function sign(
-  curve: any,
+  curve: CurveLike,
   hash: Uint8Array,
   d: bigint,
   nonce?: number
 ): ECSignature {
   const e = BigInt("0x" + Buffer.from(hash).toString("hex"));
-  const n = curve.n;
+  const n = (curve as { n: bigint }).n;
 
   // @noble/curves@2.x: sign() hashes the message internally by default
   // (prehash: true). Our callers already pass a SHA-256 digest, so we pass
@@ -127,10 +136,10 @@ function compactBytes(signature: ECSigLike): Uint8Array {
 
 // @lat: [[bts-ecc#Signatures]]
 function verifyRaw(
-  curve: any,
+  curve: CurveLike,
   e: bigint,
   signature: ECSigLike,
-  Q: any
+  Q: Secp256k1Point
 ): boolean {
   const pub = pointToBytes(Q);
   return secp256k1.verify(compactBytes(signature), msgBytes(e), pub, {
@@ -141,10 +150,10 @@ function verifyRaw(
 
 // @lat: [[bts-ecc#Signatures]]
 function verify(
-  curve: any,
+  curve: CurveLike,
   hash: Uint8Array,
   signature: ECSigLike,
-  Q: any
+  Q: Secp256k1Point
 ): boolean {
   const e = BigInt("0x" + Buffer.from(hash).toString("hex"));
   return verifyRaw(curve, e, signature, Q);
@@ -163,18 +172,22 @@ function verify(
  * ("sig.r+curve.n != R") and is simply skipped by the caller's loop.
  */
 function recoverPubKey(
-  curve: any,
+  curve: CurveLike,
   e: bigint,
   signature: ECSigLike,
   i: number
-): any {
+): Secp256k1Point {
   assert.strictEqual(i & 3, i, "Recovery param is more than two bits");
 
   const sig = secp256k1.Signature.fromBytes(compactBytes(signature), "compact");
-  const recovered = (sig.addRecoveryBit(i) as any).recoverPublicKey(
-    msgBytes(e),
-    { prehash: false }
-  );
+  const recovered = (
+    sig.addRecoveryBit(i) as unknown as {
+      recoverPublicKey(
+        msg: Uint8Array,
+        opts?: { prehash?: boolean }
+      ): Secp256k1Point;
+    }
+  ).recoverPublicKey(msgBytes(e), { prehash: false });
   return recovered;
 }
 
@@ -183,10 +196,10 @@ function recoverPubKey(
  * Calculate pubkey extraction parameter.
  */
 function calcPubKeyRecoveryParam(
-  curve: any,
+  curve: CurveLike,
   e: bigint,
   signature: ECSigLike,
-  Q: any
+  Q: Secp256k1Point
 ): number {
   for (var i = 0; i < 4; i++) {
     try {
@@ -207,14 +220,14 @@ function calcPubKeyRecoveryParam(
 
 // @lat: [[bts-ecc#Signatures]]
 // --- point helpers (Q is a secp256k1.Point) ---
-function pointToBytes(Q: any): Buffer {
+function pointToBytes(Q: Secp256k1Point): Buffer {
   return Buffer.from(Q.toBytes(true));
 }
 
 // @lat: [[bts-ecc#Signatures]]
 // Structural point equality (x AND y), matching the original ecurve Point#equals
 // semantics — independent of compressed/uncompressed encoding.
-function pointEquals(a: any, b: any): boolean {
+function pointEquals(a: Secp256k1Point, b: Secp256k1Point): boolean {
   return a.x === b.x && a.y === b.y;
 }
 

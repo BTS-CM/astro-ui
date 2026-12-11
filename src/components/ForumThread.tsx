@@ -67,6 +67,7 @@ import {
   X,
 } from "lucide-react";
 
+import type { TFunction } from "i18next";
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl, $currentNodeChain } from "@/stores/node.ts";
 import { $userBlockList, $blockList, addBlockedUser } from "@/stores/blocklist.ts";
@@ -114,7 +115,7 @@ import {
   maxMessageBytes,
   utf8Length,
 } from "@/bts/serializer/customOperations.ts";
-import { buildRemoveOp } from "@/lib/customRemove.ts";
+import { buildRemoveOp, type RemoveOperation } from "@/lib/customRemove.ts";
 import DeepLinkDialog from "@/components/common/DeepLinkDialog.tsx";
 import TipDialog from "@/components/common/TipDialog.tsx";
 import TrollboxRisks from "@/components/TrollboxRisks.tsx";
@@ -150,6 +151,14 @@ import {
   unwatchForumTopic,
   watchForumTopic,
 } from "@/stores/forum.ts";
+import type { ForumReply, ForumTopic } from "@/nanoeffects/Forum.ts";
+import type { TrollboxRoles } from "@/nanoeffects/Trollbox.ts";
+import type {
+  AttachKind,
+  AttachmentShape,
+  ResolvedAttachment,
+} from "@/lib/trollboxAttach.ts";
+import type { Account } from "@/types/chain";
 
 const POLL_MS = 15000;
 const REPLY_PAGE_SIZE = 50;
@@ -158,8 +167,110 @@ const REPLY_PAGE_SIZE = 50;
 // One attachment per topic/reply, enforced by the shape.
 const FORUM_ATTACH_TYPES = ["asset", "pair", "pool", "offer", "barter"];
 
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Liquidity pool entry from the `pools` content collection. */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+  [key: string]: unknown;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown };
+}
+
+/** Attachment value exchanged with the forum composer. */
+type AttachmentValue = NonNullable<
+  React.ComponentProps<typeof TrollboxAttachDialog>["initialValue"]
+>;
+
+/** Custom operation payload handed to the deeplink dialog. */
+interface ForumCustomOperation {
+  fee: { amount: number; asset_id: string };
+  payer: string;
+  required_auths: string[];
+  id: number;
+  data: string;
+}
+
+/** One entry in an attachment's actions dropdown. */
+interface AttachActionEntry {
+  key: string;
+  href?: string;
+  label?: string;
+  onSelect?: () => void;
+}
+
+interface ProbeState {
+  state: "probing" | "live" | "unsupported" | "none" | "error";
+  node: string;
+}
+
+interface ForumThreadProps {
+  _assetsBTS?: AssetSummary[];
+  _assetsTEST?: AssetSummary[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+  _feeScheduleBTS?: FeeScheduleEntry[];
+  _feeScheduleTEST?: FeeScheduleEntry[];
+}
+
+/** The post shape shared by topics and replies. */
+type ForumPost = ForumTopic | ForumReply;
+
+/** Target of a tip action. */
+interface TipTarget {
+  account: string;
+  name: string;
+}
+
+/** Target of the remove-post flow. */
+interface RemoveTarget {
+  catalog: string;
+  key: string;
+  label: string;
+  account: string;
+}
+
+/** Favourite asset entry stored in `$favouriteAssets`. */
+interface FavouriteAssetEntry {
+  symbol: string;
+  id: string;
+  issuer: string;
+}
+
 // @lat: [[ui-components#Social components]]
-function AttachTypeIcon({ type, className }: any) {
+function AttachTypeIcon({ type, className }: { type: AttachKind | string; className?: string }) {
   const Icon =
     type === "pair"
       ? ArrowLeftRight
@@ -201,17 +312,17 @@ function paramsFromUrl() {
 }
 
 // @lat: [[ui-components#Social components]]
-function quoteBlock(text: any, maxChars = 400) {
+function quoteBlock(text: string, maxChars = 400) {
   const clipped =
     text.length > maxChars ? `${text.slice(0, maxChars)}…` : text;
   return clipped
     .split("\n")
-    .map((line: any) => `> ${line}`)
+    .map((line) => `> ${line}`)
     .join("\n");
 }
 
 // @lat: [[ui-components#Social components]]
-function ReplyBody({ text, dark }: any) {
+function ReplyBody({ text, dark }: { text: string; dark: boolean }) {
   return (
     <div className="min-w-0">
       <ForumMarkdown text={text} dark={dark} />
@@ -220,7 +331,7 @@ function ReplyBody({ text, dark }: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function TipButton({ account, displayAuthor, currentUserId, loggedIn, t, onTip }: any) {
+function TipButton({ account, displayAuthor, currentUserId, loggedIn, t, onTip }: { account: string; displayAuthor: string; currentUserId: string | null; loggedIn: boolean; t: TFunction; onTip: (target: TipTarget) => void }) {
   if (!loggedIn || !account || account === currentUserId) {
     return null;
   }
@@ -242,7 +353,7 @@ function TipButton({ account, displayAuthor, currentUserId, loggedIn, t, onTip }
 }
 
 // @lat: [[ui-components#Social components]]
-export default function ForumThread(properties: any) {
+export default function ForumThread(properties: ForumThreadProps) {
   const {
     _assetsBTS = [],
     _assetsTEST = [],
@@ -293,32 +404,32 @@ export default function ForumThread(properties: any) {
   const { channel, thread: threadKey, cc: ccParam } = urlParams;
   const catalog = channel ? forumChannelCatalog(channel) : null;
 
-  const [probe, setProbe] = useState({ state: "probing", node: nodeUrl });
-  const [topic, setTopic] = useState<any>(null);
+  const [probe, setProbe] = useState<ProbeState>({ state: "probing", node: nodeUrl });
+  const [topic, setTopic] = useState<ForumTopic | null>(null);
   const [topicMissing, setTopicMissing] = useState(false);
   const [hashMismatch, setHashMismatch] = useState(false);
-  const [replies, setReplies] = useState<any[]>([]);
+  const [replies, setReplies] = useState<ForumReply[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<any>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [visibleCount, setVisibleCount] = useState(REPLY_PAGE_SIZE);
   const [draft, setDraft] = useState("");
-  const [composeError, setComposeError] = useState<any>(null);
-  const [pendingOp, setPendingOp] = useState<any>(null);
+  const [composeError, setComposeError] = useState<string | null>(null);
+  const [pendingOp, setPendingOp] = useState<ForumCustomOperation[] | null>(null);
   const [showDialog, setShowDialog] = useState(false);
-  const [removeTarget, setRemoveTarget] = useState<any>(null);
-  const [removePendingOp, setRemovePendingOp] = useState<any>(null);
+  const [removeTarget, setRemoveTarget] = useState<RemoveTarget | null>(null);
+  const [removePendingOp, setRemovePendingOp] = useState<RemoveOperation[] | null>(null);
   const [showRemoveDialog, setShowRemoveDialog] = useState(false);
   const [attachOpen, setAttachOpen] = useState(false);
-  const [pendingAttach, setPendingAttach] = useState<any>(null); // {attach, label}
+  const [pendingAttach, setPendingAttach] = useState<AttachmentValue | null>(null); // {attach, label}
   const [verifyingAttach, setVerifyingAttach] = useState(false);
-  const [blockTarget, setBlockTarget] = useState<any>(null);
-  const [tipTarget, setTipTarget] = useState<any>(null);
-  const [offerVerifiedIds, setOfferVerifiedIds] = useState<any[]>([]);
-  const [escrowNames, setEscrowNames] = useState<any>({});
+  const [blockTarget, setBlockTarget] = useState<{ account: string; displayAuthor: string } | null>(null);
+  const [tipTarget, setTipTarget] = useState<TipTarget | null>(null);
+  const [offerVerifiedIds, setOfferVerifiedIds] = useState<unknown[]>([]);
+  const [escrowNames, setEscrowNames] = useState<Record<string, string>>({});
   const [maxBytes, setMaxBytes] = useState(() => maxMessageBytes());
-  const [roleIds, setRoleIds] = useState<any>({ witnesses: [], committee: [] });
-  const [donorRank, setDonorRank] = useState<any>({});
+  const [roleIds, setRoleIds] = useState<TrollboxRoles>({ witnesses: [], committee: [] });
+  const [donorRank, setDonorRank] = useState<Record<string, number>>({});
 
   const paramsValid =
     !!catalog && !!channel && !!threadKey && isThreadKey(threadKey);
@@ -506,10 +617,10 @@ export default function ForumThread(properties: any) {
       return;
     }
     if (isWatched) {
-      unwatchForumTopic(chain, channel as any, topic.key);
+      unwatchForumTopic(chain, channel!, topic.key);
     } else {
       watchForumTopic(chain, {
-        channel: channel as any,
+        channel: channel!,
         key: topic.key,
         account: topic.account,
         title: topic.title,
@@ -537,8 +648,8 @@ export default function ForumThread(properties: any) {
     [userBlockList, chain]
   );
   const isBlocked = useCallback(
-    (account: any, name: any) => {
-      if (blockedIds.has(account)) {
+    (account: string | null | undefined, name: string | null | undefined) => {
+      if (blockedIds.has(account!)) {
         return true;
       }
       if (blockedNames.has((name || "").toLowerCase())) {
@@ -587,7 +698,7 @@ export default function ForumThread(properties: any) {
   // Resolve attachments to display metadata using trusted lists only.
   // Unresolvable attachments render no block (never raw payload).
   const attachMetas = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, ResolvedAttachment> = {};
     const posts = [...(topic ? [topic] : []), ...replies];
     for (const post of posts) {
       if (post.attach) {
@@ -605,7 +716,7 @@ export default function ForumThread(properties: any) {
   }, [topic, replies, chainAssets, chainPools]);
 
   const attachBadgeLabel = useCallback(
-    (meta: any) =>
+    (meta: ResolvedAttachment) =>
       meta.type === "barter"
         ? t("Trollbox:attachTypeBarter", "Barter")
         : meta.label,
@@ -659,7 +770,7 @@ export default function ForumThread(properties: any) {
     currentNodeChain === chain && currentNodeUrl ? currentNodeUrl : null;
   useEffect(() => {
     let cancelled = false;
-    const ids = new Set();
+    const ids = new Set<string>();
     for (const key of Object.keys(attachMetas)) {
       const meta = attachMetas[key];
       const account = meta?.details?.escrow?.account;
@@ -670,12 +781,12 @@ export default function ForumThread(properties: any) {
     if (ids.size === 0) {
       return undefined;
     }
-    getObjects(chain, [...ids] as any, escrowNodeUrl)
+    getObjects<Account>(chain, [...ids], escrowNodeUrl)
       .then((accounts) => {
         if (cancelled) {
           return;
         }
-        const names: any = {};
+        const names: Record<string, string> = {};
         for (const a of accounts || []) {
           if (a?.id && typeof a?.name === "string" && a.name) {
             names[a.id] = a.name;
@@ -700,12 +811,12 @@ export default function ForumThread(properties: any) {
    * actions render only after live verification (caller gates).
    */
   const attachActionsFor = useCallback(
-    (post: any, meta: any) => {
-      const actions = [...meta.actions];
+    (post: ForumPost, meta: ResolvedAttachment) => {
+      const actions: AttachActionEntry[] = [...meta.actions];
       const attach = post.attach;
       if (meta.type === "asset") {
-        const fullId = fullObjectId(3, attach.id);
-        const asset = chainAssets.find((a: any) => a && a.id === fullId);
+        const fullId = fullObjectId(3, attach!.id);
+        const asset = chainAssets.find((a) => a && a.id === fullId);
         const isFav = ((favouriteAssets && favouriteAssets[chain]) || []).some(
           (a) => a.id === fullId
         );
@@ -715,9 +826,9 @@ export default function ForumThread(properties: any) {
             ? t("Trollbox:unfavourite", "Unfavourite")
             : t("Trollbox:favourite", "Favourite"),
           onSelect: () => {
-            const entry: any = {
-              symbol: asset ? asset.symbol : fullId,
-              id: fullId,
+            const entry: FavouriteAssetEntry = {
+              symbol: asset ? asset.symbol : fullId!,
+              id: fullId!,
               issuer: (asset && asset.issuer) || "",
             };
             if (isFav) {
@@ -730,10 +841,10 @@ export default function ForumThread(properties: any) {
       }
       if (meta.type === "pair") {
         const aSym = chainAssets.find(
-          (a: any) => a && a.id === fullObjectId(3, attach.a)
+          (a) => a && a.id === fullObjectId(3, attach!.a)
         )?.symbol;
         const bSym = chainAssets.find(
-          (a: any) => a && a.id === fullObjectId(3, attach.b)
+          (a) => a && a.id === fullObjectId(3, attach!.b)
         )?.symbol;
         if (aSym && bSym) {
           const pairKey = `${aSym}_${bSym}`.toUpperCase();
@@ -761,11 +872,11 @@ export default function ForumThread(properties: any) {
   );
 
   const attachActionLabel = useCallback(
-    (action: any) => {
+    (action: AttachActionEntry) => {
       if (action.key === "favourite") {
         return action.label;
       }
-      const key = (ATTACH_ACTION_LABELS as any)[action.key];
+      const key = (ATTACH_ACTION_LABELS as Record<string, string>)[action.key];
       return key ? t(`Trollbox:${key}`, action.key) : action.key;
     },
     [t]
@@ -777,7 +888,7 @@ export default function ForumThread(properties: any) {
    * footer caps it so actions always stay visible. Renders nothing when
    * the attachment fails to resolve (never raw payload).
    */
-  const renderAttachDetails = (post: any) => {
+  const renderAttachDetails = (post: ForumPost) => {
     if (!post || !post.attach) {
       return null;
     }
@@ -818,13 +929,13 @@ export default function ForumThread(properties: any) {
             <span className="block truncate font-semibold text-foreground/80">
               {t("Trollbox:barterTheirOffer", "They offer")}:{" "}
               <span className="font-mono font-normal text-muted-foreground">
-                {meta.details.offer.map((l: any) => `${l.amount} ${l.symbol}`).join(" · ")}
+                {meta.details.offer.map((l) => `${l.amount} ${l.symbol}`).join(" · ")}
               </span>
             </span>
             <span className="block truncate font-semibold text-foreground/80">
               {t("Trollbox:barterTheirWant", "They want")}:{" "}
               <span className="font-mono font-normal text-muted-foreground">
-                {meta.details.want.map((l: any) => `${l.amount} ${l.symbol}`).join(" · ")}
+                {meta.details.want.map((l) => `${l.amount} ${l.symbol}`).join(" · ")}
               </span>
             </span>
             {meta.details.escrow ? (
@@ -852,7 +963,7 @@ export default function ForumThread(properties: any) {
    * outline "Actions" trigger, links vs callbacks per action. Offer
    * actions render only after live verification.
    */
-  const renderAttachDropdown = (post: any) => {
+  const renderAttachDropdown = (post: ForumPost) => {
     if (!post || !post.attach) {
       return null;
     }
@@ -910,7 +1021,7 @@ export default function ForumThread(properties: any) {
   // trollbox/forum estimators: fee + price_per_kbyte * ceil(bytes / 1000)).
   const customFeeSchedule = useMemo(() => {
     const list = chain === "bitshares" ? _feeScheduleBTS : _feeScheduleTEST;
-    const found = (list || []).find((x: any) => x && x.id === CUSTOM_OPERATION_ID);
+    const found = (list || []).find((x) => x && x.id === CUSTOM_OPERATION_ID);
     return {
       fee: found?.data?.fee ?? 0,
       pricePerKbyte: found?.data?.price_per_kbyte ?? 0,
@@ -1041,12 +1152,12 @@ export default function ForumThread(properties: any) {
         },
       ]);
       setShowDialog(true);
-    } catch (error: any) {
-      setComposeError(error?.message ?? String(error));
+    } catch (error) {
+      setComposeError((error as Error | null)?.message ?? String(error));
     }
   };
 
-  const handleQuote = useCallback((text: any) => {
+  const handleQuote = useCallback((text: string) => {
     setDraft((prev) => {
       const q = quoteBlock(text);
       return prev && prev.trim() ? `${q}\n\n${prev}` : `${q}\n\n`;
@@ -1054,20 +1165,20 @@ export default function ForumThread(properties: any) {
     setComposeError(null);
   }, []);
 
-  const handleBlockUser = useCallback((account: any, name: any) => {
+  const handleBlockUser = useCallback((account: string, name: string) => {
     if (!account) {
       return;
     }
     setBlockTarget({ account, displayAuthor: name });
   }, []);
-  const handleTipUser = useCallback((target: any) => {
+  const handleTipUser = useCallback((target: TipTarget) => {
     if (!target || !target.account) {
       return;
     }
     setTipTarget(target);
   }, []);
   const handleConfirmBlock = useCallback(() => {
-    setBlockTarget((target: any) => {
+    setBlockTarget((target) => {
       if (target && target.account) {
         addBlockedUser(chain, {
           name: target.displayAuthor,
@@ -1094,8 +1205,8 @@ export default function ForumThread(properties: any) {
       setRemovePendingOp(op);
       setShowRemoveDialog(true);
       setRemoveTarget(null);
-    } catch (error: any) {
-      setComposeError(error?.message ?? String(error));
+    } catch (error) {
+      setComposeError((error as Error | null)?.message ?? String(error));
       setRemoveTarget(null);
     }
   }, [removeTarget, currentUser]);
@@ -1109,7 +1220,7 @@ export default function ForumThread(properties: any) {
   const donorTitle = t("Forum:donorBadgeTitle", "Monthly donor");
   const topDonorTitle = t("Forum:topDonorBadgeTitle", "Top donor #{{rank}}");
 
-  const roleBadge = (account: any) => {
+  const roleBadge = (account: string) => {
     const label = [
       roleIds.witnesses.includes(account) ? roleWitnessLabel : null,
       roleIds.committee.includes(account) ? roleCommitteeLabel : null,
@@ -1126,7 +1237,7 @@ export default function ForumThread(properties: any) {
     );
   };
 
-  const donorBadge = (account: any, dialog: any) => {
+  const donorBadge = (account: string, dialog: boolean) => {
     const info = donorBadgeText(account, donorRank, {
       donorLabel,
       topDonorLabel,
@@ -1150,7 +1261,7 @@ export default function ForumThread(properties: any) {
     );
   };
 
-  const replyCard = (reply: any) => {
+  const replyCard = (reply: ForumReply) => {
     const own = reply.account === currentUserId;
     return (
       <Card
@@ -1780,24 +1891,24 @@ export default function ForumThread(properties: any) {
         usr={currentUser}
         assets={chainAssets}
         marketSearch={chainMarketSearch}
-        pools={chainPools}
+        pools={chainPools as unknown as React.ComponentProps<typeof TrollboxAttachDialog>["pools"]}
         allowedTypes={FORUM_ATTACH_TYPES}
         initialValue={pendingAttach}
-        onAttach={(picked: any) => setPendingAttach(picked)}
+        onAttach={(picked) => setPendingAttach(picked)}
       />
 
       <TipDialog
         open={!!tipTarget}
-        onOpenChange={(open: any) => {
+        onOpenChange={(open) => {
           if (!open) {
             setTipTarget(null);
           }
         }}
         recipient={tipTarget}
         usr={currentUser}
-        assets={chainAssets}
+        assets={chainAssets as unknown as React.ComponentProps<typeof TipDialog>["assets"]}
         marketSearch={chainMarketSearch}
-        feeSchedule={chainFeeSchedule}
+        feeSchedule={chainFeeSchedule as unknown as React.ComponentProps<typeof TipDialog>["feeSchedule"]}
       />
 
       <AlertDialog

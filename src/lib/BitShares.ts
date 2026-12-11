@@ -6,13 +6,14 @@
  * @param {*} defaultValue - The default value to return if the property is not found.
  * @returns {*} The value of the property, or the default value if the property is not found.
  */
-const get = (obj: any, path: any, defaultValue: any = undefined): any => {
+const get = <T = unknown>(
+  obj: unknown,
+  path: string | string[],
+  defaultValue: T | undefined = undefined
+): T | undefined => {
   const parts = Array.isArray(path) ? path : path.split(".");
-  const result = parts.reduce(
-    (res: any, key: any) => (res !== null && res !== undefined ? res[key] : res),
-    obj
-  );
-  return result !== undefined && result !== obj ? result : defaultValue;
+  const result = parts.reduce<unknown>((res, key) => (res !== null && res !== undefined ? (res as Record<string, unknown>)[key] : res), obj);
+  return result !== undefined && result !== obj ? (result as T) : defaultValue;
 };
 
 // @lat: [[lib#Operation metadata]]
@@ -22,12 +23,12 @@ const get = (obj: any, path: any, defaultValue: any = undefined): any => {
  * @returns {String}
  */
 async function extractObjects(
-  operationObject: any
-): Promise<{ accountsToFetch: any[]; assetsToFetch: any[] }> {
-  const seenAccounts = new Set();
-  const seenAssets = new Set();
-  const accountsToFetch: any[] = [];
-  const assetsToFetch: any[] = [];
+  operationObject: unknown
+): Promise<{ accountsToFetch: string[]; assetsToFetch: string[] }> {
+  const seenAccounts = new Set<string>();
+  const seenAssets = new Set<string>();
+  const accountsToFetch: string[] = [];
+  const assetsToFetch: string[] = [];
 
   const idKeys = [
     "account_id_type",
@@ -121,7 +122,7 @@ async function extractObjects(
   }
 
   for (let z = 0; z < assetKeys.length; z++) {
-    const id = get(operationObject, assetKeys[z]);
+    const id = get<string>(operationObject, assetKeys[z]);
     if (id && !seenAssets.has(id)) {
       seenAssets.add(id);
       assetsToFetch.push(id);

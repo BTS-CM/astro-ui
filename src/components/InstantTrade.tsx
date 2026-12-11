@@ -12,6 +12,16 @@ import { useStore } from "@nanostores/react";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { useForm, Controller } from "react-hook-form";
 import { List } from "react-window";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type {
+  Asset,
+  AssetBitassetData,
+  AssetDynamicData,
+  ChainObject,
+} from "@/types/chain";
+import type { OrderBook, OrderBookRow } from "@/nanoeffects/src/common";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import {
   humanReadableFloat,
@@ -85,16 +95,118 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 // react-window v2 dropped the height/width props from its List types;
 // they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  [key: string]: unknown;
+}
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number | string;
+  data?: { fee?: number; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/** Account balance row as consumed by the asset picker. */
+interface BalanceEntry {
+  asset_id: string;
+  amount: string;
+  [key: string]: unknown;
+}
+
+/** A `1.7.x` limit order object fetched for the order-details dialog. */
+interface LimitOrderObject extends ChainObject {
+  on_fill: unknown[];
+}
+
+/** Payload of `createAssetFromSymbolStore`. */
+interface AssetFromSymbolResult {
+  assetData: Asset;
+  extra: ChainObject[];
+  assetID: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type TrollboxFooterProps = React.ComponentProps<typeof TrollboxFooter>;
+
+interface InstantTradeRowProps {
+  buyOrders: OrderBookRow[] | null;
+  buyOrderDetails: LimitOrderObject[] | null;
+  assetBData: Asset | null;
+  assetAData: Asset | null;
+  t: TFunction;
+}
+
+interface InstantTradeFormValues {
+  priceAmount: number;
+  sellAmount: string | number;
+  sellTotal: number;
+  buyAmount: string | number;
+  expiry: string;
+  fee: number;
+  marketFees: number;
+  // Display-only fields bound through `Controller` (never read from the form).
+  maxSellable?: string | number;
+  maxPurchaseable?: string | number;
+  avgPrice?: string | number;
+  qtyLimitOrders?: number;
+  uniqueSellers?: number;
+  networkFee?: number;
+}
+
+interface InstantTradeProps {
+  _assetsBTS: NonNullable<TrollboxFooterProps["_assetsBTS"]>;
+  _assetsTEST: NonNullable<TrollboxFooterProps["_assetsTEST"]>;
+  _marketSearchBTS: NonNullable<TrollboxFooterProps["_marketSearchBTS"]>;
+  _marketSearchTEST: NonNullable<TrollboxFooterProps["_marketSearchTEST"]>;
+  _poolsBTS: NonNullable<TrollboxFooterProps["_poolsBTS"]>;
+  _poolsTEST: NonNullable<TrollboxFooterProps["_poolsTEST"]>;
+  _globalParamsBTS: NonNullable<TrollboxFooterProps["_feeScheduleBTS"]>;
+  _globalParamsTEST: NonNullable<TrollboxFooterProps["_feeScheduleTEST"]>;
+  filter?: unknown;
+  extra?: unknown;
+  assetData?: unknown;
+  bids?: unknown;
+  id?: unknown;
+  precision?: unknown;
+  length?: unknown;
+  map?: unknown;
+  options?: unknown;
+  symbol?: unknown;
+  toLocaleTimeString?: unknown;
+}
 
 // @lat: [[ui-components#Trading and market components]]
-function InstantTradeRow({ index, style, buyOrders, buyOrderDetails, assetBData, assetAData, t }: any) {
-  const order = buyOrders[index];
+function InstantTradeRow({ index, style, buyOrders, buyOrderDetails, assetBData, assetAData, t }: RowComponentProps<InstantTradeRowProps>) {
+  const order = buyOrders![index];
   if (!order) return null;
-  const orderDetails = buyOrderDetails && buyOrderDetails.length ? buyOrderDetails.find((x: any) => x.id === order.id) : null;
+  const orderDetails = buyOrderDetails && buyOrderDetails.length ? buyOrderDetails.find((x) => x.id === order.id) : null;
   const price = order.price ? parseFloat(order.price).toFixed(assetBData?.precision ?? 5) : "0";
   const quote = order.quote ? parseFloat(order.quote) : 0;
-  const totalBase = buyOrders.slice(0, index + 1).map((x: any) => parseFloat(x.base)).reduce((acc: any, curr: any) => acc + curr, 0).toFixed(assetBData?.precision ?? 5);
+  const totalBase = buyOrders!.slice(0, index + 1).map((x) => parseFloat(x.base)).reduce((acc, curr) => acc + curr, 0).toFixed(assetBData?.precision ?? 5);
   return (
     <div style={{ ...style, overflow: "hidden" }}>
       <div className="grid grid-cols-3 md:grid-cols-6 text-sm items-center border-b border-border/40 hover:bg-[hsl(var(--accent-1)/0.06)] hover:border-[hsl(var(--accent-1)/0.20)] transition-colors py-1.5 px-2">
@@ -132,12 +244,13 @@ function InstantTradeRow({ index, style, buyOrders, buyOrderDetails, assetBData,
 const MemoInstantTradeRow = React.memo(InstantTradeRow);
 
 // @lat: [[ui-components#Trading and market components]]
-export default function InstantTrade(properties: any & { filter?: any; extra?: any; assetData?: any; bids?: any; id?: any; precision?: any; length?: any; map?: any; options?: any; symbol?: any; toLocaleTimeString?: any }) {
+export default function InstantTrade(properties: InstantTradeProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNodeChain = useStore($currentNodeChain);
@@ -166,7 +279,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     _globalParamsTEST,
   } = properties;
 
-  const form = useForm<any>({
+  const form = useForm<InstantTradeFormValues>({
     defaultValues: {
       priceAmount: 0.0,
       sellAmount: 0.0,
@@ -187,7 +300,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
   }, [_assetsBTS, _assetsTEST, _chain]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<BalanceEntry[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (!(usr && usr.id && currentNodeUrl && assets && assets.length)) {
@@ -195,18 +308,20 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
         return;
       }
 
-      const userBalancesStore = createUserBalancesStore([
-        usr.chain,
-        usr.id,
-        currentNodeUrl || "",
-      ]);
+      const userBalancesStore = createUserBalancesStore<
+        AccountBalanceAmount[] | undefined
+      >([
+          usr.chain,
+          usr.id,
+          currentNodeUrl || "",
+        ]);
 
-      userBalancesStore.subscribe(({ data, error, loading }: any) => {
+      userBalancesStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
-          const filteredData = data.filter((balance: any) =>
-            assets.find((x: any) => x.id === balance.asset_id)
+          const filteredData = data.filter((balance) =>
+            assets.find((x) => x.id === balance.asset_id)
           );
-          setBalances(filteredData);
+          setBalances(filteredData as unknown as BalanceEntry[]);
         }
       });
     }
@@ -231,7 +346,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
   const [limitOrderFee, setLimitOrderFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 1);
+      const foundFee = globalParams.find((x) => x.id === 1);
       if (foundFee && foundFee.data && foundFee.data.fee) {
         setLimitOrderFee(humanReadableFloat(foundFee.data.fee, 5));
       }
@@ -241,12 +356,12 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
   // End of init
 
   const searchSymbols = useMemo(
-    () => marketSearch.map((asset: any) => asset.s),
+    () => marketSearch.map((asset) => asset.s),
     [marketSearch]
   );
 
   const searchIds = useMemo(
-    () => marketSearch.map((asset: any) => asset.id),
+    () => marketSearch.map((asset) => asset.id),
     [marketSearch]
   );
 
@@ -298,7 +413,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
 
         if (!finalAssetA) {
           const foundAssetA = marketSearch.find(
-            (asset: any) => asset.id === asset_a || asset.s === asset_a
+            (asset) => asset.id === asset_a || asset.s === asset_a
           );
           if (foundAssetA) {
             //console.log("Setting asset A.");
@@ -320,7 +435,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
 
         if (!finalAssetB) {
           const foundAssetB = marketSearch.find(
-            (asset: any) => asset.id === asset_b || asset.s === asset_b
+            (asset) => asset.id === asset_b || asset.s === asset_b
           );
           if (foundAssetB) {
             finalAssetB = foundAssetB.s;
@@ -343,13 +458,13 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     }
   }, [marketSearch]);
 
-  const [assetAData, setAssetAData] = useState<any>(null);
-  const [assetBData, setAssetBData] = useState<any>(null);
+  const [assetAData, setAssetAData] = useState<Asset | null>(null);
+  const [assetBData, setAssetBData] = useState<Asset | null>(null);
 
-  const [assetADetails, setAssetADetails] = useState<any>(null);
-  const [assetBDetails, setAssetBDetails] = useState<any>(null);
-  const [aBitassetData, setABitassetData] = useState<any>(null);
-  const [bBitassetData, setBBitassetData] = useState<any>(null);
+  const [assetADetails, setAssetADetails] = useState<AssetDynamicData | null>(null);
+  const [assetBDetails, setAssetBDetails] = useState<AssetDynamicData | null>(null);
+  const [aBitassetData, setABitassetData] = useState<AssetBitassetData | null>(null);
+  const [bBitassetData, setBBitassetData] = useState<AssetBitassetData | null>(null);
 
   function _resetA() {
     setAssetAData(null);
@@ -367,15 +482,17 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     if (usr && usr.chain && assets && assets.length && assetA) {
       _resetA();
 
-      const assetSymbolStore = createAssetFromSymbolStore([usr.chain, assetA]);
-      assetSymbolStore.subscribe(({ data, error, loading }: any) => {
+      const assetSymbolStore = createAssetFromSymbolStore<
+        AssetFromSymbolResult | undefined
+      >([usr.chain, assetA]);
+      assetSymbolStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
           console.log("Retrieved asset A from API");
           const extra = data.extra;
           if (extra && extra.length) {
-            setAssetADetails(extra[0]);
+            setAssetADetails(extra[0] as AssetDynamicData);
             if (extra.length > 1) {
-              setABitassetData(extra[1]);
+              setABitassetData(extra[1] as AssetBitassetData);
             }
           }
           setAssetAData(data.assetData);
@@ -388,15 +505,17 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     if (usr && usr.chain && assets && assets.length && assetB) {
       _resetB();
 
-      const assetSymbolStore = createAssetFromSymbolStore([usr.chain, assetB]);
-      assetSymbolStore.subscribe(({ data, error, loading }: any) => {
+      const assetSymbolStore = createAssetFromSymbolStore<
+        AssetFromSymbolResult | undefined
+      >([usr.chain, assetB]);
+      assetSymbolStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
           console.log("Retrieved asset B from API");
           const extra = data.extra;
           if (extra && extra.length) {
-            setAssetBDetails(extra[0]);
+            setAssetBDetails(extra[0] as AssetDynamicData);
             if (extra.length > 1) {
-              setBBitassetData(extra[1]);
+              setBBitassetData(extra[1] as AssetBitassetData);
             }
           }
           setAssetBData(data.assetData);
@@ -405,22 +524,24 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     }
   }, [assets, assetB, usr]);
 
-  const [usrBalances, setUsrBalances] = useState<any>(null);
+  const [usrBalances, setUsrBalances] = useState<BalanceEntry[] | null>(null);
   useEffect(() => {
     async function fetchUsrBalances() {
       if (usr && usr.id) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<
+          AccountBalanceAmount[] | undefined
+        >([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({ data, error, loading }: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
-            setUsrBalances(filteredData);
+            setUsrBalances(filteredData as unknown as BalanceEntry[]);
           }
         });
       }
@@ -438,21 +559,21 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
   }, [assetAData, assetBData]);
   */
 
-  const [buyOrders, setBuyOrders] = useState<any>(null);
+  const [buyOrders, setBuyOrders] = useState<OrderBookRow[] | null>(null);
   const [buyOrderIterator, setBuyOrderIterator] = useState(0);
   const [updatingMarket, setUpdatingMarket] = useState(false);
-  const [marketTimestamp, setMarketTimestamp] = useState<any>(null);
+  const [marketTimestamp, setMarketTimestamp] = useState<Date | null>(null);
 
   useEffect(() => {
     async function fetchMarketOrders() {
-      const marketOrdersStore = createMarketOrderStore([
+      const marketOrdersStore = createMarketOrderStore<OrderBook>([
         usr.chain,
-        assetA,
-        assetB,
+        assetA!,
+        assetB!,
         50,
       ]);
 
-      marketOrdersStore.subscribe(({ data, error, loading }: any) => {
+      marketOrdersStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
           // prefer live subscription when active; poll fills gaps/fallback
           if (!liveBidsRef.current) {
@@ -484,7 +605,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     limit: 50,
     specificNode: matchedNodeUrl,
   });
-  const liveBidsRef = useRef<any>(null);
+  const liveBidsRef = useRef<OrderBookRow[] | null>(null);
   useEffect(() => {
     liveBidsRef.current = liveIT.bids;
     if (liveIT.bids) {
@@ -517,33 +638,33 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
   const maxPurchaseable = useMemo(() => {
     if (buyOrders && buyOrders.length && assetBData) {
       const totalBase = buyOrders
-        .map((x: any) => parseFloat(x.base))
-        .reduce((acc: any, curr: any) => acc + curr, 0)
+        .map((x) => parseFloat(x.base))
+        .reduce((acc, curr) => acc + curr, 0)
         .toFixed(assetBData.precision);
       return totalBase;
     }
-  }, [buyOrders, assetBData]);
+  }, [buyOrders, assetBData]) as unknown as number;
 
   const maxSellable = useMemo(() => {
     if (buyOrders && buyOrders.length && assetAData) {
       const totalQuote = buyOrders
-        .map((x: any) => parseFloat(x.quote))
-        .reduce((acc: any, curr: any) => acc + curr, 0)
+        .map((x) => parseFloat(x.quote))
+        .reduce((acc, curr) => acc + curr, 0)
         .toFixed(assetAData.precision);
       return totalQuote;
     }
-  }, [buyOrders, assetAData]);
+  }, [buyOrders, assetAData]) as unknown as number;
 
   const [clicked, setClicked] = useState(false);
-  const [amountA, setAmountA] = useState<any>(0.0);
-  const [amountB, setAmountB] = useState<any>(0.0);
-  const [avgPrice, setAvgPrice] = useState<any>(0.0);
+  const [amountA, setAmountA] = useState<string | number>(0.0);
+  const [amountB, setAmountB] = useState<string | number>(0.0);
+  const [avgPrice, setAvgPrice] = useState<string | number>(0.0);
   const [tradeMode, setTradeMode] = useState("sell");
 
   const orderCalc = useMemo(() => {
     if (buyOrders && buyOrders.length && assetBData && assetAData) {
       if (tradeMode === "sell" && amountA) {
-        let amountToSell = parseFloat(amountA as any);
+        let amountToSell = parseFloat(amountA as string);
 
         if (amountToSell > maxSellable) {
           form.setValue("sellAmount", maxSellable);
@@ -579,14 +700,14 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
 
         return {
           buyAmount: totalBought,
-          sellAmount: parseFloat(amountA as any),
+          sellAmount: parseFloat(amountA as string),
           avgPrice: trimPrice(totalBought / amountSold, assetBData.precision),
           orders: involvedOrders,
         };
       } else if (tradeMode === "buy" && amountB) {
-        let amountToBuy = parseFloat(amountB as any);
+        let amountToBuy = parseFloat(amountB as string);
 
-        if ((amountToBuy as any) > maxPurchaseable) {
+        if ((amountToBuy as number) > maxPurchaseable) {
           form.setValue("buyAmount", maxPurchaseable);
           setAmountB(maxPurchaseable);
           return;
@@ -619,7 +740,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
         }
 
         return {
-          buyAmount: parseFloat(amountB as any),
+          buyAmount: parseFloat(amountB as string),
           sellAmount: totalSold,
           avgPrice: trimPrice(amountBought / totalSold, assetBData.precision),
           orders: involvedOrders,
@@ -632,10 +753,10 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
   useEffect(() => {
     if (orderCalc) {
       if (tradeMode === "sell") {
-        setAmountB(orderCalc.buyAmount.toFixed(assetBData.precision));
+        setAmountB(orderCalc.buyAmount.toFixed(assetBData!.precision));
         form.setValue("buyAmount", orderCalc.buyAmount);
       } else {
-        setAmountA(orderCalc.sellAmount.toFixed(assetAData.precision));
+        setAmountA(orderCalc.sellAmount.toFixed(assetAData!.precision));
         form.setValue("sellAmount", orderCalc.sellAmount);
       }
       setAvgPrice(orderCalc.avgPrice);
@@ -661,7 +782,7 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
         assetBData.options.market_fee_percent > 0
       ) {
         calculatedMarketFee =
-          parseFloat(amountB as any) * (assetBData.options.market_fee_percent / 10000);
+          parseFloat(amountB as string) * (assetBData.options.market_fee_percent / 10000);
         return calculatedMarketFee.toFixed(assetBData.precision);
       }
     }
@@ -683,12 +804,12 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
 
   const [showDialog, setShowDialog] = useState(false);
 
-  function getReadableBalance(assetData: any, balances: any) {
+  function getReadableBalance(assetData: Asset, balances: BalanceEntry[]) {
     const id = assetData.id;
-    const foundBalance = balances.find((x: any) => x.asset_id === id);
+    const foundBalance = balances.find((x) => x.asset_id === id);
     return foundBalance
       ? humanReadableFloat(
-          foundBalance.amount,
+          foundBalance.amount as unknown as number,
           assetData.precision
         ).toLocaleString(undefined, {
           minimumFractionDigits: assetData.precision,
@@ -729,8 +850,8 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
       orderCalc.orders &&
       orderCalc.orders.length
     ) {
-      const operations = [];
-      let remainingAmountA = parseFloat(amountA as any);
+      const operations: Record<string, unknown>[] = [];
+      let remainingAmountA = parseFloat(amountA as string);
 
       for (const order of orderCalc.orders) {
         if (remainingAmountA <= 0) break;
@@ -784,12 +905,12 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
       {
         seller: usr.id,
         amount_to_sell: {
-          amount: blockchainFloat(amountA, assetAData.precision).toFixed(0),
-          asset_id: marketSearch.find((asset: any) => asset.s === assetA).id,
+          amount: blockchainFloat(amountA as number, assetAData.precision).toFixed(0),
+          asset_id: marketSearch.find((asset) => asset.s === assetA)!.id,
         },
         min_to_receive: {
-          amount: blockchainFloat(amountB, assetBData.precision).toFixed(0),
-          asset_id: marketSearch.find((asset: any) => asset.s === assetB).id,
+          amount: blockchainFloat(amountB as number, assetBData.precision).toFixed(0),
+          asset_id: marketSearch.find((asset) => asset.s === assetB)!.id,
         },
         expiration: date,
         fill_or_kill: true,
@@ -810,16 +931,16 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
     orderCalc,
   ]);
 
-  const [buyOrderDetails, setBuyOrderDetails] = useState<any>(null);
+  const [buyOrderDetails, setBuyOrderDetails] = useState<LimitOrderObject[] | null>(null);
   useEffect(() => {
     async function fetching() {
-      const _store = createObjectStore([
+      const _store = createObjectStore<LimitOrderObject[]>([
         _chain,
-        JSON.stringify(buyOrders.map((x: any) => x.id)),
+        JSON.stringify(buyOrders!.map((x) => x.id)),
         currentNodeUrl || "",
       ]);
 
-      _store.subscribe(({ data, error, loading }: any) => {
+      _store.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
           if (!data.length) {
             return;
@@ -867,8 +988,8 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
 
   // Set sell amount to user's available balance
   const setMaxA = () => {
-    if ((assetABalance as any) > 0) {
-      const formatted = parseFloat(assetABalance as any);
+    if ((assetABalance as number) > 0) {
+      const formatted = parseFloat(assetABalance as string);
       setAmountA(formatted);
       form.setValue("sellAmount", formatted);
       setTradeMode("sell");
@@ -878,8 +999,8 @@ export default function InstantTrade(properties: any & { filter?: any; extra?: a
 
   // Set buy amount to user's available balance
   const setMaxB = () => {
-    if ((assetBBalance as any) > 0) {
-      const formatted = parseFloat(assetBBalance as any);
+    if ((assetBBalance as number) > 0) {
+      const formatted = parseFloat(assetBBalance as string);
       setAmountB(formatted);
       form.setValue("buyAmount", formatted);
       setTradeMode("buy");

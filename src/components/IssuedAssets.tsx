@@ -5,6 +5,14 @@ import React, {
   useMemo,
 } from "react";
 import { List } from "react-window";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type {
+  Account,
+  Asset,
+  AssetBitassetData,
+  AssetDynamicData,
+} from "@/types/chain";
 import { useStore } from "@nanostores/react";
 import {
   Boxes,
@@ -78,11 +86,99 @@ import AssetIssuerActions from "./AssetIssuerActions.tsx";
 
 // react-window v2 dropped the height/width props from its List types;
 // they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  bitasset_data_id?: string;
+  [key: string]: unknown;
+}
+
+/** Liquidity pool summary from the `pools` content collection. */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+/** Parsed asset description JSON. */
+interface ParsedAssetDescription {
+  main?: string;
+  short_name?: string;
+  market?: string;
+  nft_object?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** Node entry from `$currentNode`. */
+interface NodeInfo {
+  url: string;
+  chain: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+interface IssuedAssetRowProps {
+  relevantAssets: Asset[];
+  dynamicData: AssetDynamicData[];
+  bitassetData: AssetBitassetData[];
+  priceFeederAccounts: Account[];
+  t: TFunction;
+  activeTab: string;
+  assets: AssetSummary[];
+  chain: string;
+  currentUser: CurrentUser;
+  currentNode: NodeInfo;
+  poolBySymbol: Map<string, string>;
+}
+
+interface FilteredEmptyProps {
+  icon: React.ComponentType<{ className?: string }>;
+  onClear: () => void;
+  t: TFunction;
+}
+
+interface IssuedAssetsProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _poolsBTS?: PoolSummary[];
+  _poolsTEST?: PoolSummary[];
+  bitasset_data_id?: unknown;
+  options?: unknown;
+  for_liquidity_pool?: unknown;
+  dynamic_asset_data_id?: unknown;
+  feeds?: unknown;
+  id?: unknown;
+  symbol?: unknown;
+}
 
 
 // @lat: [[ui-components#Trading and market components]]
-function safeParseDescription(description: any) {
+function safeParseDescription(
+  description: unknown
+): ParsedAssetDescription | undefined {
   if (!description || typeof description !== "string") {
     return undefined;
   }
@@ -93,15 +189,17 @@ function safeParseDescription(description: any) {
     return undefined;
   }
   try {
-    return JSON.parse(trimmed);
+    return JSON.parse(trimmed) as ParsedAssetDescription;
   } catch {
     return undefined;
   }
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function getSmartcoinWarnings(bitasset: any) {
-  const reasons: any[] = [];
+function getSmartcoinWarnings(
+  bitasset: AssetBitassetData | null | undefined
+): string[] {
+  const reasons: string[] = [];
   if (!bitasset) {
     return reasons;
   }
@@ -116,12 +214,12 @@ function getSmartcoinWarnings(bitasset: any) {
       reasons.push("noFeeds");
     }
     if (
-      parseInt(bitasset.settlement_price.base.amount) > 0 &&
-      parseInt(bitasset.settlement_price.quote.amount)
+      parseInt(bitasset.settlement_price.base.amount as string) > 0 &&
+      parseInt(bitasset.settlement_price.quote.amount as string)
     ) {
       reasons.push("settled");
     }
-    if (parseInt(bitasset.settlement_fund) > 0) {
+    if (parseInt(bitasset.settlement_fund as string) > 0) {
       reasons.push("settlementFund");
     }
   } catch {
@@ -131,33 +229,36 @@ function getSmartcoinWarnings(bitasset: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function isInactiveSmartcoin(bitasset: any) {
+function isInactiveSmartcoin(bitasset: AssetBitassetData | null | undefined) {
   return getSmartcoinWarnings(bitasset).length > 0;
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function hasSettlementFund(bitasset: any) {
+function hasSettlementFund(bitasset: AssetBitassetData | null | undefined) {
   if (!bitasset) {
     return false;
   }
   try {
-    return parseInt(bitasset.settlement_fund ?? "0", 10) > 0;
+    return parseInt(bitasset.settlement_fund as string ?? "0", 10) > 0;
   } catch {
     return false;
   }
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function getCurrentSupply(dynamicEntry: any) {
+function getCurrentSupply(dynamicEntry: AssetDynamicData | undefined) {
   if (!dynamicEntry) {
     return 0;
   }
-  const parsed = parseInt(dynamicEntry.current_supply ?? "0", 10);
+  const parsed = parseInt(dynamicEntry.current_supply as string ?? "0", 10);
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function getHumanSupply(asset: any, dynamicEntry: any) {
+function getHumanSupply(
+  asset: Asset | undefined,
+  dynamicEntry: AssetDynamicData | undefined
+) {
   const raw = getCurrentSupply(dynamicEntry);
   const precision = asset?.precision ?? 0;
   try {
@@ -168,7 +269,7 @@ function getHumanSupply(asset: any, dynamicEntry: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function extractAssetIdNumber(assetId: any) {
+function extractAssetIdNumber(assetId: string | undefined) {
   const parts = String(assetId ?? "").split(".");
   const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
   return Number.isFinite(maybe) ? maybe : 0;
@@ -176,9 +277,9 @@ function extractAssetIdNumber(assetId: any) {
 
 
 // @lat: [[ui-components#Trading and market components]]
-function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, chain, currentUser, currentNode, poolBySymbol }: any) {
+function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, chain, currentUser, currentNode, poolBySymbol }: RowComponentProps<IssuedAssetRowProps>) {
     const [viewJSON, setViewJSON] = useState(false);
-    const [json, setJSON] = useState<any>();
+    const [json, setJSON] = useState<unknown>();
     const [showWarnings, setShowWarnings] = useState(false);
 
     const issuedAsset = relevantAssets[index];
@@ -187,15 +288,15 @@ function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetDat
     }
 
     const relevantDynamicData = dynamicData.find(
-      (data: any) => data.id === issuedAsset.dynamic_asset_data_id
+      (data) => data.id === issuedAsset.dynamic_asset_data_id
     );
 
     const relevantBitassetData = issuedAsset.bitasset_data_id
-      ? bitassetData.find((data: any) => data.id === issuedAsset.bitasset_data_id)
+      ? bitassetData.find((data) => data.id === issuedAsset.bitasset_data_id)
       : null;
 
     const description = issuedAsset.options.description;
-    let parsedDescription;
+    let parsedDescription: ParsedAssetDescription | undefined;
     const _desc = safeParseDescription(description);
     if (_desc && _desc.hasOwnProperty("main")) {
       parsedDescription = _desc;
@@ -501,7 +602,7 @@ function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetDat
 const MemoIssuedAssetRow = React.memo(IssuedAssetRow);
 
 // @lat: [[ui-components#Trading and market components]]
-function FilteredEmpty({ icon: Icon, onClear, t }: any) {
+function FilteredEmpty({ icon: Icon, onClear, t }: FilteredEmptyProps) {
   return (
     <Empty className="mt-2 border border-dashed border-border rounded-xl bg-card/30">
       <EmptyHeader>
@@ -523,12 +624,13 @@ function FilteredEmpty({ icon: Icon, onClear, t }: any) {
 
 
 // @lat: [[ui-components#Trading and market components]]
-export default function IssuedAssets(properties: any & { bitasset_data_id?: any; options?: any; for_liquidity_pool?: any; dynamic_asset_data_id?: any; feeds?: any; id?: any; symbol?: any }) {
+export default function IssuedAssets(properties: IssuedAssetsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNode = useStore($currentNode);
 
@@ -554,7 +656,7 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
   // "simple asset swap" user action.
   const poolBySymbol = useMemo(() => {
     const pools = _chain !== "bitshares" ? _poolsTEST : _poolsBTS;
-    const map = new Map();
+    const map = new Map<string, string>();
     if (Array.isArray(pools)) {
       for (const pool of pools) {
         if (!pool || !pool.id) continue;
@@ -569,20 +671,20 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
     return map;
   }, [_chain, _poolsBTS, _poolsTEST]);
 
-  const [issuedAssets, setIssuedAssets] = useState<any[]>([]);
+  const [issuedAssets, setIssuedAssets] = useState<Asset[]>([]);
   const [loading, setLoading] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    let unsubscribe: any;
+    let unsubscribe: (() => void) | undefined;
 
     async function fetching() {
-      const requiredStore = createIssuedAssetsStore([
+      const requiredStore = createIssuedAssetsStore<Asset[]>([
         usr.chain,
         usr.id,
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      unsubscribe = requiredStore.subscribe(({ data, error, loading }: any) => {
+      unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
           return;
         }
@@ -632,21 +734,21 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
   const [hideWarned, setHideWarned] = useState(false);
   const [withSettlementFund, setWithSettlementFund] = useState(false);
 
-  const handleHideWarnedChange = (checked: any) => {
+  const handleHideWarnedChange = (checked: boolean) => {
     setHideWarned(checked);
     if (checked) {
       setWithSettlementFund(false);
     }
   };
 
-  const handleWithSettlementFundChange = (checked: any) => {
+  const handleWithSettlementFundChange = (checked: boolean) => {
     setWithSettlementFund(checked);
     if (checked) {
       setHideWarned(false);
     }
   };
 
-  const handleSortClick = (type: any) => {
+  const handleSortClick = (type: string) => {
     if (type === sortType) {
       setSortDirection((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -713,22 +815,22 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
     return issuedAssets.map((asset) => asset.dynamic_asset_data_id);
   }, [issuedAssets]);
 
-  const [dynamicData, setDynamicData] = useState<any[]>([]);
+  const [dynamicData, setDynamicData] = useState<AssetDynamicData[]>([]);
   const [dynamicLoading, setDynamicLoading] = useState(false);
-  const [dynamicError, setDynamicError] = useState<any>(null);
+  const [dynamicError, setDynamicError] = useState<unknown>(null);
   const [dynamicRetry, setDynamicRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    let unsubscribe: any;
+    let unsubscribe: (() => void) | undefined;
 
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<AssetDynamicData[]>([
         usr.chain,
         JSON.stringify(dynamicDataIDs),
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      unsubscribe = requiredStore.subscribe(({ data, error, loading }: any) => {
+      unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
           return;
         }
@@ -777,19 +879,19 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
     return bitassetIDs;
   }, [issuedAssets]);
 
-  const [bitassetData, setBitassetData] = useState<any[]>([]);
+  const [bitassetData, setBitassetData] = useState<AssetBitassetData[]>([]);
   useEffect(() => {
     let cancelled = false;
-    let unsubscribe: any;
+    let unsubscribe: (() => void) | undefined;
 
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<AssetBitassetData[]>([
         usr.chain,
         JSON.stringify(bitassetDataIDs),
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      unsubscribe = requiredStore.subscribe(({ data, error, loading }: any) => {
+      unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
           return;
         }
@@ -827,7 +929,7 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
     const priceFeeders = Array.from(
       new Set(
         bitassetData.flatMap(
-          (data) => data?.feeds?.map((feed: any) => feed[0]) ?? []
+          (data) => data?.feeds?.map((feed) => feed[0]) ?? []
         )
       )
     );
@@ -835,19 +937,19 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
     return priceFeeders;
   }, [bitassetData]);
 
-  const [priceFeederAccounts, setPriceFeederAccounts] = useState<any[]>([]);
+  const [priceFeederAccounts, setPriceFeederAccounts] = useState<Account[]>([]);
   useEffect(() => {
     let cancelled = false;
-    let unsubscribe: any;
+    let unsubscribe: (() => void) | undefined;
 
     async function fetching() {
-      const requiredStore = createObjectStore([
+      const requiredStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify(priceFeederAccountIDs),
-        currentNode ? currentNode.url : null,
+        currentNode ? currentNode.url : (null as unknown as string),
       ]);
 
-      unsubscribe = requiredStore.subscribe(({ data, error, loading }: any) => {
+      unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
           return;
         }
@@ -878,7 +980,7 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
   }, [priceFeederAccountIDs, usr?.chain, currentNode?.url]);
 
   const dynamicById = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, AssetDynamicData>();
     if (dynamicData && dynamicData.length) {
       for (const entry of dynamicData) {
         if (entry && entry.id) {
@@ -890,7 +992,7 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
   }, [dynamicData]);
 
   const bitassetById = useMemo(() => {
-    const map = new Map();
+    const map = new Map<string, AssetBitassetData>();
     if (bitassetData && bitassetData.length) {
       for (const entry of bitassetData) {
         if (entry && entry.id) {
@@ -984,7 +1086,7 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
     activeTab,
   ]);
 
-  const assetRowProps = useMemo(() => ({ relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, chain: _chain, currentUser: usr, currentNode, poolBySymbol }), [relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, _chain, usr, currentNode, poolBySymbol]);
+  const assetRowProps = useMemo<IssuedAssetRowProps>(() => ({ relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, chain: _chain, currentUser: usr, currentNode, poolBySymbol }), [relevantAssets, dynamicData, bitassetData, priceFeederAccounts, t, activeTab, assets, _chain, usr, currentNode, poolBySymbol]);
 
   // Force react-window rows to remount on account/chain switch so reused row
   // instances never carry the previous account's state or asset shape.
@@ -1091,7 +1193,7 @@ export default function IssuedAssets(properties: any & { bitasset_data_id?: any;
                       key={opt.type}
                       type="button"
                       onClick={() => handleSortClick(opt.type)}
-                      variant={isActive ? ("" as any) : "outline"}
+                      variant={isActive ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
                       size="sm"
                       className={cn(
                         "h-9 text-xs",

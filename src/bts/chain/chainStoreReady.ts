@@ -27,7 +27,11 @@ export function nodeUrlFor(
   chain: string,
   specificNode?: string | null
 ): string {
-  return specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
+  return specificNode
+    ? specificNode
+    : (chains as Record<string, { nodeList: { url: string }[] } | undefined>)[
+        chain
+      ]!.nodeList[0].url;
 }
 
 // ---------------------------------------------------------------------------
@@ -49,7 +53,7 @@ function subscribeInvalidation() {
         sharedInitPromise = null;
         try {
           chain_store.clearCache();
-          (chain_store as any).subscribed = false;
+          chain_store.subscribed = false;
         } catch {}
       }
     });
@@ -81,7 +85,8 @@ function canReuse(key: string): boolean {
  *          socket is idled closed by ApiInstances.
  */
 export function isTestnetChain(chain: string): boolean {
-  return !!(chains as any)[chain]?.testnet;
+  return !!(chains as Record<string, { testnet?: boolean } | undefined>)[chain]
+    ?.testnet;
 }
 
 // @lat: [[bts-chain#Chain store readiness]]
@@ -113,7 +118,7 @@ export async function acquireChainStore(
     // reset cache when switching chains/nodes or after invalidation
     try {
       chain_store.clearCache();
-      (chain_store as any).subscribed = false;
+      chain_store.subscribed = false;
     } catch {}
 
     sharedInitKey = key;

@@ -1,12 +1,13 @@
 import fs from "fs";
 import { getObjects } from "@/nanoeffects/src/common.ts";
 import { getMaxObjectIDs } from "@/nanoeffects/MaxObjectID.ts";
+import type { SettleOrder } from "@/types/chain";
 
 const chains = ["bitshares", "bitshares_testnet"];
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
 const getLatestSettlementOrder = async (chain: string) => {
-  let maxObjectID;
+  let maxObjectID: number;
   try {
     maxObjectID = await getMaxObjectIDs(chain, 1, 4);
   } catch (error) {
@@ -14,9 +15,9 @@ const getLatestSettlementOrder = async (chain: string) => {
     return;
   }
 
-  let settlementOrder;
+  let settlementOrder: SettleOrder[];
   try {
-    settlementOrder = await getObjects(chain, [`1.4.${maxObjectID}`]);
+    settlementOrder = await getObjects<SettleOrder>(chain, [`1.4.${maxObjectID}`]);
   } catch (error) {
     console.log(error);
     return;
@@ -26,7 +27,7 @@ const getLatestSettlementOrder = async (chain: string) => {
 };
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
-function writeToFile(data: any, chain: string, fileName: string) {
+function writeToFile(data: unknown, chain: string, fileName: string) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
     `./src/data/${chain}/${fileName}.json`,
@@ -36,7 +37,7 @@ function writeToFile(data: any, chain: string, fileName: string) {
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
 const main = async () => {
-  let allData: any = [];
+  let allData: SettleOrder[] | undefined = [];
   for (const chain of chains) {
     allData = await getLatestSettlementOrder(chain);
     if (allData) {

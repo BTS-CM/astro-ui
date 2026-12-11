@@ -2,8 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 
 import {
   Dialog,
@@ -42,11 +40,119 @@ import {
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 import AccountSearch from "@/components/AccountSearch.tsx";
 import { Checkbox } from "@/components/ui/checkbox";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import { $currentUser } from "@/stores/users.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 import { createCreditOfferStore } from "@/nanoeffects/CreditOffers.ts";
 import { getObjects } from "@/nanoeffects/src/common";
 import { humanReadableFloat, assetAmountRegex } from "@/lib/common.ts";
-import { attachKind, fullObjectId, isAmountWithinAsset } from "@/lib/trollboxAttach.ts";
+import {
+  attachKind,
+  fullObjectId,
+  isAmountWithinAsset,
+  type AttachmentShape,
+  type BarterLegEntry,
+  type PoolLike,
+} from "@/lib/trollboxAttach.ts";
+import type { Account, CreditOffer } from "@/types/chain";
+
+type User = ReturnType<typeof $currentUser.get>;
+type CreditOfferWithOwner = CreditOffer & { owner_name: string };
+
+/** `1.3.x` asset as cached in the collections. */
+interface AttachAsset {
+  [key: string]: unknown;
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer?: string;
+  options?: {
+    flags?: number;
+    max_supply?: string | number | null;
+  } | null;
+  max_supply?: string | number | null;
+}
+
+/** Compressed market-search row (id, symbol, issuer name, precision). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Liquidity pool enriched with the fields this dialog reads. */
+interface AttachPool extends PoolLike {
+  asset_a_id?: string;
+  asset_b_id?: string;
+  share_asset_id?: string;
+  balance_a?: number;
+  balance_b?: number;
+  taker_fee_percent?: number;
+}
+
+/** One barter leg entry as edited in the UI. */
+interface BarterUiEntry {
+  id: string;
+  symbol: string;
+  amount: string;
+}
+
+/** Attachment value exchanged with the trollbox/forum composers. */
+interface AttachmentValue {
+  attach: AttachmentShape;
+  label: string;
+  agentName?: string | null;
+}
+
+interface PickedAttachment {
+  attach: AttachmentShape;
+  label: string;
+}
+
+interface AssetChoice {
+  symbol: string;
+  id?: number;
+}
+
+interface AgentChoice {
+  id: string;
+  name: string;
+}
+
+interface TrollboxAttachDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  chain: string;
+  nodeUrl: string;
+  usr: User;
+  assets: AttachAsset[];
+  marketSearch: MarketSearchAsset[];
+  pools: AttachPool[];
+  allowedTypes?: string[];
+  initialValue: AttachmentValue | null;
+  onAttach: (picked: AttachmentValue) => void;
+}
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number | string | ((index: number, props: RowProps) => number);
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 
 const ATTACH_TYPES = [
   { id: "asset", icon: Coins },
@@ -57,7 +163,7 @@ const ATTACH_TYPES = [
 ];
 
 // @lat: [[ui-components#Social components]]
-function formatDuration(totalSeconds: any) {
+function formatDuration(totalSeconds: number) {
   const s = Number(totalSeconds);
   if (!Number.isFinite(s) || s <= 0) {
     return "—";
@@ -72,28 +178,42 @@ function formatDuration(totalSeconds: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-function offerAssetSymbol(o: any, assets: any) {
+function offerAssetSymbol(
+  o: CreditOfferWithOwner,
+  assets: AttachAsset[] | undefined
+) {
   return (
-    (assets || []).find((a: any) => a && a.id === o.asset_type)?.symbol ??
+    (assets || []).find((a) => a && a.id === o.asset_type)?.symbol ??
     o.asset_type
   );
 }
 
 // @lat: [[ui-components#Social components]]
-function offerOwner(o: any) {
+function offerOwner(o: CreditOfferWithOwner) {
   return o.owner_name ?? o.owner_account;
 }
 
 // @lat: [[ui-components#Social components]]
 // Instance number of a "1.space.x" object ID for on-chain storage.
 // Attachments store bare integers; the space prefix is re-attached on read.
-function toInstance(objectId: any) {
+function toInstance(objectId: unknown) {
   const n = parseInt(String(objectId).split(".").pop() as string, 10);
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
 const POOL_ROW_HEIGHT = 96;
 const POOL_MAX_VISIBLE_ROWS = 3;
+interface TrollboxPoolRowProps {
+  index: number;
+  style: React.CSSProperties;
+  pools: AttachPool[];
+  poolId: string | null;
+  assets: AttachAsset[];
+  issuerNames: Record<string, string>;
+  issuerLabel: string;
+  onSelect: (pool: AttachPool) => void;
+}
+
 const TrollboxPoolRow = React.memo(function TrollboxPoolRow({
   index,
   style,
@@ -103,16 +223,16 @@ const TrollboxPoolRow = React.memo(function TrollboxPoolRow({
   issuerNames,
   issuerLabel,
   onSelect,
-}: any) {
+}: TrollboxPoolRowProps) {
   const p = pools[index];
   if (!p) {
     return null;
   }
   const isSelected = poolId === p.id;
-  const legA = (assets || []).find((a: any) => a && a.id === p.asset_a_id);
-  const legB = (assets || []).find((a: any) => a && a.id === p.asset_b_id);
+  const legA = (assets || []).find((a) => a && a.id === p.asset_a_id);
+  const legB = (assets || []).find((a) => a && a.id === p.asset_b_id);
   const issuerId = (assets || []).find(
-    (a: any) => a && a.id === p.share_asset_id
+    (a) => a && a.id === p.share_asset_id
   )?.issuer;
   return (
     <div style={{ ...style, paddingBottom: "8px", paddingRight: "4px" }}>
@@ -134,7 +254,7 @@ const TrollboxPoolRow = React.memo(function TrollboxPoolRow({
             <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border" />
           )}
           <span className="text-xs font-mono font-semibold tracking-wider shrink-0">
-            #{p.id.split(".")[2]}
+            #{p.id!.split(".")[2]}
           </span>
           <span className="text-[10px] px-1.5 py-0.5 rounded-md border border-border bg-accent/40 font-semibold text-muted-foreground shrink-0">
             {(Number(p.taker_fee_percent ?? 0) / 100).toFixed(2)}%
@@ -149,7 +269,7 @@ const TrollboxPoolRow = React.memo(function TrollboxPoolRow({
               {p.asset_a_symbol}
             </span>
             <span className="text-right truncate">
-              {humanReadableFloat(p.balance_a, legA ? legA.precision : 4)}
+              {humanReadableFloat(p.balance_a as number, legA ? legA.precision : 4)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -157,7 +277,7 @@ const TrollboxPoolRow = React.memo(function TrollboxPoolRow({
               {p.asset_b_symbol}
             </span>
             <span className="text-right truncate">
-              {humanReadableFloat(p.balance_b, legB ? legB.precision : 4)}
+              {humanReadableFloat(p.balance_b as number, legB ? legB.precision : 4)}
             </span>
           </div>
         </div>
@@ -170,13 +290,21 @@ const BARTER_LEG_LIMIT = 5;
 const BARTER_LEG_ROW_HEIGHT = 52;
 const BARTER_LEG_MAX_ROWS = 3;
 
+interface BarterLegRowProps {
+  index: number;
+  style: React.CSSProperties;
+  entries: BarterUiEntry[];
+  onRemove: (id: string) => void;
+  removeLabel: string;
+}
+
 const BarterLegRow = React.memo(function BarterLegRow({
   index,
   style,
   entries,
   onRemove,
   removeLabel,
-}: any) {
+}: BarterLegRowProps) {
   const e = entries[index];
   if (!e) {
     return null;
@@ -200,7 +328,30 @@ const BarterLegRow = React.memo(function BarterLegRow({
 });
 
 // @lat: [[ui-components#Social components]]
-function BarterLegEditor(properties: any) {
+interface BarterLegEditorProps {
+  title: string;
+  tone: "offer" | "want";
+  entries: BarterUiEntry[];
+  marketSearch: MarketSearchAsset[];
+  chain: string;
+  balances?: AccountBalanceAmount[];
+  assets: AttachAsset[];
+  excludeIds: string[];
+  capToBalance?: boolean;
+  showBalance?: boolean;
+  balanceLabel?: string;
+  addAssetLabel: string;
+  maxAssetsLabel: string;
+  amountPlaceholder: string;
+  addLabel: string;
+  cancelLabel: string;
+  emptyLabel: string;
+  removeLabel: string;
+  onAdd: (id: string, symbol: string, amount: string) => void;
+  onRemove: (id: string) => void;
+}
+
+function BarterLegEditor(properties: BarterLegEditorProps) {
   const {
     title,
     tone,
@@ -223,11 +374,11 @@ function BarterLegEditor(properties: any) {
     onAdd,
     onRemove,
   } = properties;
-  const [staged, setStaged] = useState<any>(null); // {symbol, id} picked, awaiting amount
+  const [staged, setStaged] = useState<{ symbol: string; id: string } | null>(null); // {symbol, id} picked, awaiting amount
   const [amount, setAmount] = useState("");
 
   const stagedAsset = (assets || []).find(
-    (a: any) => a && staged && a.id === staged.id
+    (a) => a && staged && a.id === staged.id
   );
   // Offer side: only assets actually held (balance > 0) are pickable, so
   // an offered asset can never exceed an empty balance. While balances
@@ -238,15 +389,15 @@ function BarterLegEditor(properties: any) {
     }
     return new Set(
       (balances || [])
-        .filter((b: any) => b && Number(b.amount) > 0)
-        .map((b: any) => b.asset_id)
+        .filter((b) => b && Number(b.amount) > 0)
+        .map((b) => b.asset_id)
     );
   }, [capToBalance, balances]);
   // Gate keystrokes by the asset's precision (mirrors the barter page's
   // escrow fee field): invalid intermediate input never enters state, so
   // downstream validation and display always see well-formed amounts.
   const handleAmountChange = useCallback(
-    (value: any) => {
+    (value: string) => {
       if (
         !stagedAsset ||
         assetAmountRegex({ precision: stagedAsset.precision }).test(value)
@@ -257,12 +408,12 @@ function BarterLegEditor(properties: any) {
     [stagedAsset]
   );
   const handleStoreStaged = useCallback(
-    (s: any) => {
-      const found = (marketSearch || []).find((m: any) => m && m.s === s);
+    (s: string) => {
+      const found = (marketSearch || []).find((m) => m && m.s === s);
       if (!found) {
         return;
       }
-      setStaged((prev: any) =>
+      setStaged((prev) =>
         prev && prev.symbol === s ? prev : { symbol: s, id: found.id }
       );
     },
@@ -270,11 +421,11 @@ function BarterLegEditor(properties: any) {
   );
   const stagedBalanceEntry =
     showBalance && stagedAsset
-      ? (balances || []).find((b: any) => b.asset_id === stagedAsset.id)
+      ? (balances || []).find((b) => b.asset_id === stagedAsset.id)
       : null;
   const stagedBalanceHuman =
     stagedBalanceEntry && stagedAsset
-      ? humanReadableFloat(stagedBalanceEntry.amount, stagedAsset.precision)
+      ? humanReadableFloat(stagedBalanceEntry.amount as unknown as number, stagedAsset.precision)
       : 0;
   const amountValid =
     stagedAsset &&
@@ -322,7 +473,7 @@ function BarterLegEditor(properties: any) {
               balancesOnly={capToBalance}
               marketSearch={marketSearch}
               chain={chain}
-              balances={balances}
+              balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
               triggerLabel={addAssetLabel}
               triggerVariant="outline"
             />
@@ -363,7 +514,7 @@ function BarterLegEditor(properties: any) {
                   {balanceLabel}:{" "}
                   {stagedBalanceEntry
                     ? humanReadableFloat(
-                        stagedBalanceEntry.amount,
+                        stagedBalanceEntry.amount as unknown as number,
                         stagedAsset.precision
                       )
                     : 0}{" "}
@@ -408,7 +559,7 @@ function BarterLegEditor(properties: any) {
 }
 
 // @lat: [[ui-components#Social components]]
-export default function TrollboxAttachDialog(properties: any) {
+export default function TrollboxAttachDialog(properties: TrollboxAttachDialogProps) {
   const {
     open,
     onOpenChange,
@@ -425,22 +576,22 @@ export default function TrollboxAttachDialog(properties: any) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const [view, setView] = useState("types");
-  const [picked, setPicked] = useState<any>(null); // {attach, label}
-  const [assetA, setAssetA] = useState<any>(null); // {symbol, id}
-  const [assetB, setAssetB] = useState<any>(null);
-  const [poolId, setPoolId] = useState<any>(null);
-  const [offers, setOffers] = useState<any>(null);
+  const [picked, setPicked] = useState<PickedAttachment | null>(null); // {attach, label}
+  const [assetA, setAssetA] = useState<AssetChoice | null>(null); // {symbol, id}
+  const [assetB, setAssetB] = useState<AssetChoice | null>(null);
+  const [poolId, setPoolId] = useState<string | null>(null);
+  const [offers, setOffers] = useState<CreditOfferWithOwner[] | null>(null);
   const [offersLoading, setOffersLoading] = useState(false);
-  const [filterOfferAsset, setFilterOfferAsset] = useState<any>(null);
-  const [filterOfferLender, setFilterOfferLender] = useState<any>(null);
-  const [barterOffer, setBarterOffer] = useState<any[]>([]);
-  const [barterWant, setBarterWant] = useState<any[]>([]);
+  const [filterOfferAsset, setFilterOfferAsset] = useState<string | null>(null);
+  const [filterOfferLender, setFilterOfferLender] = useState<string | null>(null);
+  const [barterOffer, setBarterOffer] = useState<BarterUiEntry[]>([]);
+  const [barterWant, setBarterWant] = useState<BarterUiEntry[]>([]);
   const [barterEscrow, setBarterEscrow] = useState(false);
-  const [barterAgent, setBarterAgent] = useState<any>(null);
+  const [barterAgent, setBarterAgent] = useState<AgentChoice | null>(null);
   const [agentDialogOpen, setAgentDialogOpen] = useState(false);
   const [barterFee, setBarterFee] = useState("");
-  const [barterFirst, setBarterFirst] = useState("me");
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [barterFirst, setBarterFirst] = useState<"me" | "them">("me");
+  const [usrBalances, setUsrBalances] = useState<AccountBalanceAmount[]>();
 
   const prevOpenRef = useRef(false);
   useEffect(() => {
@@ -450,11 +601,11 @@ export default function TrollboxAttachDialog(properties: any) {
       // the stored ids (labels are never trusted for identity).
       const initAttach = initialValue && initialValue.attach;
       if (initAttach && attachKind(initAttach) === "barter") {
-        const toEntry = (e: any) => {
+        const toEntry = (e: BarterLegEntry): BarterUiEntry => {
           const fullId = fullObjectId(3, e.a);
-          const asset = (assets || []).find((a: any) => a && a.id === fullId);
+          const asset = (assets || []).find((a) => a && a.id === fullId);
           return {
-            id: fullId,
+            id: fullId as string,
             symbol: asset ? asset.symbol : `#${e.a}`,
             amount: e.n,
           };
@@ -472,7 +623,7 @@ export default function TrollboxAttachDialog(properties: any) {
             setBarterEscrow(true);
             setBarterAgent({
               id: agentId,
-              name: initialValue.agentName || agentId,
+              name: initialValue!.agentName || agentId,
             });
             setBarterFee(initAttach.escrow.f);
             setBarterFirst(
@@ -529,12 +680,12 @@ export default function TrollboxAttachDialog(properties: any) {
       setUsrBalances(undefined);
       return undefined;
     }
-    const store = createUserBalancesStore([chain, usr.id, nodeUrl]);
-    const unsub = store.subscribe(({data, error, loading}: any) => {
+    const store = createUserBalancesStore<AccountBalanceAmount[]>([chain, usr.id, nodeUrl]);
+    const unsub = store.subscribe(({data, error, loading}) => {
       if (data && !error && !loading) {
         setUsrBalances(
-          data.filter((balance: any) =>
-            (assets || []).find((x: any) => x.id === balance.asset_id)
+          data.filter((balance) =>
+            (assets || []).find((x) => x.id === balance.asset_id)
           )
         );
       }
@@ -547,15 +698,15 @@ export default function TrollboxAttachDialog(properties: any) {
       return undefined;
     }
     setOffersLoading(true);
-    const store = createCreditOfferStore([chain, nodeUrl]);
-    const unsub = store.subscribe(({data, error, loading}: any) => {
+    const store = createCreditOfferStore<CreditOfferWithOwner[]>([chain, nodeUrl]);
+    const unsub = store.subscribe(({data, error, loading}) => {
       if (!loading) {
         setOffersLoading(false);
         if (data && !error) {
           const now = Date.now();
           setOffers(
             data.filter(
-              (o: any) =>
+              (o) =>
                 o &&
                 o.enabled &&
                 Number(o.current_balance) > 0 &&
@@ -570,7 +721,7 @@ export default function TrollboxAttachDialog(properties: any) {
   }, [open, view, chain, nodeUrl]);
 
   const assetBySymbol = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, AttachAsset> = {};
     for (const a of assets || []) {
       if (a && a.symbol) {
         map[a.symbol] = a;
@@ -585,17 +736,17 @@ export default function TrollboxAttachDialog(properties: any) {
   // below: their dep arrays read these on every render, so they must be
   // initialized first (TDZ otherwise).
   const poolAssets = useMemo(() => {
-    const all = (pools || []).flatMap((p: any) =>
+    const all = (pools || []).flatMap((p) =>
       p ? [p.asset_a_symbol, p.asset_b_symbol] : []
     );
-    return [...new Set(all.filter(Boolean))].sort();
+    return [...new Set(all.filter(Boolean))].sort() as string[];
   }, [pools]);
 
   const possiblePoolAssets = useMemo(() => {
     if (!assetA || !pools || !pools.length) {
       return [];
     }
-    const legs = pools.flatMap((p: any) => {
+    const legs = pools.flatMap((p) => {
       if (!p) {
         return [];
       }
@@ -607,7 +758,7 @@ export default function TrollboxAttachDialog(properties: any) {
       }
       return [];
     });
-    return [...new Set(legs.filter(Boolean))].sort();
+    return [...new Set(legs.filter(Boolean))].sort() as string[];
   }, [pools, assetA]);
 
   const finalPools = useMemo(() => {
@@ -615,7 +766,7 @@ export default function TrollboxAttachDialog(properties: any) {
       return [];
     }
     return (pools || []).filter(
-      (p: any) =>
+      (p) =>
         p &&
         ((p.asset_a_symbol === assetA.symbol &&
           p.asset_b_symbol === assetB.symbol) ||
@@ -638,7 +789,7 @@ export default function TrollboxAttachDialog(properties: any) {
     }
   }, [allowed, view]);
   // likely the one sharing, so readers see who stands behind a pool).
-  const [issuerNames, setIssuerNames] = useState({});
+  const [issuerNames, setIssuerNames] = useState<Record<string, string>>({});
   useEffect(() => {
     if (view !== "pool" || finalPools.length === 0) {
       return undefined;
@@ -650,21 +801,21 @@ export default function TrollboxAttachDialog(properties: any) {
           ...new Set(
             finalPools
               .map(
-                (p: any) =>
-                  (assets || []).find((a: any) => a && a.id === p.share_asset_id)
+                (p) =>
+                  (assets || []).find((a) => a && a.id === p.share_asset_id)
                     ?.issuer
               )
               .filter(Boolean)
           ),
-        ];
+        ] as string[];
         if (issuerIds.length === 0) {
           return;
         }
-        const accounts = await getObjects(chain, issuerIds as any, nodeUrl || null);
+        const accounts = await getObjects<Account>(chain, issuerIds, nodeUrl || null);
         if (cancelled) {
           return;
         }
-        const map: any = {};
+        const map: Record<string, string> = {};
         for (const a of accounts || []) {
           if (a && a.id) {
             map[a.id] = a.name ?? a.id;
@@ -693,15 +844,15 @@ export default function TrollboxAttachDialog(properties: any) {
     if (view !== "pool") {
       return;
     }
-    if (poolId && !finalPools.some((p: any) => p.id === poolId)) {
+    if (poolId && !finalPools.some((p) => p.id === poolId)) {
       setPoolId(null);
       setPicked(null);
     }
   }, [view, poolId, finalPools]);
 
-  const pickAsset = (symbol: any, slot: any) => {
+  const pickAsset = (symbol: string, slot: "A" | "B" | null) => {
     const found =
-      (marketSearch || []).find((m: any) => m && m.s === symbol) || null;
+      (marketSearch || []).find((m) => m && m.s === symbol) || null;
     if (!found) {
       return;
     }
@@ -744,7 +895,7 @@ export default function TrollboxAttachDialog(properties: any) {
   }, [view, assetA, assetB, assetBySymbol]);
 
   const offerAssetOptions = useMemo(() => {
-    const set = new Set();
+    const set = new Set<string>();
     for (const o of offers || []) {
       if (o) {
         set.add(offerAssetSymbol(o, assets));
@@ -754,7 +905,7 @@ export default function TrollboxAttachDialog(properties: any) {
   }, [offers, assets]);
 
   const offerLenderOptions = useMemo(() => {
-    const set = new Set();
+    const set = new Set<string>();
     for (const o of offers || []) {
       if (o) {
         set.add(offerOwner(o));
@@ -768,7 +919,7 @@ export default function TrollboxAttachDialog(properties: any) {
       return null;
     }
     return offers.filter(
-      (o: any) =>
+      (o) =>
         o &&
         (!filterOfferAsset || offerAssetSymbol(o, assets) === filterOfferAsset) &&
         (!filterOfferLender || offerOwner(o) === filterOfferLender)
@@ -785,7 +936,7 @@ export default function TrollboxAttachDialog(properties: any) {
     ],
     [barterOffer, barterWant]
   );
-  const handleBarterOfferAdd = useCallback((id: any, symbol: any, amount: any) => {
+  const handleBarterOfferAdd = useCallback((id: string, symbol: string, amount: string) => {
     setBarterOffer((prev) => {
       if (prev.some((e) => e.id === id) || prev.length >= BARTER_LEG_LIMIT) {
         return prev;
@@ -793,10 +944,10 @@ export default function TrollboxAttachDialog(properties: any) {
       return [...prev, { id, symbol, amount }];
     });
   }, []);
-  const handleBarterOfferRemove = useCallback((id: any) => {
+  const handleBarterOfferRemove = useCallback((id: string) => {
     setBarterOffer((prev) => prev.filter((e) => e.id !== id));
   }, []);
-  const handleBarterWantAdd = useCallback((id: any, symbol: any, amount: any) => {
+  const handleBarterWantAdd = useCallback((id: string, symbol: string, amount: string) => {
     setBarterWant((prev) => {
       if (prev.some((e) => e.id === id) || prev.length >= BARTER_LEG_LIMIT) {
         return prev;
@@ -804,7 +955,7 @@ export default function TrollboxAttachDialog(properties: any) {
       return [...prev, { id, symbol, amount }];
     });
   }, []);
-  const handleBarterWantRemove = useCallback((id: any) => {
+  const handleBarterWantRemove = useCallback((id: string) => {
     setBarterWant((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
@@ -812,19 +963,19 @@ export default function TrollboxAttachDialog(properties: any) {
 
   // Keep the footer Attach button in sync with the barter form. Pure
   // derivation (no setState-in-effect): the footer confirms explicitly.
-  const toInstance = (id: any) => {
+  const toInstance = (id: unknown) => {
     const n = parseInt(String(id).split(".").pop() as string, 10);
     return Number.isInteger(n) && n >= 0 ? n : null;
   };
-  const validBarterLeg = (leg: any) => {
+  const validBarterLeg = (leg: BarterUiEntry[]) => {
     if (!Array.isArray(leg) || leg.length === 0 || leg.length > 5) {
       return null;
     }
-    const out = [];
-    const seen = new Set();
+    const out: BarterLegEntry[] = [];
+    const seen = new Set<number>();
     for (const e of leg) {
       const inst = toInstance(e && e.id);
-      const asset = (assets || []).find((a: any) => a && a.id === e?.id);
+      const asset = (assets || []).find((a) => a && a.id === e?.id);
       if (
         inst === null ||
         seen.has(inst) ||
@@ -851,7 +1002,7 @@ export default function TrollboxAttachDialog(properties: any) {
     if (!offer || !want) {
       return null;
     }
-    const attach: any = { t: 99, offer, want };
+    const attach: AttachmentShape = { t: 99, offer, want };
     if (barterEscrow) {
       const agentId = barterAgent ? toInstance(barterAgent.id) : null;
       const feeOk =
@@ -882,12 +1033,12 @@ export default function TrollboxAttachDialog(properties: any) {
     assets,
   ]);
 
-  const handlePoolSelect = useCallback((p: any) => {
+  const handlePoolSelect = useCallback((p: AttachPool) => {
     const id = toInstance(p.id);
     if (id === null) {
       return;
     }
-    setPoolId(p.id);
+    setPoolId(p.id!);
     setPicked({
       attach: { t: 19, id },
       label: `${p.asset_a_symbol}/${p.asset_b_symbol}`,
@@ -993,10 +1144,10 @@ export default function TrollboxAttachDialog(properties: any) {
             <AssetDropDown
               assetSymbol=""
               assetData={null}
-              storeCallback={(symbol: any) => pickAsset(symbol, null)}
+              storeCallback={(symbol) => pickAsset(symbol, null)}
               marketSearch={marketSearch}
               chain={chain}
-              balances={usrBalances}
+              balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
               triggerLabel={
                 picked
                   ? picked.label
@@ -1019,11 +1170,11 @@ export default function TrollboxAttachDialog(properties: any) {
                 <AssetDropDown
                   assetSymbol={assetA ? assetA.symbol : ""}
                   assetData={null}
-                  storeCallback={(symbol: any) => pickAsset(symbol, "A")}
+                  storeCallback={(symbol) => pickAsset(symbol, "A")}
                   otherAsset={assetB ? assetB.symbol : undefined}
                   marketSearch={marketSearch}
                   chain={chain}
-                  balances={usrBalances}
+                  balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
                   triggerLabel={
                     assetA
                       ? assetA.symbol
@@ -1038,11 +1189,11 @@ export default function TrollboxAttachDialog(properties: any) {
                 <AssetDropDown
                   assetSymbol={assetB ? assetB.symbol : ""}
                   assetData={null}
-                  storeCallback={(symbol: any) => pickAsset(symbol, "B")}
+                  storeCallback={(symbol) => pickAsset(symbol, "B")}
                   otherAsset={assetA ? assetA.symbol : undefined}
                   marketSearch={marketSearch}
                   chain={chain}
-                  balances={usrBalances}
+                  balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
                   triggerLabel={
                     assetB
                       ? assetB.symbol
@@ -1081,8 +1232,8 @@ export default function TrollboxAttachDialog(properties: any) {
                   </SelectTrigger>
                   <SelectContent className="max-h-[240px]">
                     {poolAssets.map((symbol) => (
-                      <SelectItem key={symbol as any} value={symbol as any}>
-                        {symbol as any}
+                      <SelectItem key={symbol} value={symbol}>
+                        {symbol}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1108,8 +1259,8 @@ export default function TrollboxAttachDialog(properties: any) {
                   </SelectTrigger>
                   <SelectContent className="max-h-[240px]">
                     {possiblePoolAssets.map((symbol) => (
-                      <SelectItem key={symbol as any} value={symbol as any}>
-                        {symbol as any}
+                      <SelectItem key={symbol} value={symbol}>
+                        {symbol}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1164,8 +1315,8 @@ export default function TrollboxAttachDialog(properties: any) {
                       {t("Trollbox:filterAllOption", "All")}
                     </SelectItem>
                     {offerAssetOptions.map((symbol) => (
-                      <SelectItem key={symbol as any} value={symbol as any}>
-                        {symbol as any}
+                      <SelectItem key={symbol} value={symbol}>
+                        {symbol}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1191,8 +1342,8 @@ export default function TrollboxAttachDialog(properties: any) {
                       {t("Trollbox:filterAllOption", "All")}
                     </SelectItem>
                     {offerLenderOptions.map((name) => (
-                      <SelectItem key={name as any} value={name as any}>
-                        {name as any}
+                      <SelectItem key={name} value={name}>
+                        {name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -1212,9 +1363,9 @@ export default function TrollboxAttachDialog(properties: any) {
                   })}
                 </p>
                 <div className="max-h-[320px] overflow-y-auto space-y-2 pr-1">
-                  {filteredOffers.map((o: any) => {
+                  {filteredOffers.map((o) => {
                   const asset = (assets || []).find(
-                    (a: any) => a && a.id === o.asset_type
+                    (a) => a && a.id === o.asset_type
                   );
                   const symbol = asset ? asset.symbol : o.asset_type;
                   const precision = asset ? asset.precision : 5;
@@ -1264,7 +1415,7 @@ export default function TrollboxAttachDialog(properties: any) {
                       <span className="mt-1 block text-xs font-normal text-muted-foreground">
                         {t("Trollbox:attachOfferMin", "Min")}:{" "}
                         {humanReadableFloat(
-                          o.min_deal_amount,
+                          o.min_deal_amount as number,
                           precision
                         )}{" "}
                         · {formatDuration(o.max_duration_seconds)} ·{" "}
@@ -1384,7 +1535,7 @@ export default function TrollboxAttachDialog(properties: any) {
                         <AccountSearch
                           chain={chain}
                           excludedUsers={usr ? [usr] : []}
-                          setChosenAccount={(acc: any) => {
+                          setChosenAccount={(acc: { id: string; name: string }) => {
                             setBarterAgent({ id: acc.id, name: acc.name });
                             setAgentDialogOpen(false);
                           }}

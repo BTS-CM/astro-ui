@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import {
   subscribeRecentBlocks,
+  type RecentBlock,
   type RecentBlocksSubscription,
 } from "@/nanoeffects/BlocksLive";
 import { getObjects } from "@/nanoeffects/src/common";
+import type { ChainConfigMap } from "@/nanoeffects/src/common";
 import { chains } from "@/config/chains";
 import { useSubscriptionGuard } from "@/hooks/useSubscriptionGuard";
 
@@ -34,9 +36,9 @@ export function useRecentBlocksLive(options: {
 }) {
   const { chain, enabled = true, specificNode, lookback = 30 } = options;
 
-  const [recentBlocks, setRecentBlocks] = useState<any[]>([]);
+  const [recentBlocks, setRecentBlocks] = useState<RecentBlock[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<any>(null);
+  const [error, setError] = useState<unknown>(null);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [lastFetchAt, setLastFetchAt] = useState<number | null>(null);
   const [blockNumber, setBlockNumber] = useState<number | null>(null);
@@ -106,7 +108,7 @@ export function useRecentBlocksLive(options: {
       return;
     }
 
-    if ((chains as any)[chain]?.testnet) {
+    if ((chains as ChainConfigMap)[chain]?.testnet) {
       // Testnet: do not use ChainStore subscription (BlocksLive uses
       // set_block_applied_callback which is rejected). LiveBlocks on
       // testnet uses background.js polling via window.electron.requestBlocks
@@ -127,7 +129,7 @@ export function useRecentBlocksLive(options: {
     setLoading(true);
     setError(null);
 
-    const ingest = (incoming: any[]) => {
+    const ingest = (incoming: RecentBlock[]) => {
       if (cancelled || !incoming || !incoming.length) return;
       let latest = 0;
       for (const b of incoming) {
@@ -166,7 +168,7 @@ export function useRecentBlocksLive(options: {
         onError(e);
       });
 
-    function onError(e: any) {
+    function onError(e: unknown) {
       if (cancelled) return;
       console.log("useRecentBlocksLive error", e);
       setError(e);

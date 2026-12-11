@@ -17,6 +17,70 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 
+/** Asset summary passed by the parent for the backing (short) asset. */
+interface BackingAssetSummary {
+  id: string;
+  symbol: string;
+}
+
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Account balance row handed through to the asset picker. */
+interface AssetBalance {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+interface SmartcoinOptionsSectionProps {
+  editing: boolean;
+  hasEditedBitassetOptions: boolean;
+  setHasEditedBitassetOptions: React.Dispatch<React.SetStateAction<boolean>>;
+  backingAsset: string;
+  setBackingAsset: React.Dispatch<React.SetStateAction<string>>;
+  backingAssetData?: BackingAssetSummary | null;
+  feedLifetimeSeconds: number;
+  setFeedLifetimeSeconds: React.Dispatch<React.SetStateAction<number>>;
+  minimumFeeds: number;
+  setMinimumFeeds: React.Dispatch<React.SetStateAction<number>>;
+  forceSettlementDelaySeconds: number;
+  setForceSettlementDelaySeconds: React.Dispatch<React.SetStateAction<number>>;
+  forceSettlementOffsetPercent: number;
+  setForceSettlementOffsetPercent: React.Dispatch<React.SetStateAction<number>>;
+  maximumForceSettlementVolume: number;
+  setMaximumForceSettlementVolume: React.Dispatch<React.SetStateAction<number>>;
+  mcr: number;
+  setMcr: React.Dispatch<React.SetStateAction<number>>;
+  icr: number;
+  setIcr: React.Dispatch<React.SetStateAction<number>>;
+  mssr: number;
+  setMssr: React.Dispatch<React.SetStateAction<number>>;
+  bsrmStrategy: string;
+  setBsrmStrategy: React.Dispatch<React.SetStateAction<string>>;
+  permDisableMCRUpdate: boolean;
+  permDisableICRUpdate: boolean;
+  permDisableMSSRUpdate: boolean;
+  permDisableBSRMUpdate: boolean;
+  mcfrExtensionEnabled: boolean;
+  setMcfrExtensionEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  marginCallFeeRatio: number;
+  setMarginCallFeeRatio: React.Dispatch<React.SetStateAction<number>>;
+  fsfExtensionEnabled: boolean;
+  setFsfExtensionEnabled: React.Dispatch<React.SetStateAction<boolean>>;
+  forceSettleFeePercent: number;
+  setForceSettleFeePercent: React.Dispatch<React.SetStateAction<number>>;
+  debouncedPercent: (input: string, setter: (value: number) => void, maxPercentage?: number) => void;
+  marketSearch: MarketSearchAsset[];
+  usr?: { chain?: string } | null;
+  balances?: AssetBalance[] | null;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
 export default function SmartcoinOptionsSection({
   editing,
@@ -59,7 +123,7 @@ export default function SmartcoinOptionsSection({
   marketSearch,
   usr,
   balances,
-}: any) {
+}: SmartcoinOptionsSectionProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (
@@ -151,7 +215,7 @@ export default function SmartcoinOptionsSection({
                 min="0"
                 className="mt-1"
                 onInput={(e) => {
-                  setFeedLifetimeSeconds(e.currentTarget.value);
+                  setFeedLifetimeSeconds(e.currentTarget.value as unknown as number);
                   if (editing) setHasEditedBitassetOptions(true);
                 }}
               />
@@ -191,7 +255,7 @@ export default function SmartcoinOptionsSection({
                 className="mt-1"
                 onInput={(e) => {
                   setForceSettlementDelaySeconds(
-                    e.currentTarget.value
+                    e.currentTarget.value as unknown as number
                   );
                   if (editing) setHasEditedBitassetOptions(true);
                 }}
@@ -214,7 +278,7 @@ export default function SmartcoinOptionsSection({
                 className="mt-1"
                 onInput={(e) => {
                   setForceSettlementOffsetPercent(
-                    e.currentTarget.value
+                    e.currentTarget.value as unknown as number
                   );
                   debouncedPercent(
                     e.currentTarget.value,
@@ -241,7 +305,7 @@ export default function SmartcoinOptionsSection({
                 className="mt-1"
                 onInput={(e) => {
                   setMaximumForceSettlementVolume(
-                    e.currentTarget.value
+                    e.currentTarget.value as unknown as number
                   );
                   if (editing) setHasEditedBitassetOptions(true);
                 }}
@@ -260,7 +324,7 @@ export default function SmartcoinOptionsSection({
                   max="4200"
                   className="mt-1"
                   onInput={(e) => {
-                    setMcr(e.currentTarget.value);
+                    setMcr(e.currentTarget.value as unknown as number);
                     debouncedPercent(
                       e.currentTarget.value,
                       setMcr,
@@ -284,7 +348,7 @@ export default function SmartcoinOptionsSection({
                   max="4200"
                   className="mt-1"
                   onInput={(e) => {
-                    setIcr(e.currentTarget.value);
+                    setIcr(e.currentTarget.value as unknown as number);
                     debouncedPercent(
                       e.currentTarget.value,
                       setIcr,
@@ -308,7 +372,7 @@ export default function SmartcoinOptionsSection({
                   max="4200"
                   className="mt-1"
                   onInput={(e) => {
-                    setMssr(e.currentTarget.value);
+                    setMssr(e.currentTarget.value as unknown as number);
                     debouncedPercent(
                       e.currentTarget.value,
                       setMssr,
@@ -392,7 +456,7 @@ export default function SmartcoinOptionsSection({
                     max="100"
                     className="mt-1"
                     onInput={(e) => {
-                      setMarginCallFeeRatio(e.currentTarget.value);
+                      setMarginCallFeeRatio(e.currentTarget.value as unknown as number);
                       debouncedPercent(
                         e.currentTarget.value,
                         setMarginCallFeeRatio,
@@ -442,7 +506,7 @@ export default function SmartcoinOptionsSection({
                     max="100"
                     className="mt-1"
                     onInput={(e) => {
-                      setForceSettleFeePercent(e.currentTarget.value);
+                      setForceSettleFeePercent(e.currentTarget.value as unknown as number);
                       debouncedPercent(
                         e.currentTarget.value,
                         setForceSettleFeePercent,

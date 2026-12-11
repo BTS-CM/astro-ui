@@ -1,12 +1,13 @@
 import fs from "fs";
 import { getObjects } from "@/nanoeffects/src/common.ts";
 import { getMaxObjectIDs } from "@/nanoeffects/MaxObjectID.ts";
+import type { CreditDeal } from "@/types/chain";
 
 const chains = ["bitshares", "bitshares_testnet"];
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
 const getAllCreditDealData = async (chain: string) => {
-  let maxObjectID;
+  let maxObjectID: number;
   try {
     maxObjectID = await getMaxObjectIDs(chain, 1, 22);
   } catch (error) {
@@ -25,9 +26,9 @@ const getAllCreditDealData = async (chain: string) => {
     `Fetching ${chain} credit deal data for ${objectIds.length} deals!`
   );
 
-  let data;
+  let data: CreditDeal[];
   try {
-    data = await getObjects(chain, objectIds);
+    data = await getObjects<CreditDeal>(chain, objectIds);
   } catch (error) {
     console.log(error);
     return;
@@ -37,7 +38,7 @@ const getAllCreditDealData = async (chain: string) => {
 };
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
-function writeToFile(data: any, chain: string, fileName: string) {
+function writeToFile(data: unknown, chain: string, fileName: string) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
     `./src/data/${chain}/${fileName}.json`,
@@ -47,7 +48,7 @@ function writeToFile(data: any, chain: string, fileName: string) {
 
 // @lat: [[data-pipeline#Credit and settlement snapshots]]
 const main = async () => {
-  let allData: any = [];
+  let allData: CreditDeal[] | undefined = [];
   for (const chain of chains) {
     allData = await getAllCreditDealData(chain);
     if (allData) {

@@ -1,8 +1,9 @@
 import fs from "fs";
 import { getObjects } from "@/nanoeffects/src/common.ts";
+import type { GlobalProperties } from "@/types/chain";
 
 // @lat: [[data-pipeline#Fee snapshot]]
-function writeToFile(data: any, chain: string, fileName: string) {
+function writeToFile(data: unknown, chain: string, fileName: string) {
   console.log(`Writing to ./src/data/${chain}/${fileName}.json`);
   fs.writeFileSync(
     `./src/data/${chain}/${fileName}.json`,
@@ -13,9 +14,9 @@ function writeToFile(data: any, chain: string, fileName: string) {
 // @lat: [[data-pipeline#Fee snapshot]]
 const main = async () => {
   for (const chain of ["bitshares", "bitshares_testnet"]) {
-    let data;
+    let data: GlobalProperties[];
     try {
-      data = await getObjects(chain, ["2.0.0"]);
+      data = await getObjects<GlobalProperties>(chain, ["2.0.0"]);
     } catch (error) {
       console.log(error);
       return;

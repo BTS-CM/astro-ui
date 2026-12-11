@@ -7,10 +7,16 @@ import { readableForeground } from "@/lib/tailwindPalette.ts";
  * Shared step indicator previously duplicated in
  * AccountSearch.jsx and AccountSelect.jsx.
  */
-export default function StepIndicator({ steps, currentStep, accentColor }: any) {
+interface StepIndicatorProps {
+  steps: string[];
+  currentStep: number;
+  accentColor: string;
+}
+
+export default function StepIndicator({ steps, currentStep, accentColor }: StepIndicatorProps) {
   return (
     <div className="flex items-center gap-2">
-      {steps.map((label: any, i: any) => {
+      {steps.map((label, i) => {
         const done = i < currentStep;
         const active = i === currentStep;
         return (

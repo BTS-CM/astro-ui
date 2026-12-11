@@ -17,13 +17,13 @@ const $currentNodeChain = computed($currentNode, (n) => n?.chain ?? "");
 
 // @lat: [[stores#Node and connection stores]]
 function setCurrentNode(chain: string, url?: string) {
-  if (!(chains as any)[chain]) {
+  if (!chains[chain as keyof typeof chains]) {
     return;
   }
 
   $currentNode.set({
     chain,
-    url: url ?? (chains as any)[chain].nodeList[0].url,
+    url: url ?? chains[chain as keyof typeof chains].nodeList[0].url,
   });
 }
 
@@ -59,7 +59,7 @@ const $nodes = persistentMap<StoredNodes>(
 
 // @lat: [[stores#Node and connection stores]]
 function updateNodes(chain: string, nodes: InitNodes[]) {
-  if (!(chains as any)[chain]) {
+  if (!chains[chain as keyof typeof chains]) {
     return; // block invalid chains
   }
   $nodes.set({ ...$nodes.get(), [chain]: nodes });

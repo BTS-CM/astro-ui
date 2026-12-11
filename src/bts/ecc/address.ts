@@ -12,7 +12,7 @@ import type PublicKey from "./PublicKey.ts";
 /** Addresses are shortened non-reversable hashes of a public key.  The full PublicKey is preferred.
  */
 class Address {
-  private addy: Buffer;
+  declare private addy: Buffer;
 
   constructor(addy: Buffer) {
     this.addy = addy;

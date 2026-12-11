@@ -8,6 +8,41 @@ import {
   CardContent,
 } from "@/components/ui/card";
 
+/** Compressed market-list entry (`marketData` content collection). */
+interface MarketAssetSummary {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Full asset object as resolved by the chain store (only fields read here). */
+interface FinalAssetSummary {
+  id: string;
+  symbol: string;
+}
+
+/** Settlement fund totals computed by the parent from the bitasset object. */
+interface SettlementFundSummary {
+  finalSettlementFund: number;
+  finalSettlementPrice: number;
+}
+
+/** Individual (black swan) settlement fund totals computed by the parent. */
+interface IndividualSettlementFundSummary {
+  _debt: number;
+  _fund: number;
+}
+
+interface GlobalSettlementCardProps {
+  settlementFund?: SettlementFundSummary;
+  parsedCollateralAsset: MarketAssetSummary;
+  parsedAsset: MarketAssetSummary;
+  finalAsset: FinalAssetSummary;
+  /** Feed settlement price; the parent only renders the card once it is set. */
+  currentFeedSettlementPrice: number;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
 export function GlobalSettlementCard({
   settlementFund,
@@ -15,7 +50,7 @@ export function GlobalSettlementCard({
   parsedAsset,
   finalAsset,
   currentFeedSettlementPrice,
-}: any) {
+}: GlobalSettlementCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   if (!settlementFund || !settlementFund.finalSettlementFund || settlementFund.finalSettlementFund <= 0) {
@@ -103,6 +138,15 @@ export function GlobalSettlementCard({
   );
 }
 
+interface IndividualSettlementCardProps {
+  individualSettlementFund?: IndividualSettlementFundSummary;
+  /** Feed price; possibly undefined until the bitasset feed resolves (pre-existing behavior). */
+  individualSettlementPrice: number | undefined;
+  parsedCollateralAsset: MarketAssetSummary;
+  parsedAsset: MarketAssetSummary;
+  finalAsset: FinalAssetSummary;
+}
+
 // @lat: [[ui-components#Smartcoin detail components]]
 export function IndividualSettlementCard({
   individualSettlementFund,
@@ -110,7 +154,7 @@ export function IndividualSettlementCard({
   parsedCollateralAsset,
   parsedAsset,
   finalAsset,
-}: any) {
+}: IndividualSettlementCardProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   if (!individualSettlementFund || !individualSettlementFund._debt) {
@@ -164,7 +208,7 @@ export function IndividualSettlementCard({
                 {t("Smartcoin:feedPrice")}
               </div>
               <div className="font-mono text-sm tabular-nums dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))] font-semibold">
-                {individualSettlementPrice.toFixed(parsedAsset.p)}
+                {individualSettlementPrice!.toFixed(parsedAsset.p)}
               </div>
             </div>
             <div className="rounded-lg border border-border/60 bg-card/40 p-2.5">
@@ -174,12 +218,12 @@ export function IndividualSettlementCard({
               <div className="font-mono text-sm tabular-nums dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))] font-semibold">
                 {(
                   ((individualSettlementFund._debt *
-                    individualSettlementPrice) /
+                    individualSettlementPrice!) /
                     individualSettlementFund._fund) *
                   100
                 ).toFixed(2)}%
                 <span className="text-[hsl(var(--accent-danger-fg))] dark:text-[hsl(var(--accent-danger-fg))] text-xs ml-1">
-                  (-{(100 - ((individualSettlementFund._debt * individualSettlementPrice) / individualSettlementFund._fund) * 100).toFixed(2)}%)
+                  (-{(100 - ((individualSettlementFund._debt * individualSettlementPrice!) / individualSettlementFund._fund) * 100).toFixed(2)}%)
                 </span>
               </div>
             </div>

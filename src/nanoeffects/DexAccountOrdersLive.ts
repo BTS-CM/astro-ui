@@ -1,8 +1,11 @@
 import { nanoquery } from "@nanostores/query";
 import chain_store from "@/bts/chain/ChainStore";
+import type { ChainObject } from "@/bts/chain/ChainStore";
 import { acquireChainStore } from "@/bts/chain/chainStoreReady";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainApi, ChainConfigMap } from "@/nanoeffects/src/common";
+import type { LimitOrder } from "@/types/chain";
 import {
   subscribeSharedTopic,
   shouldSkipBackgroundWork,
@@ -32,15 +35,15 @@ const BATCH_TIME = 500;
 export async function subscribeAccountLimitOrders(
   chain: string,
   accountId: string,
-  onUpdate: (orders: any[]) => void,
-  onError: (e: any) => void,
+  onUpdate: (orders: ChainObject[]) => void,
+  onError: (e: unknown) => void,
   specificNode?: string | null
 ): Promise<() => void> {
-  const nodeKey = specificNode ?? (chains as any)[chain]?.nodeList?.[0]?.url ?? "";
+  const nodeKey = specificNode ?? (chains as ChainConfigMap)[chain]?.nodeList?.[0]?.url ?? "";
   // One ChainStore listener + poll per account: Portfolio + order widgets
   // previously subscribed N times for the same account.
   const key = `accountOrders|${chain}|${accountId}|${nodeKey}`;
-  const release = subscribeSharedTopic<any[]>(
+  const release = subscribeSharedTopic<ChainObject[]>(
     key,
     (emit, fail) =>
       subscribeAccountLimitOrdersDirect(chain, accountId, emit, fail, specificNode),
@@ -56,26 +59,26 @@ export async function subscribeAccountLimitOrders(
 async function subscribeAccountLimitOrdersDirect(
   chain: string,
   accountId: string,
-  onUpdate: (orders: any[]) => void,
-  onError: (e: any) => void,
+  onUpdate: (orders: ChainObject[]) => void,
+  onError: (e: unknown) => void,
   specificNode?: string | null
 ): Promise<() => void> {
-  let batchTimer: any = null;
+  let batchTimer: ReturnType<typeof setTimeout> | null = null;
   let unsubscribed = false;
 
   const pushUpdate = () => {
     if (unsubscribed) return;
     const account = chain_store.getAccount(accountId, true);
-    if (!account || (account as any) === true || account.orders === undefined) {
+    if (!account || (account as unknown) === true || account.orders === undefined) {
       // still fetching
       return;
     }
     // account.orders is Set of limit_order ids
-    const orders: any[] = [];
+    const orders: ChainObject[] = [];
     const orderIds = account.orders instanceof Set ? Array.from(account.orders) : [];
     for (const id of orderIds) {
       const obj = chain_store.getObject(id);
-      if (obj && obj !== true) orders.push(obj);
+      if (obj) orders.push(obj);
     }
     onUpdate(orders);
   };
@@ -102,20 +105,20 @@ async function subscribeAccountLimitOrdersDirect(
     // Testnet: never use ChainStore (REFERENCE_CODE nanoeffects polling).
     // Poll get_limit_orders_by_account every 3.5s (mirrors
     // REFERENCE_CODE/src/nanoeffects/AccountLimitOrders.ts).
-    const testnet = (chains as any)[chain]?.testnet;
+    const testnet = (chains as ChainConfigMap)[chain]?.testnet;
     if (testnet) {
       let cancelledPoll = false;
-      let pollId: any = null;
+      let pollId: ReturnType<typeof setInterval> | null = null;
 
       const pollOrders = async () => {
         if (cancelledPoll) return;
         if (shouldSkipBackgroundWork()) return;
-        const node = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
-        let api: any = null;
+        const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
+        let api: ChainApi | null = null;
         try {
           api = await Apis.instance(node, true, 4000, { enableDatabase: true }, () => {});
           const apiLimit = chain === "bitshares" ? 50 : 10;
-          const orders = await api.db_api().exec("get_limit_orders_by_account", [accountId, apiLimit]);
+          const orders = await api.db_api().exec<LimitOrder[]>("get_limit_orders_by_account", [accountId, apiLimit]);
           if (!cancelledPoll) {
             onUpdate(Array.isArray(orders) ? orders : []);
           }

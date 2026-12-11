@@ -3,7 +3,7 @@ import {
   MagnifyingGlassIcon,
   CheckIcon,
 } from "@radix-ui/react-icons";
-import { List } from "react-window";
+import { List, type ListProps, type RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -44,6 +44,7 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { getAccountBalances } from "@/nanoeffects/UserBalances.ts";
 
 import AccountSearch from "@/components/AccountSearch.tsx";
+import type { $currentUser } from "@/stores/users.ts";
 import DeepLinkDialog from "@/components/common/DeepLinkDialog.tsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 
@@ -55,12 +56,64 @@ import {
 
 // react-window v2 dropped the height/width props from its List types;
 // they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+import type {
+  Account,
+  Asset,
+  AssetBitassetData,
+  AssetDynamicData,
+  ChainObject,
+  ObjectId,
+  PriceFeed,
+  Timestamp,
+} from "@/types/chain";
+
+/** Minimal asset reference used for id/symbol/precision lookups. */
+interface AssetLike extends ChainObject {
+  symbol: string;
+  precision: number;
+}
+
+/** Node entry from `$currentNode`. */
+interface NodeInfo {
+  url: string;
+  chain: string;
+}
+
+/** Price-feed entry as serialized by the chain: `[account, [time, feed]]`. */
+type RawFeedEntry = [ObjectId, [Timestamp, PriceFeed]];
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+/** Props accepted by the issuer actions menu. */
+interface AssetIssuerActionsProps {
+  asset: Asset;
+  assets: AssetLike[];
+  chain: string;
+  currentUser: CurrentUser;
+  node: NodeInfo | null;
+  dynamicAssetData?: AssetDynamicData | null;
+  bitassetData?: AssetBitassetData | null;
+  priceFeederAccounts?: Account[];
+  buttonVariant?: React.ComponentProps<typeof Button>["variant"];
+  buttonSize?: React.ComponentProps<typeof Button>["size"];
+  className?: string;
+  length?: number;
+  id?: string;
+  name?: string;
+}
 
 const CORE_PRECISION = 5;
 
 // @lat: [[ui-components#Trading and market components]]
-function preventNegativeKeys(event: any) {
+function preventNegativeKeys(event: React.KeyboardEvent<HTMLInputElement>) {
   if (
     event.key === "-" ||
     event.key === "+" ||
@@ -72,7 +125,7 @@ function preventNegativeKeys(event: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function sanitizeNonNegativeValue(value: any) {
+function sanitizeNonNegativeValue(value: unknown): string | null {
   if (value === "" || value === null || value === undefined) {
     return "";
   }
@@ -88,8 +141,8 @@ function sanitizeNonNegativeValue(value: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function handleNonNegativeChange(setter: any) {
-  return (event: any) => {
+function handleNonNegativeChange(setter: (value: string) => void) {
+  return (event: React.ChangeEvent<HTMLInputElement>) => {
     const sanitized = sanitizeNonNegativeValue(event.target.value);
     if (sanitized !== null) {
       setter(sanitized);
@@ -98,7 +151,7 @@ function handleNonNegativeChange(setter: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function isPositiveAmount(value: any) {
+function isPositiveAmount(value: unknown) {
   if (value === "" || value === null || value === undefined) {
     return false;
   }
@@ -107,7 +160,7 @@ function isPositiveAmount(value: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-function parseDescription(description: any) {
+function parseDescription(description: unknown): { raw: string; parsed: unknown } {
   if (!description) return { raw: "", parsed: null };
 
   if (typeof description === "string") {
@@ -132,8 +185,17 @@ function parseDescription(description: any) {
 
 
 // @lat: [[ui-components#Trading and market components]]
-function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, asset, priceFeederAccounts, priceFeederIndex, onSelect }: any) {
-    const priceFeed = bitassetData.feeds[index];
+interface PriceFeedRowProps {
+  bitassetData: AssetBitassetData | null | undefined;
+  collateralAsset: AssetLike | undefined;
+  asset: Asset;
+  priceFeederAccounts: Account[] | undefined;
+  priceFeederIndex: number;
+  onSelect: (index: number) => void;
+}
+
+function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, asset, priceFeederAccounts, priceFeederIndex, onSelect }: RowComponentProps<PriceFeedRowProps>) {
+    const priceFeed = bitassetData!.feeds[index] as unknown as RawFeedEntry;
     if (
       !priceFeed ||
       !priceFeed[1] ||
@@ -148,14 +210,14 @@ function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, 
     const settlementPrice = parseFloat(
       (
         humanReadableFloat(
-          parseInt(priceFeed[1][1].settlement_price.quote.amount),
-          collateralAsset.precision
+          parseInt(priceFeed[1][1].settlement_price.quote.amount as string),
+          collateralAsset!.precision
         ) /
         humanReadableFloat(
-          parseInt(priceFeed[1][1].settlement_price.base.amount),
+          parseInt(priceFeed[1][1].settlement_price.base.amount as string),
           asset.precision
         )
-      ).toFixed(collateralAsset.precision)
+      ).toFixed(collateralAsset!.precision)
     );
 
     const feedPublishTime = new Date(priceFeed[1][0]);
@@ -163,8 +225,8 @@ function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, 
       (new Date().getTime() - feedPublishTime.getTime()) / (1000 * 60 * 60)
     );
 
-    const foundFeeder = priceFeederAccounts.find(
-      (account: any) => account.id === priceFeed[0]
+    const foundFeeder = priceFeederAccounts!.find(
+      (account) => account.id === priceFeed[0]
     );
 
     return (
@@ -185,7 +247,7 @@ function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, 
                 <div className="flex items-center">
                   {foundFeeder ? foundFeeder.name : null} ({priceFeed[0]})
                   {" - "}
-                  {settlementPrice} {collateralAsset.symbol}/{asset.symbol}
+                  {settlementPrice} {collateralAsset!.symbol}/{asset.symbol}
                 </div>
               </CardTitle>
               <CardDescription>
@@ -197,10 +259,17 @@ function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, 
       </div>
     );
 }
-const MemoAssetIssuerPriceFeedRow = React.memo(AssetIssuerPriceFeedRow);
+const MemoAssetIssuerPriceFeedRow = React.memo(
+  AssetIssuerPriceFeedRow
+) as unknown as (props: RowComponentProps<PriceFeedRowProps>) => React.ReactElement | null;
 
 // @lat: [[ui-components#Trading and market components]]
-function AssetIssuerPriceFeederRow({ index, style, priceFeedPublishers, onRemove }: any) {
+interface PriceFeederRowProps {
+  priceFeedPublishers: Account[];
+  onRemove: (id: string) => void;
+}
+
+function AssetIssuerPriceFeederRow({ index, style, priceFeedPublishers, onRemove }: RowComponentProps<PriceFeederRowProps>) {
     let res = priceFeedPublishers[index];
     if (!res) {
       return null;
@@ -247,10 +316,12 @@ function AssetIssuerPriceFeederRow({ index, style, priceFeedPublishers, onRemove
       </div>
     );
 }
-const MemoAssetIssuerPriceFeederRow = React.memo(AssetIssuerPriceFeederRow);
+const MemoAssetIssuerPriceFeederRow = React.memo(
+  AssetIssuerPriceFeederRow
+) as unknown as (props: RowComponentProps<PriceFeederRowProps>) => React.ReactElement | null;
 
 // @lat: [[ui-components#Trading and market components]]
-function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any }) {
+function AssetIssuerActions(props: AssetIssuerActionsProps) {
   const {
     asset,
     assets,
@@ -280,13 +351,13 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
   const [deletePoolOpen, setDeletePoolOpen] = useState(false);
   const [deletePoolDeeplinkOpen, setDeletePoolDeeplinkOpen] = useState(false);
 
-  const [priceFeedPublishers, setPriceFeedPublishers] = useState<any[]>([]);
+  const [priceFeedPublishers, setPriceFeedPublishers] = useState<Account[]>([]);
   useEffect(() => {
     if (bitassetDetails && priceFeederAccounts && priceFeederAccounts.length) {
       const publishers = bitassetDetails.feeds
-        .map((x: any) => x[0])
-        .map((x: any) => priceFeederAccounts.find((y: any) => y.id === x));
-      setPriceFeedPublishers(publishers);
+        .map((x) => x[0])
+        .map((x) => priceFeederAccounts.find((y) => y.id === x));
+      setPriceFeedPublishers(publishers as Account[]);
     }
   }, [bitassetDetails, priceFeederAccounts]);
 
@@ -308,7 +379,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
       case "current":
         return bitassetData.current_feed.settlement_price;
       case "price_feed":
-        return bitassetData.feeds[priceFeederIndex][1][1].settlement_price;
+        return (bitassetData.feeds as unknown as RawFeedEntry[])[priceFeederIndex][1][1].settlement_price;
     }
   }, [globalSettlementMode, bitassetData, priceFeederIndex]);
 
@@ -318,7 +389,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
   const collateralAsset = useMemo(() => {
     if (bitassetData) {
       return assets.find(
-        (x: any) => x.id === bitassetData.options.short_backing_asset
+        (x) => x.id === bitassetData.options.short_backing_asset
       );
     }
   }, [bitassetData]);
@@ -332,11 +403,11 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
       return parseFloat(
         (
           humanReadableFloat(
-            parseInt(globalSettleObject.quote.amount),
+            parseInt(globalSettleObject.quote.amount as string),
             collateralAsset.precision
           ) /
           humanReadableFloat(
-            parseInt(globalSettleObject.base.amount),
+            parseInt(globalSettleObject.base.amount as string),
             asset.precision
           )
         ).toFixed(collateralAsset.precision)
@@ -344,8 +415,8 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
     }
   }, [collateralAsset, asset, globalSettleObject]);
 
-  const handleSelectPriceFeeder = useCallback((idx: any) => setPriceFeederIndex(idx), []);
-  const handleRemovePublisher = useCallback((id: any & { id?: any }) => {
+  const handleSelectPriceFeeder = useCallback((idx: number) => setPriceFeederIndex(idx), []);
+  const handleRemovePublisher = useCallback((id: string) => {
     setPriceFeedPublishers((prev) => prev.filter((x) => x.id !== id));
   }, []);
   const priceFeedRowProps = useMemo(() => ({ bitassetData, collateralAsset, asset, priceFeederAccounts, priceFeederIndex, onSelect: handleSelectPriceFeeder }), [bitassetData, collateralAsset, asset, priceFeederAccounts, priceFeederIndex, handleSelectPriceFeeder]);
@@ -423,13 +494,13 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
         return;
       }
 
-      const store = createObjectStore([
+      const store = createObjectStore<AssetDynamicData[]>([
         chain,
         JSON.stringify([asset.dynamic_asset_data_id]),
         node.url,
       ]);
 
-      store.subscribe(({ data, error, loading }: any) => {
+      store.subscribe(({ data, error, loading }) => {
         if (!loading && !error && data && data.length) {
           setDynamicData(data[0]);
         }
@@ -450,13 +521,13 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
         return;
       }
 
-      const store = createObjectStore([
+      const store = createObjectStore<AssetBitassetData[]>([
         chain,
         JSON.stringify([asset.bitasset_data_id]),
         node.url,
       ]);
 
-      store.subscribe(({ data, error, loading }: any) => {
+      store.subscribe(({ data, error, loading }) => {
         if (!loading && !error && data && data.length) {
           setBitassetDetails(data[0]);
         }
@@ -536,7 +607,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
 
   const [issueAssetOpen, setIssueAssetOpen] = useState(false);
   const [issueAmount, setIssueAmount] = useState("");
-  const [issueTarget, setIssueTarget] = useState<any>(null);
+  const [issueTarget, setIssueTarget] = useState<{ name: string; id: string } | null>(null);
   const [issueSearchOpen, setIssueSearchOpen] = useState(false);
   const [issueDeeplinkOpen, setIssueDeeplinkOpen] = useState(false);
 
@@ -545,14 +616,14 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
   const [reserveDeeplinkOpen, setReserveDeeplinkOpen] = useState(false);
 
   const [updateIssuerOpen, setUpdateIssuerOpen] = useState(false);
-  const [updateIssuerTarget, setUpdateIssuerTarget] = useState<any>(null);
+  const [updateIssuerTarget, setUpdateIssuerTarget] = useState<{ name: string; id: string } | null>(null);
   const [updateIssuerSearchOpen, setUpdateIssuerSearchOpen] = useState(false);
   const [updateIssuerDeeplinkOpen, setUpdateIssuerDeeplinkOpen] =
     useState(false);
 
   // Override transfer state
   const [overrideOpen, setOverrideOpen] = useState(false);
-  const [overrideTarget, setOverrideTarget] = useState<any>(null);
+  const [overrideTarget, setOverrideTarget] = useState<{ name: string; id: string } | null>(null);
   const [overrideTargetId, setOverrideTargetId] = useState("");
   const [overrideBalanceRaw, setOverrideBalanceRaw] = useState(0); // blockchain units
   const [overrideBalance, setOverrideBalance] = useState(0); // human units
@@ -633,20 +704,20 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
   const currentSupply = useMemo(() => {
     if (!dynamicData) return 0;
     return humanReadableFloat(
-      dynamicData.current_supply ?? 0,
+      dynamicData.current_supply as number ?? 0,
       asset?.precision ?? 0
     );
   }, [dynamicData, asset?.precision]);
 
   const feePoolBalance = useMemo(() => {
     if (!dynamicData) return 0;
-    return humanReadableFloat(dynamicData.fee_pool ?? 0, CORE_PRECISION);
+    return humanReadableFloat(dynamicData.fee_pool as number ?? 0, CORE_PRECISION);
   }, [dynamicData]);
 
   const accumulatedFees = useMemo(() => {
     if (!dynamicData) return 0;
     return humanReadableFloat(
-      dynamicData.accumulated_fees ?? 0,
+      dynamicData.accumulated_fees as number ?? 0,
       CORE_PRECISION
     );
   }, [dynamicData]);
@@ -798,11 +869,11 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
     const canGlobalSettle =
       issuerPermissions.global_settle &&
       parseInt(
-        bitassetDetails?.current_feed?.settlement_price?.quote?.amount ?? 0,
+        (bitassetDetails?.current_feed?.settlement_price?.quote?.amount as string) ?? 0,
         10
       ) > 0 &&
       parseInt(
-        bitassetDetails?.current_feed?.settlement_price?.base?.amount ?? 0,
+        (bitassetDetails?.current_feed?.settlement_price?.base?.amount as string) ?? 0,
         10
       ) > 0;
     if (canGlobalSettle) {
@@ -1267,7 +1338,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                             : "bitshares"
                         }
                         excludedUsers={[]}
-                        setChosenAccount={(_account: any & { id?: any }) => {
+                        setChosenAccount={(_account: { name: string; id: string }) => {
                           if (
                             _account &&
                             !priceFeedPublishers.find(
@@ -1276,8 +1347,8 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                           ) {
                             setPriceFeedPublishers(
                               priceFeedPublishers && priceFeedPublishers.length
-                                ? [...priceFeedPublishers, _account]
-                                : [_account]
+                                ? [...priceFeedPublishers, _account as Account]
+                                : [_account as Account]
                             );
                           }
                           setPriceSearchDialog(false);
@@ -1393,7 +1464,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                     <AccountSearch
                       chain={chain}
                       excludedUsers={[]}
-                      setChosenAccount={(account: any) => {
+                      setChosenAccount={(account: { name: string; id: string }) => {
                         setIssueTarget({ name: account.name, id: account.id });
                         setIssueSearchOpen(false);
                       }}
@@ -1564,7 +1635,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                   onClick={() => {
                     setGlobalSettlementMode("median");
                   }}
-                  variant={globalSettlementMode === "median" ? ("" as any) : "outline"}
+                  variant={globalSettlementMode === "median" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
                 >
                   {t("IssuedAssets:medianFeedPrice")}
                 </Button>
@@ -1572,7 +1643,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                   onClick={() => {
                     setGlobalSettlementMode("current");
                   }}
-                  variant={globalSettlementMode === "current" ? ("" as any) : "outline"}
+                  variant={globalSettlementMode === "current" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
                 >
                   {t("IssuedAssets:currentFeedPrice")}
                 </Button>
@@ -1584,7 +1655,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                       setGlobalSettlementMode("price_feed");
                     }}
                     variant={
-                      globalSettlementMode === "price_feed" ? ("" as any) : "outline"
+                      globalSettlementMode === "price_feed" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"
                     }
                   >
                     {t("IssuedAssets:specificPriceFeed")}
@@ -1623,10 +1694,10 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                   />
                   <Input
                     value={`${
-                      parseFloat(currentFeedSettlementPrice as any) > 0
+                      parseFloat(currentFeedSettlementPrice as unknown as string) > 0
                         ? currentFeedSettlementPrice
                         : "??? ⚠️"
-                    } ${collateralAsset.symbol}/${asset.symbol}`}
+                    } ${collateralAsset!.symbol}/${asset.symbol}`}
                     readOnly={true}
                     className="mt-2"
                   />
@@ -1640,9 +1711,9 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                     />
                     <Input
                       value={`${humanReadableFloat(
-                        parseInt(globalSettleObject.quote.amount),
-                        collateralAsset.precision
-                      )} ${collateralAsset.symbol} (${collateralAsset.id})`}
+                        parseInt(globalSettleObject!.quote.amount as string),
+                        collateralAsset!.precision
+                      )} ${collateralAsset!.symbol} (${collateralAsset!.id})`}
                       readOnly={true}
                       className="mt-2"
                     />
@@ -1655,7 +1726,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                     />
                     <Input
                       value={`${humanReadableFloat(
-                        parseInt(parseInt(globalSettleObject.base.amount) as any),
+                        parseInt(parseInt(globalSettleObject!.base.amount as string) as unknown as string),
                         asset.precision
                       )} ${asset.symbol} (${asset.id})`}
                       readOnly={true}
@@ -1791,7 +1862,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                       <AccountSearch
                         chain={chain}
                         excludedUsers={[]}
-                        setChosenAccount={(account: any) => {
+                        setChosenAccount={(account: { name: string; id: string }) => {
                           setUpdateIssuerTarget({
                             name: account.name,
                             id: account.id,
@@ -1923,7 +1994,7 @@ function AssetIssuerActions(props: any & { length?: any; id?: any; name?: any })
                     <AccountSearch
                       chain={chain}
                       excludedUsers={[]}
-                      setChosenAccount={(account: any) => {
+                      setChosenAccount={(account: { name: string; id: string }) => {
                         setOverrideTarget({
                           name: account.name,
                           id: account.id,

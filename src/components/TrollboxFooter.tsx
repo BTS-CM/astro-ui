@@ -45,7 +45,36 @@ import { $trollboxFooter, pairRoomId } from "@/nanoeffects/Trollbox.ts";
  *   - Trading: the global #trading channel.
  * Callers (e.g. the swap page) may pass their own set instead.
  */
-export default function TrollboxFooter(properties: any) {
+/** One room tab of the footer trollbox (pair room or global channel). */
+interface TrollboxRoom {
+  id: string;
+  channel: string | null;
+  label: string | null;
+  tab: string;
+}
+
+/** Chain-data props forwarded verbatim to the embedded Trollbox. */
+type TrollboxChainProps = Pick<
+  React.ComponentProps<typeof Trollbox>,
+  | "_assetsBTS"
+  | "_assetsTEST"
+  | "_marketSearchBTS"
+  | "_marketSearchTEST"
+  | "_poolsBTS"
+  | "_poolsTEST"
+  | "_feeScheduleBTS"
+  | "_feeScheduleTEST"
+>;
+
+interface TrollboxFooterProps extends TrollboxChainProps {
+  assetAId?: string | null;
+  assetBId?: string | null;
+  assetASymbol?: string | null;
+  assetBSymbol?: string | null;
+  rooms?: TrollboxRoom[] | null;
+}
+
+export default function TrollboxFooter(properties: TrollboxFooterProps) {
   const {
     assetAId = null,
     assetBId = null,
@@ -100,13 +129,13 @@ export default function TrollboxFooter(properties: any) {
   );
   const rooms = roomsProp ?? defaultRooms;
   const availableRooms = useMemo(
-    () => (rooms || []).filter((r: any) => r && r.channel),
+    () => (rooms || []).filter((r) => r && r.channel),
     [rooms]
   );
   // Without a usable channel (e.g. no pair room yet) pin to the first
   // available room instead of a dead tab.
   const activeRoom =
-    availableRooms.find((r: any) => r.id === tab) ?? availableRooms[0] ?? null;
+    availableRooms.find((r) => r.id === tab) ?? availableRooms[0] ?? null;
   const activeChannel = activeRoom ? activeRoom.channel : "trading";
 
   const start = () => {
@@ -175,7 +204,7 @@ export default function TrollboxFooter(properties: any) {
         role="tablist"
         aria-label={t("Trollbox:footerTabs", "Trollbox rooms")}
       >
-        {rooms.map((r: any) => (
+        {rooms.map((r) => (
           <Button
             key={r.id}
             variant={activeRoom && activeRoom.id === r.id ? "secondary" : "ghost"}

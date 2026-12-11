@@ -47,6 +47,14 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 
 import { humanReadableFloat } from "@/lib/common";
+import type { Asset, ChainObject } from "@/types/chain";
+
+/** Payload resolved by `createAssetFromSymbolStore`. */
+interface AssetFromSymbolResult {
+  assetData: Asset;
+  extra: ChainObject[];
+  assetID: string;
+}
 
 // Constants from config.hpp.txt & worker.cpp.txt
 const MAX_WORKER_NAME_LENGTH = 63;
@@ -54,14 +62,14 @@ const MAX_URL_LENGTH = 127;
 
 // @lat: [[ui-components#Governance components]]
 // Helper to safely parse number inputs
-const safeParseInt = (value: any, defaultValue = 0) => {
-  const parsed = parseInt(value, 10);
+const safeParseInt = (value: string | number, defaultValue = 0) => {
+  const parsed = parseInt(value as string, 10);
   return isNaN(parsed) ? defaultValue : parsed;
 };
 
 // @lat: [[ui-components#Governance components]]
-const safeParseFloat = (value: any, defaultValue = 0.0) => {
-  const parsed = parseFloat(value);
+const safeParseFloat = (value: string | number, defaultValue = 0.0) => {
+  const parsed = parseFloat(value as string);
   return isNaN(parsed) ? defaultValue : parsed;
 };
 
@@ -69,12 +77,13 @@ const safeParseFloat = (value: any, defaultValue = 0.0) => {
 /**
  * WorkerCreate component enables users to create worker proposals on the Bitshares blockchain.
  */
-export default function WorkerCreate(properties: any) {
+export default function WorkerCreate(properties: Record<string, unknown>) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -118,7 +127,7 @@ export default function WorkerCreate(properties: any) {
 
   const [showDialog, setShowDialog] = useState(false);
 
-  const [coreAsset, setCoreAsset] = useState<any>(null);
+  const [coreAsset, setCoreAsset] = useState<Asset | null>(null);
   const [coreAssetLoading, setCoreAssetLoading] = useState(true);
 
   // Fetch core asset details (BTS or TEST)
@@ -128,13 +137,13 @@ export default function WorkerCreate(properties: any) {
       const coreAssetSymbol = usr.chain === "bitshares" ? "BTS" : "TEST";
 
       async function fetchCoreAsset() {
-        const assetStore = createAssetFromSymbolStore([
+        const assetStore = createAssetFromSymbolStore<AssetFromSymbolResult>([
           usr.chain,
           coreAssetSymbol,
           currentNodeUrl,
         ]);
 
-        assetStore.subscribe(({data, error, loading}: any) => {
+        assetStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setCoreAsset(data.assetData);
             setCoreAssetLoading(false);
@@ -324,7 +333,7 @@ export default function WorkerCreate(properties: any) {
                         />
                         <DateTimePicker
                           value={field.value}
-                          onChange={(newDate: any) => {
+                          onChange={(newDate: Date) => {
                             const nowPlusGrace = new Date();
                             nowPlusGrace.setSeconds(
                               nowPlusGrace.getSeconds() + 60
@@ -366,7 +375,7 @@ export default function WorkerCreate(properties: any) {
                         />
                         <DateTimePicker
                           value={field.value}
-                          onChange={(newDate: any) => {
+                          onChange={(newDate: Date) => {
                             if (newDate > startDate) {
                               field.onChange(newDate);
                             } else {

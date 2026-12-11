@@ -52,16 +52,73 @@ import {
 } from "lucide-react";
 
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 
-import { createUserCallOrdersStore } from "@/nanoeffects/UserCallOrders.ts";
+import {
+  createUserCallOrdersStore,
+  type UserCallOrder,
+} from "@/nanoeffects/UserCallOrders.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 import { humanReadableFloat } from "@/lib/common";
 import { cn } from "@/lib/utils";
+import type { AssetAmount, Int64, Price } from "@/types/chain";
+
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+type Blocklist = ReturnType<typeof $blockList.get>;
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number | string | ((index: number, props: RowProps) => number);
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+/** `1.3.x` asset as cached in the collections or fetched over RPC. */
+interface CallAsset {
+  id?: string;
+  symbol?: string;
+  precision?: number;
+  bitasset_data_id?: string;
+}
+
+/** `2.4.x` bitasset data needed for the ratio computation. */
+interface FetchedBitasset {
+  asset_id: string;
+  current_feed?: {
+    settlement_price?: Price;
+    maintenance_collateral_ratio?: number;
+  };
+}
+
+interface EnrichedCallOrder {
+  symbol: string;
+  debtAssetId: string;
+  collateralSymbol: string;
+  collateralAmount: number;
+  debtAmount: number;
+  ratio: number;
+  mcr: number;
+  health: "ok" | "warn" | "danger";
+}
+
+interface CallSort {
+  key: string;
+  dir: "asc" | "desc";
+}
 
 // @lat: [[ui-components#DeFi components]]
 /**
@@ -77,7 +134,7 @@ import { cn } from "@/lib/utils";
  * Coerce a chain amount (either a raw number or `{ amount, asset_id }`) to a
  * JavaScript number.
  */
-function toRaw(amount: any) {
+function toRaw(amount: Int64 | AssetAmount | null | undefined) {
   if (amount && typeof amount === "object" && amount.amount != null) {
     return Number(amount.amount);
   }
@@ -86,11 +143,11 @@ function toRaw(amount: any) {
 
 // @lat: [[ui-components#DeFi components]]
 function settlementPriceInDebtPerCollateral(
-  settlementPrice: any,
-  collateralAssetId: any,
-  debtAssetId: any,
-  collateralPrecision: any,
-  debtPrecision: any
+  settlementPrice: Price | undefined,
+  collateralAssetId: string,
+  debtAssetId: string,
+  collateralPrecision: number,
+  debtPrecision: number
 ) {
   if (!settlementPrice || !settlementPrice.base || !settlementPrice.quote) {
     return 0;
@@ -135,11 +192,11 @@ function settlementPriceInDebtPerCollateral(
  * @returns {number}  Current collateral ratio (e.g. 2.45 = 245%).
  */
 function currentCollateralRatio(
-  collateral: any,
-  collateralPrecision: any,
-  debt: any,
-  debtPrecision: any,
-  settlementPrice: any
+  collateral: number,
+  collateralPrecision: number,
+  debt: number,
+  debtPrecision: number,
+  settlementPrice: number
 ) {
   if (!settlementPrice) return 0;
   const collateralAmount = Number(
@@ -150,6 +207,15 @@ function currentCollateralRatio(
   return 1 / ((settlementPrice * debtAmount) / collateralAmount);
 }
 
+interface CallOrderRowProps {
+  index: number;
+  style: React.CSSProperties;
+  callOrders?: UserCallOrder[];
+  enriched?: Record<string, EnrichedCallOrder>;
+  t: Translator;
+  onSelect: (order: UserCallOrder) => void;
+}
+
 const CallOrderRow = memo(function CallOrderRow({
   index,
   style,
@@ -157,7 +223,7 @@ const CallOrderRow = memo(function CallOrderRow({
   enriched,
   t,
   onSelect,
-}: any) {
+}: CallOrderRowProps) {
   const position = callOrders?.[index];
   if (!position) return null;
   const info = enriched?.[position.id];
@@ -267,13 +333,21 @@ const CallOrderRow = memo(function CallOrderRow({
  * an up/down arrow shown while its column drives the sort. Keeps the same
  * flex sizing as the row columns so headers stay aligned with row values.
  */
+interface SortHeaderButtonProps {
+  columnKey: string;
+  label: string;
+  sort: CallSort | null;
+  onCycle: (key: string) => void;
+  title: string;
+}
+
 const SortHeaderButton = memo(function SortHeaderButton({
   columnKey,
   label,
   sort,
   onCycle,
   title,
-}: any) {
+}: SortHeaderButtonProps) {
   const active = sort?.key === columnKey;
   return (
     <button
@@ -295,21 +369,26 @@ const SortHeaderButton = memo(function SortHeaderButton({
   );
 });
 
+interface CallOrdersProps {
+  _assetsBTS?: CallAsset[];
+  _assetsTEST?: CallAsset[];
+}
+
 // @lat: [[ui-components#DeFi components]]
 export default function CallOrders({
   _assetsBTS,
   _assetsTEST,
-}: any) {
+}: CallOrdersProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as Blocklist
   );
   const _chain = useMemo(
     () => (usr && usr.chain ? usr.chain : "bitshares"),
@@ -325,7 +404,7 @@ export default function CallOrders({
   }, [blocklist, _assetsBTS, _assetsTEST, _chain]);
 
   const assetMap = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, CallAsset> = {};
     for (const a of assets || []) {
       if (a && a.id) map[a.id] = a;
     }
@@ -334,11 +413,11 @@ export default function CallOrders({
 
   // Fetched (network) state must be declared before the memos that read it
   // (avoids a temporal dead zone at render time).
-  const [fetchedAssets, setFetchedAssets] = useState<any>({});
-  const [fetchedBitassets, setFetchedBitassets] = useState<any[]>([]);
+  const [fetchedAssets, setFetchedAssets] = useState<Record<string, CallAsset>>({});
+  const [fetchedBitassets, setFetchedBitassets] = useState<FetchedBitasset[]>([]);
 
   const bitAssetMap = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, FetchedBitasset> = {};
     for (const b of fetchedBitassets || []) {
       if (b && b.asset_id) map[b.asset_id] = b;
     }
@@ -347,9 +426,9 @@ export default function CallOrders({
 
   // State must be declared before the memos that read it (avoids TDZ).
   const [callOrderCounter, setCallOrderCounter] = useState(0);
-  const [callOrders, setCallOrders] = useState<any>();
+  const [callOrders, setCallOrders] = useState<UserCallOrder[]>();
   const [callOrdersLoading, setCallOrdersLoading] = useState(false);
-  const [selected, setSelected] = useState<any>(null);
+  const [selected, setSelected] = useState<UserCallOrder | null>(null);
   const [rowHeight, setRowHeight] = useState(72);
 
   const fullAssetMap = useMemo(
@@ -360,7 +439,7 @@ export default function CallOrders({
   // Assets / bitassets not present in the cached collection are fetched from
   // the network via the existing object store nanoeffect.
   const missingAssetIds = useMemo(() => {
-    const ids = new Set();
+    const ids = new Set<string>();
     for (const o of callOrders || []) {
       if (o.debt_asset && !assetMap[o.debt_asset]) ids.add(o.debt_asset);
       if (o.collateral_asset && !assetMap[o.collateral_asset]) {
@@ -373,7 +452,7 @@ export default function CallOrders({
   // Resolve the bitasset_data ids for every debt asset (these hold the feed
   // settlement price and the MCR used to compute the collateral ratio).
   const missingBitassetIds = useMemo(() => {
-    const ids = new Set();
+    const ids = new Set<string>();
     for (const o of callOrders || []) {
       const debtAsset = fullAssetMap?.[o.debt_asset];
       const bitassetId = debtAsset?.bitasset_data_id;
@@ -385,18 +464,18 @@ export default function CallOrders({
   useEffect(() => {
     if (!missingAssetIds.length) return;
     let cancelled = false;
-    const store = createObjectStore([
+    const store = createObjectStore<CallAsset[]>([
       _chain,
       JSON.stringify(missingAssetIds),
     ]);
-    const unsub = store.subscribe(({data, error}: any) => {
+    const unsub = store.subscribe(({data, error}) => {
       if (cancelled) return;
       if (data && !error) {
-        const next: any = {};
+        const next: Record<string, CallAsset> = {};
         for (const a of data) {
           if (a && a.id) next[a.id] = a;
         }
-        setFetchedAssets((prev: any) => ({ ...prev, ...next }));
+        setFetchedAssets((prev) => ({ ...prev, ...next }));
       }
     });
     return () => {
@@ -408,11 +487,11 @@ export default function CallOrders({
   useEffect(() => {
     if (!missingBitassetIds.length) return;
     let cancelled = false;
-    const store = createObjectStore([
+    const store = createObjectStore<FetchedBitasset[]>([
       _chain,
       JSON.stringify(missingBitassetIds),
     ]);
-    const unsub = store.subscribe(({data, error}: any) => {
+    const unsub = store.subscribe(({data, error}) => {
       if (cancelled) return;
       if (data && !error) {
         setFetchedBitassets((prev) => {
@@ -442,8 +521,8 @@ export default function CallOrders({
 
   useEffect(() => {
     if (usr && usr.id) {
-      const store = createUserCallOrdersStore([_chain, usr.id]);
-      const unsub = store.subscribe(({data, error, loading}: any) => {
+      const store = createUserCallOrdersStore<UserCallOrder[]>([_chain, usr.id]);
+      const unsub = store.subscribe(({data, error, loading}) => {
         setCallOrdersLoading(Boolean(loading));
         if (data && !error && !loading) {
           setCallOrders(data);
@@ -466,9 +545,9 @@ export default function CallOrders({
   }, [callOrders]);
 
   // Column sort driven by the clickable headers: none -> asc -> desc -> none.
-  const [sort, setSort] = useState<any>(null);
-  const cycleSort = (key: any) => {
-    setSort((prev: any) => {
+  const [sort, setSort] = useState<CallSort | null>(null);
+  const cycleSort = (key: string) => {
+    setSort((prev) => {
       if (!prev || prev.key !== key) return { key, dir: "asc" };
       if (prev.dir === "asc") return { key, dir: "desc" };
       return null;
@@ -477,7 +556,7 @@ export default function CallOrders({
 
   // Enrich each position with formatted amounts, current CR and MCR.
   const enriched = useMemo(() => {
-    const map: any = {};
+    const map: Record<string, EnrichedCallOrder> = {};
     for (const o of baseCallOrders || []) {
       const debtAsset = fullAssetMap[o.debt_asset];
       const collateralAsset = fullAssetMap[o.collateral_asset];
@@ -543,8 +622,8 @@ export default function CallOrders({
         : null;
     return [...baseCallOrders].sort((a, b) => {
       if (sort.key === "ratio") {
-        const av = Number((enriched as any)?.[a.id]?.ratio) || 0;
-        const bv = Number((enriched as any)?.[b.id]?.ratio) || 0;
+        const av = Number((enriched as unknown as Record<string, EnrichedCallOrder>)?.[a.id]?.ratio) || 0;
+        const bv = Number((enriched as unknown as Record<string, EnrichedCallOrder>)?.[b.id]?.ratio) || 0;
         const aUnknown = !(av > 0);
         const bUnknown = !(bv > 0);
         if (aUnknown && bUnknown) return 0;
@@ -552,8 +631,8 @@ export default function CallOrders({
         if (bUnknown) return -1;
         return (av - bv) * dir;
       }
-      const av = Number((enriched as any)?.[a.id]?.[field as any]) || 0;
-      const bv = Number((enriched as any)?.[b.id]?.[field as any]) || 0;
+      const av = Number((enriched as unknown as Record<string, Record<string, unknown>>)?.[a.id]?.[field as string]) || 0;
+      const bv = Number((enriched as unknown as Record<string, Record<string, unknown>>)?.[b.id]?.[field as string]) || 0;
       return (av - bv) * dir;
     });
   }, [baseCallOrders, enriched, sort]);
@@ -589,7 +668,7 @@ export default function CallOrders({
 
   // Tooltip / screen-reader text for the sortable headers: describes the
   // next click action (sort ascending -> sort descending -> clear).
-  const sortTitle = (columnKey: any, label: any) => {
+  const sortTitle = (columnKey: string, label: string) => {
     if (!sort || sort.key !== columnKey) {
       return t("CallOrders:sortHintAsc", { column: label });
     }

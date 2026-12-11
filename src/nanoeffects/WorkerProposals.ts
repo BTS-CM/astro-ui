@@ -1,15 +1,20 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Worker } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 // @lat: [[data-layer#Governance data]]
-function getWorkerProposals(chain: string, specificNode?: string | null) {
-  return new Promise(async (resolve, reject) => {
+function getWorkerProposals(
+  chain: string,
+  specificNode?: string | null
+): Promise<Worker[]> {
+  return new Promise<Worker[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -24,9 +29,9 @@ function getWorkerProposals(chain: string, specificNode?: string | null) {
       return;
     }
 
-    let object;
+    let object: Worker[] | undefined;
     try {
-      object = await currentAPI.db_api().exec("get_all_workers", [false]); // false = non-expired wp only
+      object = await currentAPI.db_api().exec<Worker[]>("get_all_workers", [false]); // false = non-expired wp only
     } catch (error) {
       console.log({ error });
       currentAPI.close();
@@ -50,7 +55,7 @@ const [createWorkerProposalStore] = nanoquery({
 
     let specificNode = args[1] ? (args[1] as string) : null;
 
-    let response;
+    let response: Worker[] | undefined;
     try {
       response = await getWorkerProposals(chain, specificNode);
     } catch (error) {

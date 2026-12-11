@@ -1,9 +1,29 @@
 import React, { useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import { List, type ListProps } from "react-window";
+
+interface FeeSharingWhitelistEntry {
+  id: string;
+  name?: string;
+}
+
+interface FeeSharingRowProps {
+  items: FeeSharingWhitelistEntry[];
+  onRemove: (id: string) => void;
+}
+
+// react-window v2 dropped the v1-style `height`/`width` props, but they are
+// still forwarded to the root element here, so widen the prop type locally.
+type LegacyListProps = ListProps<FeeSharingRowProps> & {
+  height?: number | string;
+  width?: number | string;
+};
+
+type FeeSharingRowComponent = LegacyListProps["rowComponent"];
+
+const ListAny: React.ComponentType<LegacyListProps> =
+  List as unknown as React.ComponentType<LegacyListProps>;
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -18,6 +38,31 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AccountSearch from "@/components/AccountSearch.tsx";
 import { FeeSharingWhitelistRow } from "./AuthorityRow.tsx";
+
+interface ExtensionsSectionProps {
+  flagChargeMarketFee: boolean;
+  commission: number;
+  setCommission: React.Dispatch<React.SetStateAction<number>>;
+  maxCommission: number;
+  setMaxCommission: React.Dispatch<React.SetStateAction<number>>;
+  enabledReferrerReward: boolean;
+  setEnabledReferrerReward: React.Dispatch<React.SetStateAction<boolean>>;
+  referrerReward: number;
+  setReferrerReward: React.Dispatch<React.SetStateAction<number>>;
+  enabledFeeSharingWhitelist: boolean;
+  setEnabledFeeSharingWhitelist: React.Dispatch<React.SetStateAction<boolean>>;
+  feeSharingWhitelist: FeeSharingWhitelistEntry[];
+  setFeeSharingWhitelist: React.Dispatch<React.SetStateAction<FeeSharingWhitelistEntry[]>>;
+  whitelistMarketFeeSharingDialogOpen: boolean;
+  setWhitelistMarketFeeSharingDialogOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  enabledTakerFee: boolean;
+  setEnabledTakerFee: React.Dispatch<React.SetStateAction<boolean>>;
+  takerFee: number;
+  setTakerFee: React.Dispatch<React.SetStateAction<number>>;
+  debouncedPercent: (input: string, setter: (value: number) => void, maxPercentage?: number) => void;
+  debouncedMax: (input: string, setter: (value: number) => void) => void;
+  usr?: { chain?: string } | null;
+}
 
 // @lat: [[ui-components#Asset creation forms]]
 export default function ExtensionsSection({
@@ -43,12 +88,12 @@ export default function ExtensionsSection({
   debouncedPercent,
   debouncedMax,
   usr,
-}: any) {
+}: ExtensionsSectionProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const handleFeeSharingRemove = useCallback(
-    (id: any) => {
-      setFeeSharingWhitelist(feeSharingWhitelist.filter((x: any) => x.id !== id));
+    (id: string) => {
+      setFeeSharingWhitelist(feeSharingWhitelist.filter((x) => x.id !== id));
     },
     [feeSharingWhitelist, setFeeSharingWhitelist]
   );
@@ -80,7 +125,7 @@ export default function ExtensionsSection({
             max="100"
             step="0.01"
             onInput={(e) => {
-              setCommission(e.currentTarget.value);
+              setCommission(e.currentTarget.value as unknown as number);
               debouncedPercent(
                 e.currentTarget.value,
                 setCommission
@@ -96,13 +141,13 @@ export default function ExtensionsSection({
             header={t("AssetCommon:max_market_fee.header")}
           />
           <Input
-            placeholder={0 as any}
+            placeholder={0 as unknown as string}
             value={maxCommission}
             type="number"
             min="0"
             pattern="^\d*(\.\d{0,2})?$"
             onInput={(e) => {
-              setMaxCommission(e.currentTarget.value);
+              setMaxCommission(e.currentTarget.value as unknown as number);
               debouncedMax(
                 e.currentTarget.value,
                 setMaxCommission
@@ -142,7 +187,7 @@ export default function ExtensionsSection({
             )}
           />
           <Input
-            placeholder={0 as any}
+            placeholder={0 as unknown as string}
             value={referrerReward}
             type="number"
             min="0"
@@ -150,7 +195,7 @@ export default function ExtensionsSection({
             step="0.01"
             pattern="^\d*(\.\d{0,2})?$"
             onInput={(e) => {
-              setReferrerReward(e.currentTarget.value);
+              setReferrerReward(e.currentTarget.value as unknown as number);
               debouncedPercent(
                 e.currentTarget.value,
                 setReferrerReward
@@ -196,7 +241,7 @@ export default function ExtensionsSection({
                 <ListAny
                   height={300}
                   width="100%"
-                  rowComponent={FeeSharingWhitelistRow}
+                  rowComponent={FeeSharingWhitelistRow as FeeSharingRowComponent}
                   rowCount={feeSharingWhitelist.length}
                   rowHeight={75}
                   rowProps={feeSharingRowProps}
@@ -234,11 +279,11 @@ export default function ExtensionsSection({
                       usr && usr.chain ? usr.chain : "bitshares"
                     }
                     excludedUsers={[]}
-                    setChosenAccount={(_account: any) => {
+                    setChosenAccount={(_account: FeeSharingWhitelistEntry) => {
                       if (
                         _account &&
                         !feeSharingWhitelist.find(
-                          (_usr: any) => _usr.id === _account.id
+                          (_usr) => _usr.id === _account.id
                         )
                       ) {
                         setFeeSharingWhitelist(
@@ -301,7 +346,7 @@ export default function ExtensionsSection({
             step="0.01"
             pattern="^\d*(\.\d{0,2})?$"
             onInput={(e) => {
-              setTakerFee(e.currentTarget.value);
+              setTakerFee(e.currentTarget.value as unknown as number);
               debouncedPercent(
                 e.currentTarget.value,
                 setTakerFee

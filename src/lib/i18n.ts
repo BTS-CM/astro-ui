@@ -1,4 +1,5 @@
 import i18n from "i18next";
+import type { Resource, ResourceLanguage } from "i18next";
 import { initReactI18next } from "react-i18next";
 import { persistentAtom } from "@nanostores/persistent";
 
@@ -114,10 +115,10 @@ const locale = persistentAtom("locale", "en");
 async function fetchTranslations() {
   const _locale = locale.get();
 
-  const translations: Record<string, any> = {};
-  const localPages: Record<string, any> = {};
+  const translations: Resource = {};
+  const localPages: ResourceLanguage = {};
   for (const page of pages) {
-    let response;
+    let response: Response | undefined;
     try {
       if (typeof window !== "undefined" && window.electron) {
         response = await fetch(`/locales/${_locale}/${page}.json`);

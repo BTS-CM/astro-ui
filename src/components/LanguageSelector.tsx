@@ -34,13 +34,23 @@ const SUPPORTED_LANGUAGES = [
   { code: "th", English: "Thai" },
 ];
 
+/** Props for one language entry in the command list. */
+interface LanguageRowProps {
+  language: string;
+  nativeName: string;
+  englishName: string;
+  currentLanguage: string;
+  loadingLanguage: string | null;
+  onSelect: (language: string) => void;
+}
+
 // @lat: [[ui-components#Settings and theming components]]
-function getOwnLanguageName(code: any) {
+function getOwnLanguageName(code: string) {
   try {
     const dn = new Intl.DisplayNames([code], { type: "language" });
     const maybe = dn.of(code);
     if (maybe && maybe !== code) return maybe;
-  } catch (e: any) {
+  } catch (e: unknown) {
     // Intl may not support every code; fall through
   }
   const fallback = SUPPORTED_LANGUAGES.find((l) => l.code === code);
@@ -48,7 +58,7 @@ function getOwnLanguageName(code: any) {
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function LanguageRow({ language, nativeName, englishName, currentLanguage, loadingLanguage, onSelect }: any) {
+function LanguageRow({ language, nativeName, englishName, currentLanguage, loadingLanguage, onSelect }: LanguageRowProps) {
   const [hover, setHover] = useState(false);
 
   const isLoading = loadingLanguage === language;
@@ -79,9 +89,9 @@ function LanguageRow({ language, nativeName, englishName, currentLanguage, loadi
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-export default function LanguageSelector({ className }: any) {
+export default function LanguageSelector({ className }: { className?: string }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const [loadingLanguage, setLoadingLanguage] = useState<any>(null);
+  const [loadingLanguage, setLoadingLanguage] = useState<string | null>(null);
   const currentLocale = useSyncExternalStore(
     locale.subscribe,
     locale.get,
@@ -94,10 +104,10 @@ export default function LanguageSelector({ className }: any) {
     englishName: English,
   }));
 
-  const handleLanguageChange = async (lang: any) => {
+  const handleLanguageChange = async (lang: string) => {
     setLoadingLanguage(lang);
     i18nInstance.changeLanguage(lang);
-    locale.set(lang);
+    locale.set(lang as Parameters<typeof locale.set>[0]);
 
     const path = window.location.pathname;
     const isAboutPage = path === "/about/" || path === "/about";
@@ -124,7 +134,7 @@ export default function LanguageSelector({ className }: any) {
             variant="outline"
             style={{
               "--lang-accent": "#22d3ee",
-            } as any}
+            } as React.CSSProperties}
           >
             <span
               aria-hidden="true"
@@ -159,7 +169,8 @@ export default function LanguageSelector({ className }: any) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          side={"end" as any}
+          // Pre-existing bug: "end" is not a valid Radix side ("top" | "right" | "bottom" | "left").
+          side={"end" as unknown as React.ComponentProps<typeof DropdownMenuContent>["side"]}
           align="end"
           sideOffset={8}
           className={cn(

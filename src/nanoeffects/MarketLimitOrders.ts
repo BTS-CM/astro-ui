@@ -1,6 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { LimitOrder } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 // @lat: [[data-layer#Market and DEX data]]
 function getLimitOrders(
@@ -9,13 +11,13 @@ function getLimitOrders(
   quote: string,
   limit?: number | null,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<LimitOrder[]> {
+  return new Promise<LimitOrder[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -30,11 +32,11 @@ function getLimitOrders(
       return;
     }
 
-    let limitOrders;
+    let limitOrders: LimitOrder[] | undefined;
     try {
       limitOrders = await currentAPI
         .db_api()
-        .exec("get_limit_orders", [base, quote, limit]);
+        .exec<LimitOrder[]>("get_limit_orders", [base, quote, limit]);
     } catch (error) {
       console.log({ error });
     }
@@ -62,7 +64,7 @@ const [createLimitOrdersStore] = nanoquery({
 
     let specificNode = args[4] ? (args[4] as string) : null;
 
-    let response;
+    let response: LimitOrder[] | undefined;
     try {
       response = await getLimitOrders(chain, base, quote, limit, specificNode);
     } catch (error) {

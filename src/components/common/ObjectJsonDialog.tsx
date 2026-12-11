@@ -14,12 +14,20 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { CircleCheck } from "lucide-react";
 
+interface ObjectJsonDialogProps {
+  open: boolean;
+  onClose?: () => void;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  data: unknown;
+}
+
 // @lat: [[ui-components#Shared widgets]]
 /**
  * Controlled dialog showing the raw JSON of any blockchain object.
  * Same look as the limit-order JSON dialog (scrollable <pre> + copy).
  */
-export default function ObjectJsonDialog({ open, onClose, title, description, data }: any) {
+export default function ObjectJsonDialog({ open, onClose, title, description, data }: ObjectJsonDialogProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const json = JSON.stringify(data ?? null, null, 2);
 

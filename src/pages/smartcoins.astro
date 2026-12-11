@@ -1,5 +1,7 @@
 ---
 import { getCollection } from 'astro:content';
+import type { CollectionEntry } from 'astro:content';
+import type { ComponentProps } from 'react';
 
 import Layout from '../layouts/Layout.astro';
 import Smartcoins from '../components/Smartcoins.tsx';
@@ -19,7 +21,15 @@ const testAssetIssuers = await getCollection('testAssetIssuers');
 // - bitassets: drop the (large) feeds arrays, keep the count + feed/settlement fields
 // - assets: only those referenced by a bitasset (debt or collateral)
 // - issuers: only issuers of those assets
-function trimSnapshot(bitassets, assets, issuers) {
+type BitassetEntry = CollectionEntry<'btsBitassets'> | CollectionEntry<'testBitassets'>;
+type BorrowAssetEntry = CollectionEntry<'btsBorrowAssets'> | CollectionEntry<'testBorrowAssets'>;
+type IssuerEntry = CollectionEntry<'btsAssetIssuers'> | CollectionEntry<'testAssetIssuers'>;
+
+function trimSnapshot(
+	bitassets: BitassetEntry[],
+	assets: BorrowAssetEntry[],
+	issuers: IssuerEntry[]
+) {
 	const trimmedBitassets = bitassets.map((collection) => {
 		const b = collection.data;
 		return {
@@ -44,7 +54,10 @@ function trimSnapshot(bitassets, assets, issuers) {
 			short_backing_asset: b.options.short_backing_asset,
 			extensions: {
 				// Black swan recovery method; absent predates BSRM and behaves as 0.
-				black_swan_response_method: b.options?.extensions?.black_swan_response_method ?? 0,
+				black_swan_response_method:
+					(b.options?.extensions as
+						| { black_swan_response_method?: number }
+						| undefined)?.black_swan_response_method ?? 0,
 			},
 		},
 		};
@@ -91,8 +104,8 @@ const testSnapshot = trimSnapshot(testBitassets, testBorrowAssets, testAssetIssu
 			client:only="react"
 			_bitassetsBTS={btsSnapshot.bitassets}
 			_bitassetsTEST={testSnapshot.bitassets}
-			_assetsBTS={btsSnapshot.assets}
-			_assetsTEST={testSnapshot.assets}
+			_assetsBTS={btsSnapshot.assets as unknown as ComponentProps<typeof Smartcoins>["_assetsBTS"]}
+			_assetsTEST={testSnapshot.assets as unknown as ComponentProps<typeof Smartcoins>["_assetsTEST"]}
 			_issuersBTS={btsSnapshot.issuers}
 			_issuersTEST={testSnapshot.issuers}
 		/>

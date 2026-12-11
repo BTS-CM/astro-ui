@@ -75,7 +75,7 @@ export default function PageThemes() {
     (p) => !PAGE_SECTIONS[p.slug] || !SECTION_ORDER.includes(PAGE_SECTIONS[p.slug])
   );
 
-  const renderRow = (p: any, section: any) => {
+  const renderRow = (p: (typeof THEMABLE_PAGES)[number], section: string | null) => {
     const assigned = state.pageThemeMap[p.slug] || "";
     const overridden = Boolean(assigned && themes[assigned]);
     const sectionPair = section ? resolveSectionAccent(activeTheme, section) : null;
@@ -153,11 +153,11 @@ export default function PageThemes() {
     );
   };
 
-  const renderGroupHeader = (section: any) => {
+  const renderGroupHeader = (section: string) => {
     const pair = resolveSectionAccent(activeTheme, section);
     const label = t(
-      `PageHeader:navShort.${(SECTION_NAV_KEYS as any)[section]}`,
-      (SECTION_FALLBACKS as any)[section] || section
+      `PageHeader:navShort.${SECTION_NAV_KEYS[section as keyof typeof SECTION_NAV_KEYS]}`,
+      SECTION_FALLBACKS[section as keyof typeof SECTION_FALLBACKS] || section
     ) as string;
     return (
       <div key={`hdr-${section}`} className="flex items-center gap-2 pt-2 first:pt-0">

@@ -6,25 +6,42 @@ import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { Spinner } from "@/components/ui/spinner";
 import { Layers } from "lucide-react";
 
+/** One raw order-book or pool-depth level before normalization. */
+interface DepthLevelInput {
+  price: string | number;
+  base?: string | number;
+  quote?: string | number;
+}
+
+interface DepthChartProps {
+  bids?: DepthLevelInput[] | null;
+  asks?: DepthLevelInput[] | null;
+  baseSymbol?: string | null;
+  quoteSymbol?: string | null;
+  loading?: boolean;
+  height?: number;
+}
+
 // @lat: [[ui-components#Instant trade and charts]]
-export default function DepthChart({ bids, asks, baseSymbol, quoteSymbol, loading, height = 260 }: any) {
+export default function DepthChart({ bids, asks, baseSymbol, quoteSymbol, loading, height = 260 }: DepthChartProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const data = useMemo(() => {
-    const toNum = (v: any) => parseFloat(v) || 0;
+    const toNum = (v: string | number | undefined) =>
+      parseFloat(v as string) || 0;
     const bidsLevels = (bids ?? [])
-      .map((o: any) => ({ price: toNum(o.price), size: toNum(o.base ?? o.quote) }))
-      .filter((l: any) => Number.isFinite(l.price) && Number.isFinite(l.size) && l.price > 0 && l.size > 0);
+      .map((o) => ({ price: toNum(o.price), size: toNum(o.base ?? o.quote) }))
+      .filter((l) => Number.isFinite(l.price) && Number.isFinite(l.size) && l.price > 0 && l.size > 0);
     const asksLevels = (asks ?? [])
-      .map((o: any) => ({ price: toNum(o.price), size: toNum(o.base ?? o.quote) }))
-      .filter((l: any) => Number.isFinite(l.price) && Number.isFinite(l.size) && l.price > 0 && l.size > 0);
+      .map((o) => ({ price: toNum(o.price), size: toNum(o.base ?? o.quote) }))
+      .filter((l) => Number.isFinite(l.price) && Number.isFinite(l.size) && l.price > 0 && l.size > 0);
     return { bids: bidsLevels, asks: asksLevels };
   }, [bids, asks]);
 
   const hasData = data.bids.length > 0 || data.asks.length > 0;
   const midPrice = useMemo(() => {
     if (!hasData) return null;
-    const bidPrices = data.bids.map((b: any) => b.price);
-    const askPrices = data.asks.map((a: any) => a.price);
+    const bidPrices = data.bids.map((b) => b.price);
+    const askPrices = data.asks.map((a) => a.price);
     if (!bidPrices.length || !askPrices.length) return null;
     return (Math.max(...bidPrices) + Math.min(...askPrices)) / 2;
   }, [data, hasData]);
@@ -41,7 +58,7 @@ export default function DepthChart({ bids, asks, baseSymbol, quoteSymbol, loadin
     if (typeof window === "undefined") return;
     const compute = () => {
       const s = getComputedStyle(document.documentElement);
-      const toHsl = (varName: any, fallback: any) => {
+      const toHsl = (varName: string, fallback: string) => {
         const raw = s.getPropertyValue(varName).trim();
         if (!raw) return fallback;
         const parts = raw.split(/\s+/);

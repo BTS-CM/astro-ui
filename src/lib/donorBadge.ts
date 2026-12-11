@@ -8,8 +8,31 @@
  */
 
 // @lat: [[lib#Utilities]]
-function buildDonorRankMap(donors: any[]): Record<string, number> {
-  const rank: Record<string, number> = {};
+interface DonorRecord {
+  id?: unknown;
+}
+
+type DonorRankMap = Record<string, number>;
+
+type DonorBadgeInfo =
+  | { kind: "top"; rank: number }
+  | { kind: "donor"; rank: number };
+
+interface DonorBadgeLabels {
+  donorLabel: string;
+  topDonorLabel: string;
+  donorTitle?: string;
+  topDonorTitle?: string;
+}
+
+interface DonorBadgeText {
+  badge: DonorBadgeInfo;
+  label: string;
+  title: string;
+}
+
+function buildDonorRankMap(donors: DonorRecord[]): DonorRankMap {
+  const rank: DonorRankMap = {};
   if (!Array.isArray(donors)) {
     return rank;
   }
@@ -22,7 +45,10 @@ function buildDonorRankMap(donors: any[]): Record<string, number> {
 }
 
 // @lat: [[lib#Utilities]]
-function getDonorBadgeInfo(accountId: any, donorRank: any): any {
+function getDonorBadgeInfo(
+  accountId: string,
+  donorRank: DonorRankMap | null | undefined
+): DonorBadgeInfo | null {
   const rank = donorRank ? donorRank[accountId] : undefined;
   if (!rank) {
     return null;
@@ -83,15 +109,15 @@ function donorBadgeDialogClassName(rank: number): string {
  * Returns null when the account has no rank.
  */
 function donorBadgeText(
-  accountId: any,
-  donorRank: any,
+  accountId: string,
+  donorRank: DonorRankMap | null | undefined,
   {
     donorLabel,
     topDonorLabel,
     donorTitle,
-    topDonorTitle,
-  }: any
-): any {
+    topDonorTitle
+  }: DonorBadgeLabels
+): DonorBadgeText | null {
   const badge = getDonorBadgeInfo(accountId, donorRank);
   if (!badge) {
     return null;

@@ -44,6 +44,41 @@ export interface PingResult {
   error?: string;
 }
 
+/** One row of the `/openexplorer/top_markets` REST response. */
+export interface TopMarketRow {
+  pair: string;
+  nb_operations: number;
+  [key: string]: unknown;
+}
+
+/** Block pushed to the renderer by the main-process block poller. */
+export interface BlockResponse {
+  block: number;
+  timestamp?: string;
+  transactions?: unknown[];
+  [key: string]: unknown;
+}
+
+/** Query accepted by the openexplorer account-history endpoint. */
+export interface AccountHistoryQuery {
+  chain: string;
+  accountID: string;
+  from?: number;
+  size?: number;
+  from_date?: string;
+  to_date?: string;
+  sort_by?: string;
+  type?: string;
+  agg_field?: string;
+}
+
+/** Keys derived from account name + role + password in the main process. */
+export interface DerivedPasswordKeys {
+  owner: string;
+  active: string;
+  memo: string;
+}
+
 export interface ElectronBridge {
   // Misc
   openURL: (target: string) => Promise<void>;
@@ -52,14 +87,17 @@ export interface ElectronBridge {
   setTrayTooltip: (tooltip: string) => Promise<void>;
   setNotificationTitle: (title: string) => Promise<void>;
   setMenuLabels: (labels: Record<string, string>) => Promise<void>;
-  registerFaucetAccount: (args: unknown) => Promise<unknown>;
+  registerFaucetAccount: (args: {
+    chain: string;
+    bodyParameters: string;
+  }) => Promise<unknown>;
   genKey: () => Promise<string>;
   genAccount: (args: unknown) => Promise<unknown>;
   generatePasswordKeys: (args: {
     accountName: string;
     password: string;
     chain: string;
-  }) => Promise<unknown>;
+  }) => Promise<DerivedPasswordKeys | { success: false; error?: string }>;
   // Blind (stealth) account crypto, executed in the main process
   blindSuggestBrainKey: () => Promise<string>;
   blindAccountFromBrainKey: (
@@ -70,11 +108,11 @@ export interface ElectronBridge {
   blindDecrypt: (args: BlindDecryptArgs) => Promise<string>;
   // Block polling (testnet only; mainnet uses renderer subscriptions)
   requestBlocks: (args: BlockRequestArgs) => Promise<void>;
-  onBlockResponse: (func: (data: any) => void) => void;
+  onBlockResponse: (func: (data: BlockResponse) => void) => void;
   stopBlocks: () => Promise<void>;
   // REST queries
-  fetchTopMarkets: (args: { chain: string }) => Promise<any>;
-  fetchAccountHistory: (args: Record<string, unknown>) => Promise<any>;
+  fetchTopMarkets: (args: { chain: string }) => Promise<TopMarketRow[] | null>;
+  fetchAccountHistory: (args: AccountHistoryQuery) => Promise<unknown>;
   // API queries
   generateDeepLink: (args: unknown) => Promise<string | null>;
   generateTotpDeepLink: (args: unknown) => Promise<string | null>;

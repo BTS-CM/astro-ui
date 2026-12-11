@@ -3,10 +3,28 @@ import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { List } from "react-window";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
 // react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 
 import {
+  type AccentPair,
+  type AccentTriple,
+  type CustomTheme,
+  type NavSection,
+  type PaletteRef,
+  type StatusRole,
   $customTheme,
   $draftTheme,
   setActiveTheme,
@@ -151,15 +169,22 @@ const SECTION_FALLBACKS = {
   settings: "Settings",
 };
 
+interface ColorFieldProps {
+  label: React.ReactNode;
+  value?: PaletteRef | null;
+  onChange: (value: PaletteRef) => void;
+  disabled?: boolean;
+}
+
 // @lat: [[ui-components#Settings and theming components]]
 // ColorField: label+swatch sidebar on left, Fluent ColorPicker + palette shortcuts on right
-function ColorField({ label, value, onChange, disabled }: any) {
+function ColorField({ label, value, onChange, disabled }: ColorFieldProps) {
   const currentHex = value?.hex || "#808080";
   const rgb = hexToRgb(currentHex) || { r: 128, g: 128, b: 128 };
   const [hsv, setHsv] = React.useState(() => hexToHsv(currentHex));
   const [hexInput, setHexInput] = React.useState("");
   const [rgbInputs, setRgbInputs] = React.useState({ r: "", g: "", b: "" });
-  const [editingField, setEditingField] = React.useState<any>(null);
+  const [editingField, setEditingField] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     const hsvFromPalette = hexToHsv(currentHex);
@@ -171,14 +196,17 @@ function ColorField({ label, value, onChange, disabled }: any) {
     if (editingField !== "rgb") setRgbInputs({ r: String(rgb.r), g: String(rgb.g), b: String(rgb.b) });
   }, [hsv, rgb.r, rgb.g, rgb.b, editingField]);
 
-  const handleFluentChange = React.useCallback((_: any, data: any) => {
+  const handleFluentChange = React.useCallback(
+    (_: unknown, data: { color: { h: number; s: number; v: number } }) => {
     const newHsv = { h: data.color.h, s: data.color.s, v: data.color.v };
     setHsv(newHsv);
     const hex = hsvToHex(newHsv.h, newHsv.s, newHsv.v);
-    onChange({ hex });
-  }, [onChange]);
+      onChange({ hex });
+    },
+    [onChange]
+  );
 
-  const commitHex = (raw: any) => {
+  const commitHex = (raw: string) => {
     const clean = raw.replace(/[^a-fA-F0-9]/g, "").slice(0, 6);
     setHexInput(clean);
     if (clean.length === 6) {
@@ -188,7 +216,7 @@ function ColorField({ label, value, onChange, disabled }: any) {
     }
   };
 
-  const commitRgb = (key: any, raw: any) => {
+  const commitRgb = (key: "r" | "g" | "b", raw: string) => {
     const clean = raw.replace(/[^0-9]/g, "").slice(0, 3);
     const val = Math.min(255, Math.max(0, parseInt(clean || "0", 10)));
     const next = { ...rgbInputs, [key]: clean };
@@ -197,7 +225,7 @@ function ColorField({ label, value, onChange, disabled }: any) {
       const r = key === "r" ? val : parseInt(rgbInputs.r || "0", 10);
       const g = key === "g" ? val : parseInt(rgbInputs.g || "0", 10);
       const b = key === "b" ? val : parseInt(rgbInputs.b || "0", 10);
-      const toHex = (n: any) => n.toString(16).padStart(2, "0");
+      const toHex = (n: number) => n.toString(16).padStart(2, "0");
       const hex = `#${toHex(r)}${toHex(g)}${toHex(b)}`;
       setHsv(hexToHsv(hex));
       onChange({ hex });
@@ -239,9 +267,11 @@ function ColorField({ label, value, onChange, disabled }: any) {
               {key !== "r" && <span className="text-[9px] text-muted-foreground">,</span>}
               <input
                 type="text"
-                value={(rgbInputs as any)[key]}
+                value={rgbInputs[key as keyof typeof rgbInputs]}
                 disabled={disabled}
-                onChange={(e) => commitRgb(key, e.target.value)}
+                onChange={(e) =>
+                  commitRgb(key as "r" | "g" | "b", e.target.value)
+                }
                 onFocus={() => setEditingField("rgb")}
                 maxLength={3}
                 placeholder={key.toUpperCase()}
@@ -258,13 +288,20 @@ function ColorField({ label, value, onChange, disabled }: any) {
   );
 }
 
+interface ContrastBadgeProps {
+  bgHex: string;
+  fgHex: string;
+  t?: TFunction;
+}
+
 // @lat: [[ui-components#Settings and theming components]]
-function ContrastBadge({ bgHex, fgHex, t }: any) {
+function ContrastBadge({ bgHex, fgHex, t }: ContrastBadgeProps) {
   const ratio = contrastRatio(bgHex, fgHex);
   const rounded = Math.round(ratio * 10) / 10;
   const pass = ratio >= 4.5;
   const passLarge = ratio >= 3;
-  const tt = (key: any, fallback: any) => (t ? t(`ThemeCustomizer:${key}`, fallback) : fallback);
+  const tt = (key: string, fallback: string) =>
+    t ? t(`ThemeCustomizer:${key}`, fallback) : fallback;
   return (
     <span
       className={cn(
@@ -317,7 +354,7 @@ const AUDIT_TOKEN_KEYS = {
 };
 
 // @lat: [[ui-components#Settings and theming components]]
-function tripletToHex(triplet: any) {
+function tripletToHex(triplet: string | null | undefined) {
   if (!triplet || typeof triplet !== "string") return "#808080";
   const parts = triplet.trim().split(/\s+/);
   if (parts.length !== 3) return "#808080";
@@ -334,12 +371,20 @@ function tripletToHex(triplet: any) {
 // primary that neither black nor white text passes on) inside the customizer
 // instead of in production. Chrome uses accent roles (not fixed palette) so
 // the panel itself follows the theme being audited.
-function AuditPanel({ theme, accentPage, t }: any) {
+function AuditPanel({
+  theme,
+  accentPage,
+  t
+}: {
+  theme: CustomTheme;
+  accentPage: string;
+  t: TFunction;
+}) {
   const rows = React.useMemo(() => {
     try {
       const tv = buildThemeVars(theme);
       const tokenRows = auditTokenContrast(theme).map((r) => {
-        const labelKey = (AUDIT_TOKEN_KEYS as any)[r.key];
+        const labelKey = (AUDIT_TOKEN_KEYS as Record<string, string>)[r.key];
         const label = labelKey ? t(`ThemeCustomizer:${labelKey}`, r.label) : r.label;
         return {
           label: label + (r.fixed || r.fixedDark ? t("ThemeCustomizer:autoFixedSuffix", " · auto-fixed") : ""),
@@ -358,11 +403,14 @@ function AuditPanel({ theme, accentPage, t }: any) {
       };
       const { light, dark } = buildAccentVars(triple, status, null, null, tv.bgLightHex, tv.bgDarkHex);
       const roleRows = AUDIT_ROLES.map(([base, key]) => ({
-        label: t(`ThemeCustomizer:${key}`, (AUDIT_ROLE_FALLBACKS as any)[key]),
+        label: t(
+          `ThemeCustomizer:${key}`,
+          (AUDIT_ROLE_FALLBACKS as Record<string, string>)[key]
+        ),
         bgLight: tv.bgLightHex,
-        fgLight: tripletToHex((light as any)[`${base}-fg`]),
+        fgLight: tripletToHex(light[`${base}-fg`]),
         bgDark: tv.bgDarkHex,
-        fgDark: tripletToHex((dark as any)[`${base}-fg`]),
+        fgDark: tripletToHex(dark[`${base}-fg`]),
       }));
       return [...tokenRows, ...roleRows];
     } catch {
@@ -441,7 +489,15 @@ function AuditPanel({ theme, accentPage, t }: any) {
 // the previewed page triple in one place, so section collisions and status
 // camouflage are visible without navigating the app. Chips show raw hexes
 // (mode-independent); text legibility per mode is covered by the audit panel.
-function MatrixPanel({ theme, accentPage, t }: any) {
+function MatrixPanel({
+  theme,
+  accentPage,
+  t
+}: {
+  theme: CustomTheme;
+  accentPage: string;
+  t: TFunction;
+}) {
   const rows = React.useMemo(() => {
     try {
       const sections = NAV_SECTIONS.map((id) => {
@@ -453,9 +509,9 @@ function MatrixPanel({ theme, accentPage, t }: any) {
         };
       });
       const triple = resolvePageAccent(theme, accentPage);
-      const status = ["success", "danger", "warning", "info"].map((role: any) => ({
+      const status = ["success", "danger", "warning", "info"].map((role) => ({
         label: t(`ThemeCustomizer:status_${role}`, role),
-        primary: resolveStatus(theme, role),
+        primary: resolveStatus(theme, role as StatusRole),
       }));
       return {
         sections,
@@ -471,7 +527,12 @@ function MatrixPanel({ theme, accentPage, t }: any) {
     }
   }, [theme, accentPage, t]);
 
-  const chip = (label: any, primary: any, secondary: any, key: any = undefined) => {
+  const chip = (
+    label: string,
+    primary: string,
+    secondary: string | null,
+    key: string | undefined = undefined
+  ) => {
     const colors = secondary && secondary !== primary ? `${primary} → ${secondary}` : `${primary}`;
     return (
     <span
@@ -531,17 +592,32 @@ function MatrixPanel({ theme, accentPage, t }: any) {
 // replace the light triple/status hexes when `.dark` is active; absence means
 // "same in both modes". Edits flow through pendingEdits, so Save/Discard and
 // the app-wide live preview treat them like every other tweak.
-function DarkVariantsPanel({ theme, accentPage, canEdit, onPickDark, onResetDark, t }: any) {
+function DarkVariantsPanel({
+  theme,
+  accentPage,
+  canEdit,
+  onPickDark,
+  onResetDark,
+  t
+}: {
+  theme: CustomTheme;
+  accentPage: string;
+  canEdit: boolean;
+  onPickDark: (id: string, hex: string) => void;
+  onResetDark: (id: string) => void;
+  t: TFunction;
+}) {
   const lightTriple = resolvePageAccent(theme, accentPage);
-  const darkTriple = (theme.darkPageAccents || {})[accentPage] || {};
-  const PAGE_ROLE_KEYS = { primary: "rolePagePrimary", secondary: "rolePageSecondary", tertiary: "rolePageTertiary" };
-  const PAGE_ROLE_FALLBACKS = { primary: "Page primary", secondary: "Page secondary", tertiary: "Page tertiary" };
+  const darkTriple: Partial<AccentTriple> =
+    (theme.darkPageAccents || {})[accentPage] || {};
+  const PAGE_ROLE_KEYS: Record<string, string> = { primary: "rolePagePrimary", secondary: "rolePageSecondary", tertiary: "rolePageTertiary" };
+  const PAGE_ROLE_FALLBACKS: Record<string, string> = { primary: "Page primary", secondary: "Page secondary", tertiary: "Page tertiary" };
   const rows = [
-    ...["primary", "secondary", "tertiary"].map((role) => ({
+    ...(["primary", "secondary", "tertiary"] as const).map((role) => ({
       id: `dark_page_${role}`,
-      label: t(`ThemeCustomizer:${(PAGE_ROLE_KEYS as any)[role]}`, (PAGE_ROLE_FALLBACKS as any)[role]),
-      fallback: (lightTriple as any)[role],
-      value: (darkTriple as any)[role] || null,
+      label: t(`ThemeCustomizer:${PAGE_ROLE_KEYS[role]}`, PAGE_ROLE_FALLBACKS[role]),
+      fallback: lightTriple[role],
+      value: darkTriple[role] || null,
     })),
     ...STATUS_ROLES.map((role) => ({
       id: `dark_status_${role}`,
@@ -617,21 +693,33 @@ function DarkVariantsPanel({ theme, accentPage, canEdit, onPickDark, onResetDark
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function PreviewPanel({ theme, accent, status, mode, t }: any) {
+function PreviewPanel({
+  theme,
+  accent,
+  status,
+  mode,
+  t
+}: {
+  theme: CustomTheme;
+  accent: AccentTriple | null;
+  status: Record<StatusRole, string> | null;
+  mode: string;
+  t: TFunction;
+}) {
   const { light, dark, bgLightHex, bgDarkHex } = buildThemeVars(theme);
   const vars = mode === "dark" ? dark : light;
   const modeName = t(mode === "dark" ? "ThemeCustomizer:modeDark" : "ThemeCustomizer:modeLight", mode + " mode");
   // W6: marched text colours beside each swatch so authors design against
   // reality (a 20L march means the swatch over-promises brightness).
-  let fgById: any = {};
+  let fgById: Record<string, [string | null, string]> = {};
   try {
     const roles = buildAccentVars(accent, status, null, null, bgLightHex, bgDarkHex);
     const map = mode === "dark" ? roles.dark : roles.light;
-    const hex = (trip: any) => tripletToHex((map as any)[trip]);
+    const hex = (trip: string) => tripletToHex(map[trip]);
     fgById = {
-      1: [hex("--accent-1-fg"), accent.primary],
-      2: [hex("--accent-2-fg"), accent.secondary],
-      3: [hex("--accent-3-fg"), accent.tertiary],
+      1: [hex("--accent-1-fg"), accent!.primary],
+      2: [hex("--accent-2-fg"), accent!.secondary],
+      3: [hex("--accent-3-fg"), accent!.tertiary],
     };
     if (status) {
       fgById.ok = [hex("--accent-success-fg"), status.success];
@@ -642,7 +730,7 @@ function PreviewPanel({ theme, accent, status, mode, t }: any) {
   } catch {
     fgById = {};
   }
-  const swatch = (id: any, label: any, color: any) => {
+  const swatch = (id: string, label: string, color: string) => {
     const [fgHex, baseHex] = fgById[id] || [null, color];
     const fill = baseHex || color;
     const ratio = fgHex ? Math.round(contrastRatio(fill, fgHex) * 10) / 10 : null;
@@ -743,7 +831,15 @@ function PreviewPanel({ theme, accent, status, mode, t }: any) {
 
 // @lat: [[ui-components#Settings and theming components]]
 // Row component for the react-window saved themes list
-function ThemeRow({ index, style, themes, activeId, draftTheme, onSelect, t }: any) {
+interface ThemeRowProps {
+  themes: CustomTheme[];
+  activeId: string;
+  draftTheme: CustomTheme | null;
+  onSelect: (theme: CustomTheme) => void;
+  t: TFunction;
+}
+
+function ThemeRow({ index, style, themes, activeId, draftTheme, onSelect, t }: RowComponentProps<ThemeRowProps>) {
   const th = themes[index];
   const active = th.id === activeId;
   return (
@@ -781,7 +877,27 @@ function ThemeRow({ index, style, themes, activeId, draftTheme, onSelect, t }: a
 // @lat: [[ui-components#Settings and theming components]]
 // Row component for the react-window color items list.
 // Each row is either a category header or an item — never both.
-function ColorItemRow({ index, style, colorItems, selectedColor, onSelect }: any) {
+interface ColorItemEntry {
+  id: string;
+  label: string;
+  value?: PaletteRef | null;
+}
+
+type ColorItem =
+  | { type: "header"; category: string }
+  | ({
+      type: "item";
+      category: string;
+      selectedIndex: number;
+    } & ColorItemEntry);
+
+interface ColorItemRowProps {
+  colorItems: ColorItem[];
+  selectedColor: number;
+  onSelect: (index: number) => void;
+}
+
+function ColorItemRow({ index, style, colorItems, selectedColor, onSelect }: RowComponentProps<ColorItemRowProps>) {
   const item = colorItems[index];
   if (item.type === "header") {
     return (
@@ -829,9 +945,9 @@ export default function ThemeCustomizer() {
   const [nameError, setNameError] = React.useState("");
   const [deleteDialogOpen, setDeleteDialogOpen] = React.useState(false);
   const [previewThemeId, setPreviewThemeId] = React.useState(state.activeThemeId);
-  const [pendingEdits, setPendingEdits] = React.useState<any>(null);
+  const [pendingEdits, setPendingEdits] = React.useState<Partial<CustomTheme> | null>(null);
   const [previewMode, setPreviewMode] = React.useState(state.themes[state.activeThemeId]?.baseMode || "light");
-  const prevActiveIdRef = React.useRef<any>(null);
+  const prevActiveIdRef = React.useRef<string | null>(null);
 
   // Sync preview when the global active theme changes (e.g. from header theme-selector)
   React.useEffect(() => {
@@ -861,7 +977,7 @@ export default function ThemeCustomizer() {
 
   // Build flattened color items list for the left panel (headers + items as separate rows)
   const colorItems = React.useMemo(() => {
-    const groups = [];
+    const groups: { category: string; items: ColorItemEntry[] }[] = [];
     const br = resolveBrand(theme);
     // Seed
     groups.push({ category: t("ThemeCustomizer:seedColor"), items: [
@@ -869,7 +985,7 @@ export default function ThemeCustomizer() {
     ]});
     // Tokens
     groups.push({ category: t("ThemeCustomizer:tokens"), items: EDITABLE_TOKENS.map((token) => ({
-      id: `token_${token}`, label: t(`ThemeCustomizer:${(TOKEN_LABEL_KEYS as any)[token]}`, (TOKEN_FALLBACKS as any)[token] || token), value: theme.tokenOverrides[token] || theme.seed,
+      id: `token_${token}`, label: t(`ThemeCustomizer:${(TOKEN_LABEL_KEYS as Record<string, string>)[token]}`, (TOKEN_FALLBACKS as Record<string, string>)[token] || token), value: theme.tokenOverrides[token] || theme.seed,
     }))});
     // Brand
     groups.push({ category: t("ThemeCustomizer:brand"), items: [
@@ -877,10 +993,10 @@ export default function ThemeCustomizer() {
       { id: "brand_secondary", label: t("ThemeCustomizer:secondary"), value: { hex: br.secondary } },
     ]});
     // Section accents
-    const sectionItems: any[] = [];
+    const sectionItems: ColorItemEntry[] = [];
     NAV_SECTIONS.forEach((section) => {
       const pair = resolveSectionAccent(theme, section);
-      const sectionName = t(`PageHeader:navShort.${(SECTION_NAV_KEYS as any)[section]}`, (SECTION_FALLBACKS as any)[section] || section);
+      const sectionName = t(`PageHeader:navShort.${SECTION_NAV_KEYS[section]}`, SECTION_FALLBACKS[section] || section);
       sectionItems.push({ id: `section_${section}_primary`, label: `${sectionName} ${t("ThemeCustomizer:primary")}`, value: { hex: pair.primary } });
       sectionItems.push({ id: `section_${section}_secondary`, label: `${sectionName} ${t("ThemeCustomizer:secondary")}`, value: { hex: pair.secondary } });
     });
@@ -891,17 +1007,17 @@ export default function ThemeCustomizer() {
     }))});
     // Global accent
     const ga = theme.globalAccent || resolvePageAccent(theme, accentPage);
-    groups.push({ category: t("ThemeCustomizer:globalAccent"), items: ["primary", "secondary", "tertiary"].map((role) => ({
+    groups.push({ category: t("ThemeCustomizer:globalAccent"), items: (["primary", "secondary", "tertiary"] as const).map((role) => ({
       id: `global_${role}`, label: `${t("ThemeCustomizer:globalAccent")} ${t(`ThemeCustomizer:${role}`)}`, value: { hex: ga[role] },
     }))});
     // Page accents
     const pa = resolvePageAccent(theme, accentPage);
-    groups.push({ category: t("ThemeCustomizer:pageAccents"), items: ["primary", "secondary", "tertiary"].map((role) => ({
-      id: `page_${role}`, label: `${t("ThemeCustomizer:pageAccents")} ${t(`ThemeCustomizer:${role}`)}`, value: { hex: (pa as any)[role] },
+    groups.push({ category: t("ThemeCustomizer:pageAccents"), items: (["primary", "secondary", "tertiary"] as const).map((role) => ({
+      id: `page_${role}`, label: `${t("ThemeCustomizer:pageAccents")} ${t(`ThemeCustomizer:${role}`)}`, value: { hex: pa[role] },
     }))});
 
     // Flatten: each category gets a header row then item rows
-    const flat = [];
+    const flat: ColorItem[] = [];
     let itemIndex = 0;
     for (const group of groups) {
       flat.push({ type: "header", category: group.category });
@@ -918,7 +1034,10 @@ export default function ThemeCustomizer() {
   const selectedFlatIndex = React.useMemo(() => {
     return colorItems.findIndex((ci) => ci.type === "item" && ci.selectedIndex === selectedColor);
   }, [colorItems, selectedColor]);
-  const selectedItem = colorItems.find((ci) => ci.type === "item" && ci.selectedIndex === selectedColor);
+  const selectedItem = colorItems.find(
+    (ci): ci is Extract<ColorItem, { type: "item" }> =>
+      ci.type === "item" && ci.selectedIndex === selectedColor
+  );
 
   // SYS-04: warn when the edited status role sits within ~15° of the brand
   // hue (status camouflaged as decoration). Convention keeps the hue; the
@@ -949,10 +1068,10 @@ export default function ThemeCustomizer() {
     }
   })();
 
-  const handleColorChange = React.useCallback((ref: any) => {
+  const handleColorChange = React.useCallback((ref: PaletteRef) => {
     if (!canEdit || !selectedItem) return;
     const id = selectedItem.id;
-    setPendingEdits((prev: any) => {
+    setPendingEdits((prev) => {
       const base = prev || {};
       if (id === "seed") {
         return { ...base, seed: ref };
@@ -965,14 +1084,14 @@ export default function ThemeCustomizer() {
         return { ...base, brand: { ...br, [key]: ref.hex } };
       } else if (id.startsWith("section_")) {
         const parts = id.split("_");
-        const section = parts[1];
+        const section = parts[1] as NavSection;
         const key = parts[2];
         const sectionAccents = { ...(base.sectionAccents || theme.sectionAccents || {}) };
         const pair = sectionAccents[section] || resolveSectionAccent(theme, section);
         sectionAccents[section] = { ...pair, [key]: ref.hex };
         return { ...base, sectionAccents };
       } else if (id.startsWith("status_")) {
-        const statusAccents = { ...(base.statusAccents || theme.statusAccents || {}), [id.slice(7)]: ref.hex };
+        const statusAccents = { ...(base.statusAccents || theme.statusAccents || {}), [id.slice(7) as StatusRole]: ref.hex };
         return { ...base, statusAccents };
       } else if (id.startsWith("global_")) {
         const role = id.slice(7);
@@ -992,28 +1111,28 @@ export default function ThemeCustomizer() {
   // SYS-03 W2: dark-variant edits ride pendingEdits (Save/Discard + live
   // preview treat them like every other tweak; per-role fallback to light
   // values is handled by the resolvers when a key is absent).
-  const handleDarkPick = React.useCallback((id: any, hex: any) => {
+  const handleDarkPick = React.useCallback((id: string, hex: string) => {
     if (!canEdit) return;
-    setPendingEdits((prev: any) => {
+    setPendingEdits((prev) => {
       const base = prev || {};
       if (id.startsWith("dark_page_")) {
-        const role = id.slice("dark_page_".length);
+        const role = id.slice("dark_page_".length) as keyof AccentTriple;
         const cur = theme.darkPageAccents || {};
         const triple = cur[accentPage] || resolvePageAccent(theme, accentPage);
         return { ...base, darkPageAccents: { ...cur, [accentPage]: { ...triple, [role]: hex } } };
       }
-      const role = id.slice("dark_status_".length);
+      const role = id.slice("dark_status_".length) as StatusRole;
       const cur = theme.darkStatusAccents || {};
       return { ...base, darkStatusAccents: { ...cur, [role]: hex } };
     });
   }, [canEdit, theme, accentPage]);
 
-  const handleDarkReset = React.useCallback((id: any) => {
+  const handleDarkReset = React.useCallback((id: string) => {
     if (!canEdit) return;
-    setPendingEdits((prev: any) => {
+    setPendingEdits((prev) => {
       const base = prev || {};
       if (id.startsWith("dark_page_")) {
-        const role = id.slice("dark_page_".length);
+        const role = id.slice("dark_page_".length) as keyof AccentTriple;
         const cur = { ...(theme.darkPageAccents || {}) };
         const triple = { ...(cur[accentPage] || {}) };
         delete triple[role];
@@ -1021,7 +1140,7 @@ export default function ThemeCustomizer() {
         else cur[accentPage] = triple;
         return { ...base, darkPageAccents: cur };
       }
-      const role = id.slice("dark_status_".length);
+      const role = id.slice("dark_status_".length) as StatusRole;
       const cur = { ...(theme.darkStatusAccents || {}) };
       delete cur[role];
       return { ...base, darkStatusAccents: cur };
@@ -1151,7 +1270,7 @@ export default function ThemeCustomizer() {
                     rowComponent={ThemeRow}
                     rowCount={themeList.length}
                     rowHeight={44}
-                    rowProps={{ themes: themeList, activeId, draftTheme, t, onSelect: (th: any) => {
+                    rowProps={{ themes: themeList, activeId, draftTheme, t, onSelect: (th: CustomTheme) => {
                       if (draftTheme && th.id !== draftTheme.id) {
                         discardDraftTheme();
                       }
@@ -1185,7 +1304,7 @@ export default function ThemeCustomizer() {
                 </Button>
                 <Select
                   value={previewMode}
-                  onValueChange={(v) => setPreviewMode(v as any)}
+                  onValueChange={(v) => setPreviewMode(v as "light" | "dark")}
                 >
                   <SelectTrigger className="h-8" title={t("ThemeCustomizer:previewModeHelp")}>
                     <SelectValue />
@@ -1298,7 +1417,7 @@ export default function ThemeCustomizer() {
                   onChange={(e) => {
                     setEditedName(e.target.value);
                     setNameError("");
-                    setPendingEdits((prev: any) => ({ ...(prev || {}), name: e.target.value }));
+                    setPendingEdits((prev) => ({ ...(prev || {}), name: e.target.value }));
                   }}
                   className="h-9 w-56 font-medium"
                 />
@@ -1358,7 +1477,7 @@ export default function ThemeCustomizer() {
                     rowComponent={ColorItemRow}
                     rowCount={colorItems.length}
                     rowHeight={36}
-                    rowProps={{ colorItems, selectedColor, onSelect: (flatIdx: any) => {
+                    rowProps={{ colorItems, selectedColor, onSelect: (flatIdx: number) => {
                       const item = colorItems[flatIdx];
                       if (item?.type === "item") setSelectedColor(item.selectedIndex);
                     } }} height={400} width="100%" />

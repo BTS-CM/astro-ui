@@ -1,17 +1,47 @@
 import fs from "fs";
 import { fetchLiquidityPools } from "../nanoeffects/LiquidityPools.ts";
 import { getObjects } from "../nanoeffects/src/common.ts";
+import type { Asset, LiquidityPool } from "@/types/chain";
 
 const chains = ["bitshares", "bitshares_testnet"];
+
+/** Pool summary entry written to `pools.json`. */
+interface PoolSummary {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+}
+
+/** Compacted pool entry written to `minPools.json`. */
+interface MinPoolInfo {
+  id: string;
+  a: string;
+  as: string;
+  b: string;
+  bs: string;
+  sa: string;
+  said: string;
+  ba: string | number;
+  bb: string | number;
+  tfp: number;
+}
 
 // @lat: [[data-pipeline#Pool snapshots]]
 const run = async () => {
   for (const chain of chains) {
-    let data;
+    let data: LiquidityPool[];
     try {
       data = await fetchLiquidityPools(chain);
     } catch (err) {
-      console.log("Error: " + (err as any).message);
+      console.log("Error: " + (err as Error).message);
       continue;
     }
 
@@ -31,20 +61,20 @@ const run = async () => {
       assetIds.add(pool.share_asset);
     });
 
-    let assetData;
+    let assetData: Asset[];
     try {
-      assetData = await getObjects(chain, Array.from(assetIds));
+      assetData = await getObjects<Asset>(chain, Array.from(assetIds));
     } catch (err) {
-      console.log(`Error fetching assets for ${chain}: ` + (err as any).message);
+      console.log(`Error fetching assets for ${chain}: ` + (err as Error).message);
       continue;
     }
 
-    const symbolMap: Record<string, any> = {};
+    const symbolMap: Record<string, string> = {};
     assetData.forEach((asset) => {
       symbolMap[asset.id] = asset.symbol;
     });
 
-    const filteredPoolData = data.map((pool) => {
+    const filteredPoolData: PoolSummary[] = data.map((pool) => {
       return {
         id: pool.id,
         asset_a_id: pool.asset_a,
@@ -69,7 +99,7 @@ const run = async () => {
       },
     );
 
-    const minPoolData = data.map((pool) => {
+    const minPoolData: MinPoolInfo[] = data.map((pool) => {
       return {
         id: pool.id.replace("1.19.", ""),
         a: pool.asset_a.replace("1.3.", ""),

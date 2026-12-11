@@ -66,9 +66,12 @@ function getTimeSince(timestamp: string) {
 /**
  * Delaying the execution of the function until the user stops typing
  */
-function debounce(func: Function, delay: number) {
-  let timerId: any;
-  return (...args: any[]) => {
+function debounce<TArgs extends unknown[]>(
+  func: (...args: TArgs) => void,
+  delay: number
+) {
+  let timerId: ReturnType<typeof setTimeout> | undefined;
+  return (...args: TArgs) => {
     if (timerId) clearTimeout(timerId);
     timerId = setTimeout(() => {
       func(...args);
@@ -87,7 +90,7 @@ function isInvertedMarket(_baseID: string, _quoteID: string) {
 }
 
 // @lat: [[bts-chain#Shared helpers]]
-async function closeWSS(API: any) {
+async function closeWSS(API: { close(): unknown } | null | undefined) {
   if (API) {
     try {
       await API.close();

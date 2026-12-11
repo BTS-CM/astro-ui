@@ -7,27 +7,25 @@ import React, {
   memo,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 
-const AVATAR_EXPRESSION = { eye: "normal", mouth: "smile" };
+const AVATAR_EXPRESSION = { eye: "normal", mouth: "smile" } as const;
 const MAX_VISIBLE_COLLATERAL = 8;
 
-const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, foundAsset, assets, balanceAssetIDs, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: any) {
+const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, foundAsset, assets, balanceAssetIDs, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: CommonRowProps) {
   const offerID = res.id.replace("1.21.", "");
-  const offeringAmount = humanReadableFloat(res.current_balance, foundAsset.precision);
+  const offeringAmount = humanReadableFloat(res.current_balance as number, foundAsset.precision as number);
   const isOutOfFunds = Number(res.current_balance) === 0;
   const feePct = (res.fee_rate / 10000).toFixed(2);
   const repayHours = (res.max_duration_seconds / 60 / 60).toFixed(res.max_duration_seconds / 60 / 60 < 1 ? 2 : 0);
-  const minAmount = humanReadableFloat(res.min_deal_amount, foundAsset.precision);
+  const minAmount = humanReadableFloat(res.min_deal_amount as number, foundAsset.precision as number);
   const validHours = hoursTillExpiration(res.auto_disable_time);
   const fullTitle = `${t("CreditBorrow:common.offer")} #${offerID} - ${t("CreditBorrow:common.offeringWord")} ${offeringAmount} ${foundAsset.symbol} - ${t("CreditBorrow:common.chargingWord")} ${feePct}% ${t("CreditBorrow:common.feeWord")}`;
   const collateralSymbols = useMemo(() => {
     if (!assets || !assets.length || !res.acceptable_collateral) return null;
-    const out = [];
+    const out: string[] = [];
     for (let i = 0; i < res.acceptable_collateral.length; i++) {
       const id = res.acceptable_collateral[i][0];
-      const symbol = assetById ? assetById.get(id)?.symbol : assets.find((y: any) => y.id === id)?.symbol;
+      const symbol = assetById ? assetById.get(id)?.symbol : assets.find((y) => y.id === id)?.symbol;
       if (symbol) out.push(symbol);
     }
     return out;
@@ -36,10 +34,10 @@ const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, 
     if (!collateralSymbols) return null;
     return [...collateralSymbols].sort((a, b) => {
       const heldA = balanceSet
-        ? (assetBySymbol?.get(a) && balanceSet.has(assetBySymbol.get(a).id) ? 0 : 1)
+        ? (assetBySymbol?.get(a) && balanceSet.has(assetBySymbol.get(a)!.id) ? 0 : 1)
         : 0;
       const heldB = balanceSet
-        ? (assetBySymbol?.get(b) && balanceSet.has(assetBySymbol.get(b).id) ? 0 : 1)
+        ? (assetBySymbol?.get(b) && balanceSet.has(assetBySymbol.get(b)!.id) ? 0 : 1)
         : 0;
       return heldA - heldB;
     });
@@ -49,8 +47,8 @@ const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, 
   const validityClass = validHours < 0 ? "text-red-400/90" : validHours < 24 ? "text-amber-400/90" : "text-foreground/85";
   const validityText = validHours < 0 ? t("CreditBorrow:common.expiredShort") : `${validHours}h`;
   const isExpired = validHours < 0;
-  const isFav = favouriteSet ? favouriteSet.has(res.owner_account) : (favouriteUsers || []).some((u: any) => u.id === res.owner_account);
-  const isBlocked = blockSet ? blockSet.has(res.owner_account) : (chainUserBlockList || []).some((u: any) => u.id === res.owner_account);
+  const isFav = favouriteSet ? favouriteSet.has(res.owner_account) : (favouriteUsers || []).some((u) => u.id === res.owner_account);
+  const isBlocked = blockSet ? blockSet.has(res.owner_account) : (chainUserBlockList || []).some((u) => u.id === res.owner_account);
   return (
     <div style={{ ...style, padding: "0 8px 10px 8px", overflow: "hidden" }} key={`acard-${res.id}`}>
       <Card className="h-full overflow-hidden rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 hover:border-[hsl(var(--accent-1)/0.3)] hover:bg-[hsl(var(--accent-1)/0.03)] hover:shadow-md hover:shadow-[color:hsl(var(--accent-1)/0.05)] transition-all py-0 gap-0">
@@ -75,7 +73,7 @@ const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button type="button" title={`${res.owner_name} (${res.owner_account})`} aria-label={`${res.owner_name} (${res.owner_account})`} className="flex items-center gap-1.5 hover:opacity-80 transition-opacity cursor-pointer min-w-0">
-                    <Avatar size={14} name={res.owner_name} extra="offer-owner" expression={AVATAR_EXPRESSION as any} />
+                    <Avatar size={14} name={res.owner_name} extra="offer-owner" expression={AVATAR_EXPRESSION} />
                     <span className="whitespace-nowrap truncate">{res.owner_name}</span>
                     <span className="text-muted-foreground/50 text-[10px] flex-shrink-0 hidden sm:inline">({res.owner_account})</span>
                   </button>
@@ -110,7 +108,7 @@ const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, 
               <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70 mb-0.5">{t("CreditBorrow:common.accepting")}</div>
               <div className="font-mono text-xs tabular-nums text-foreground/85 leading-snug break-words min-h-[2.75em] max-h-[2.75em] overflow-hidden">
                 {visibleCollateral ? (<>
-                  {visibleCollateral.map((x, idx) => { const a = assetBySymbol ? assetBySymbol.get(x) : assets.find((y: any) => y.symbol === x); const hasBal = a && (balanceSet ? balanceSet.has(a.id) : balanceAssetIDs && balanceAssetIDs.includes(a.id)); return (<span key={`${x}-${idx}`} className={cn("inline", hasBal ? "font-semibold text-foreground" : "text-muted-foreground/60")}>{x}{idx < visibleCollateral.length - 1 || hiddenCollateralCount > 0 ? ", " : ""}</span>); })}
+                  {visibleCollateral.map((x, idx) => { const a = assetBySymbol ? assetBySymbol.get(x) : assets.find((y) => y.symbol === x); const hasBal = a && (balanceSet ? balanceSet.has(a.id) : balanceAssetIDs && balanceAssetIDs.includes(a.id)); return (<span key={`${x}-${idx}`} className={cn("inline", hasBal ? "font-semibold text-foreground" : "text-muted-foreground/60")}>{x}{idx < visibleCollateral.length - 1 || hiddenCollateralCount > 0 ? ", " : ""}</span>); })}
                   {hiddenCollateralCount > 0 && (
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
@@ -141,28 +139,28 @@ const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, 
   );
 });
 
-const CreditBorrowBalanceRow = memo(function CreditBorrowBalanceRow({ index, style, compatibleOffers, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: any) {
+const CreditBorrowBalanceRow = memo(function CreditBorrowBalanceRow({ index, style, compatibleOffers, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: BalanceRowProps) {
   const res = compatibleOffers[index];
   if (!res) return null;
-  const foundAsset = assetById ? assetById.get(res.asset_type) : assets.find((x: any) => x.id === res.asset_type);
+  const foundAsset = assetById ? assetById.get(res.asset_type) : assets.find((x) => x.id === res.asset_type);
   if (!foundAsset) return null;
   return <CreditBorrowCommonRow style={style} res={res} foundAsset={foundAsset} assets={assets} balanceAssetIDs={balanceAssetIDs} t={t} usr={usr} favouriteUsers={favouriteUsers} chainUserBlockList={chainUserBlockList} setBlockTarget={setBlockTarget} setBlockConfirmOpen={setBlockConfirmOpen} assetById={assetById} assetBySymbol={assetBySymbol} balanceSet={balanceSet} favouriteSet={favouriteSet} blockSet={blockSet} />;
 });
-const CreditBorrowOfferRow = memo(function CreditBorrowOfferRow({ index, style, offers, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: any) {
+const CreditBorrowOfferRow = memo(function CreditBorrowOfferRow({ index, style, offers, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: OfferRowProps) {
   const res = offers[index];
   if (!res) return null;
-  const foundAsset = assetById ? assetById.get(res.asset_type) : assets.find((x: any) => x.id === res.asset_type);
+  const foundAsset = assetById ? assetById.get(res.asset_type) : assets.find((x) => x.id === res.asset_type);
   if (!foundAsset) return null;
   return <CreditBorrowCommonRow style={style} res={res} foundAsset={foundAsset} assets={assets} balanceAssetIDs={balanceAssetIDs} t={t} usr={usr} favouriteUsers={favouriteUsers} chainUserBlockList={chainUserBlockList} setBlockTarget={setBlockTarget} setBlockConfirmOpen={setBlockConfirmOpen} assetById={assetById} assetBySymbol={assetBySymbol} balanceSet={balanceSet} favouriteSet={favouriteSet} blockSet={blockSet} />;
 });
-const CreditBorrowSearchRow = memo(function CreditBorrowSearchRow({ index, style, thisResult, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: any) {
-  const res = thisResult[index]?.item;
+const CreditBorrowSearchRow = memo(function CreditBorrowSearchRow({ index, style, thisResult, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }: SearchRowProps) {
+  const res = thisResult![index]?.item;
   if (!res) return null;
-  const foundAsset = assetById ? assetById.get(res.asset_type) : assets.find((x: any) => x.id === res.asset_type);
+  const foundAsset = assetById ? assetById.get(res.asset_type) : assets.find((x) => x.id === res.asset_type);
   if (!foundAsset) return null;
   return <CreditBorrowCommonRow style={style} res={res} foundAsset={foundAsset} assets={assets} balanceAssetIDs={balanceAssetIDs} t={t} usr={usr} favouriteUsers={favouriteUsers} chainUserBlockList={chainUserBlockList} setBlockTarget={setBlockTarget} setBlockConfirmOpen={setBlockConfirmOpen} assetById={assetById} assetBySymbol={assetBySymbol} balanceSet={balanceSet} favouriteSet={favouriteSet} blockSet={blockSet} />;
 });
-import Fuse from "fuse.js";
+import Fuse, { type FuseResult } from "fuse.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { useStore } from "@nanostores/react";
@@ -232,11 +230,15 @@ import {
 
 import { Avatar } from "./Avatar.tsx";
 
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 import { createCreditOfferStore } from "@/nanoeffects/CreditOffers.ts";
 import {
   useChainObjectsLive,
   useAccountBalancesLive,
+  type LiveAccountBalance,
 } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import { useInitCache } from "@/nanoeffects/Init.ts";
@@ -255,9 +257,122 @@ import {
 } from "@/stores/favourites.ts";
 
 import { humanReadableFloat, debounce } from "@/lib/common.ts";
+import type { CreditOffer } from "@/types/chain";
+
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+type Blocklist = ReturnType<typeof $blockList.get>;
+type UserBlock = ReturnType<typeof $userBlockList.get>[string][number];
+type FavouriteUser = ReturnType<typeof $favouriteUsers.get>[string][number];
+
+/** `1.3.x` asset as cached in the collections or resolved live. */
+interface CreditAsset {
+  id: string;
+  symbol?: string;
+  precision?: number;
+  issuer?: string;
+}
+
+type CreditOfferWithOwner = CreditOffer & { owner_name: string };
+
+interface AdjustedOffer extends CreditOfferWithOwner {
+  collateral_symbols?: (string | undefined)[];
+  offer_symbols?: (string | undefined)[];
+}
+
+interface BlockTarget {
+  name: string;
+  id: string;
+}
+
+interface OfferControls {
+  sort: string;
+  lender: string;
+  asset: string;
+}
+
+interface FilterOption {
+  value: string;
+  label: string;
+}
+
+interface ListRowProps {
+  index: number;
+  style: React.CSSProperties;
+}
+
+interface LegacyListProps<RowProps extends object> {
+  height?: number | string;
+  width?: number | string;
+  rowComponent: React.ComponentType<
+    RowProps & { index: number; style: React.CSSProperties }
+  >;
+  rowCount: number;
+  rowHeight: number | string | ((index: number, props: RowProps) => number);
+  rowProps: RowProps;
+}
+
+// react-window v2 types are stricter than the v1-style usage here
+type LegacyListComponent = <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement | null;
+
+const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+
+interface CreditRowBaseProps {
+  assets: CreditAsset[];
+  t: Translator;
+  usr: User;
+  favouriteUsers: FavouriteUser[];
+  chainUserBlockList: UserBlock[];
+  setBlockTarget: (target: BlockTarget | null) => void;
+  setBlockConfirmOpen: (open: boolean) => void;
+  balanceAssetIDs: string[];
+  assetById: Map<string, CreditAsset>;
+  assetBySymbol: Map<string, CreditAsset>;
+  balanceSet: Set<string>;
+  favouriteSet: Set<string>;
+  blockSet: Set<string>;
+}
+
+interface OfferRowProps extends CreditRowBaseProps, ListRowProps {
+  offers: CreditOfferWithOwner[];
+}
+
+interface BalanceRowProps extends CreditRowBaseProps, ListRowProps {
+  compatibleOffers: CreditOfferWithOwner[];
+}
+
+interface SearchRowProps extends CreditRowBaseProps, ListRowProps {
+  thisResult: FuseResult<AdjustedOffer>[] | undefined;
+}
+
+interface CommonRowProps {
+  style: React.CSSProperties;
+  res: CreditOfferWithOwner;
+  foundAsset: CreditAsset;
+  assets: CreditAsset[];
+  balanceAssetIDs: string[];
+  t: Translator;
+  usr: User;
+  favouriteUsers: FavouriteUser[];
+  chainUserBlockList: UserBlock[];
+  setBlockTarget: (target: BlockTarget | null) => void;
+  setBlockConfirmOpen: (open: boolean) => void;
+  assetById: Map<string, CreditAsset>;
+  assetBySymbol: Map<string, CreditAsset>;
+  balanceSet: Set<string>;
+  favouriteSet: Set<string>;
+  blockSet: Set<string>;
+}
+
+interface CreditBorrowProps {
+  _assetsBTS?: CreditAsset[];
+  _assetsTEST?: CreditAsset[];
+}
 
 // @lat: [[ui-components#DeFi components]]
-function hoursTillExpiration(expirationTime: any) {
+function hoursTillExpiration(expirationTime: string | number | Date) {
   var expirationDate = new Date(expirationTime);
   var currentDate = new Date();
   var difference = expirationDate.getTime() - currentDate.getTime();
@@ -266,7 +381,12 @@ function hoursTillExpiration(expirationTime: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function applyOfferFiltersAndSort(list: any, controls: any, normalizedAmount: any, offerIdNumber: any) {
+function applyOfferFiltersAndSort(
+  list: CreditOfferWithOwner[],
+  controls: OfferControls,
+  normalizedAmount: (offer: CreditOfferWithOwner) => number,
+  offerIdNumber: (offer: CreditOfferWithOwner) => number
+) {
   if (!list || !list.length) return [];
   let result = [...list];
 
@@ -314,7 +434,17 @@ function applyOfferFiltersAndSort(list: any, controls: any, normalizedAmount: an
   return result;
 }
 
-const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, onChange, onClear, hasActiveFilters, lenderOptions, borrowAssetOptions, t }: any) {
+interface FilterRowProps {
+  controls: OfferControls;
+  onChange: React.Dispatch<React.SetStateAction<OfferControls>>;
+  onClear: () => void;
+  hasActiveFilters: boolean;
+  lenderOptions: FilterOption[];
+  borrowAssetOptions: FilterOption[];
+  t: Translator;
+}
+
+const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, onChange, onClear, hasActiveFilters, lenderOptions, borrowAssetOptions, t }: FilterRowProps) {
   return (
     <div className="mb-3 flex flex-wrap items-end gap-2 px-1">
       <div className="flex min-w-[150px] flex-1 flex-col gap-1">
@@ -324,7 +454,7 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
         <Select
           value={controls.lender}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, lender: v }))
+            onChange((prev) => ({ ...prev, lender: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -332,7 +462,7 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("CreditBorrow:card.filterAll")}</SelectItem>
-            {lenderOptions.map((opt: any) => (
+            {lenderOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
               </SelectItem>
@@ -347,7 +477,7 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
         <Select
           value={controls.asset}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, asset: v }))
+            onChange((prev) => ({ ...prev, asset: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -355,7 +485,7 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">{t("CreditBorrow:card.filterAll")}</SelectItem>
-            {borrowAssetOptions.map((opt: any) => (
+            {borrowAssetOptions.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
               </SelectItem>
@@ -370,7 +500,7 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
         <Select
           value={controls.sort}
           onValueChange={(v) =>
-            onChange((prev: any) => ({ ...prev, sort: v }))
+            onChange((prev) => ({ ...prev, sort: v }))
           }
         >
           <SelectTrigger className="border-[hsl(var(--accent-1)/0.2)] bg-card/60 focus:ring-[hsl(var(--accent-1)/0.4)]">
@@ -404,20 +534,20 @@ const CreditBorrowFilterRow = memo(function CreditBorrowFilterRow({ controls, on
 });
 
 // @lat: [[ui-components#DeFi components]]
-const isValid = (str: any) => /^[a-zA-Z0-9.-]+$/.test(str);
+const isValid = (str: string) => /^[a-zA-Z0-9.-]+$/.test(str);
 
 // @lat: [[ui-components#DeFi components]]
-export default function CreditBorrow(properties: any) {
+export default function CreditBorrow(properties: CreditBorrowProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as Blocklist
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -425,7 +555,7 @@ export default function CreditBorrow(properties: any) {
   const userBlockList = useSyncExternalStore(
     $userBlockList.subscribe,
     $userBlockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $userBlockList.get>
   );
   const chainUserBlockList = useMemo(() => {
     if (!userBlockList) return [];
@@ -443,17 +573,17 @@ export default function CreditBorrow(properties: any) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const assets = useMemo(() => {
+  const assets = useMemo((): CreditAsset[] => {
     if (_chain && (_assetsBTS || _assetsTEST)) {
-      return _chain === "bitshares" ? _assetsBTS : _assetsTEST;
+      return _chain === "bitshares" ? _assetsBTS as CreditAsset[] : _assetsTEST as CreditAsset[];
     }
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const [allOffers, setAllOffers] = useState<any[]>([]);
+  const [allOffers, setAllOffers] = useState<CreditOfferWithOwner[]>([]);
   const [showExpired, setShowExpired] = useState(false);
   const [blockConfirmOpen, setBlockConfirmOpen] = useState(false);
-  const [blockTarget, setBlockTarget] = useState<any>(null);
+  const [blockTarget, setBlockTarget] = useState<BlockTarget | null>(null);
   const [isDesktop, setIsDesktop] = useState(
     typeof window !== "undefined" ? window.innerWidth >= 768 : false
   );
@@ -466,12 +596,12 @@ export default function CreditBorrow(properties: any) {
 
   useEffect(() => {
     let cancelled = false;
-    const creditOfferStore = createCreditOfferStore([
+    const creditOfferStore = createCreditOfferStore<CreditOfferWithOwner[]>([
       _chain,
       currentNodeUrl || "",
     ]);
 
-    const unsub = creditOfferStore.subscribe(({data, error, loading}: any) => {
+    const unsub = creditOfferStore.subscribe(({data, error, loading}) => {
       if (cancelled) return;
       if (data && !error && !loading) {
         setAllOffers(data);
@@ -506,7 +636,7 @@ export default function CreditBorrow(properties: any) {
       if (chainUserBlockList && chainUserBlockList.length) {
         currentOffers = currentOffers.filter(
           (offer) =>
-            !chainUserBlockList.some((u: any) => u.id === offer.owner_account)
+            !chainUserBlockList.some((u) => u.id === offer.owner_account)
         );
       }
 
@@ -540,22 +670,22 @@ export default function CreditBorrow(properties: any) {
     );
     return ids
       .map((id) => {
-        const found = (assets ?? []).find((a: any) => a.id === id);
+        const found = (assets ?? []).find((a) => a.id === id);
         return { value: id, label: found ? `${found.symbol} (${id})` : id };
       })
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [offers, assets]);
 
   const normalizedAmount = useCallback(
-    (offer: any) => {
-      const found = (assets ?? []).find((a: any) => a.id === offer.asset_type);
+    (offer: CreditOfferWithOwner) => {
+      const found = (assets ?? []).find((a) => a.id === offer.asset_type);
       const precision = found?.precision ?? 5;
-      return offer.current_balance / Math.pow(10, precision);
+      return (offer.current_balance as number) / Math.pow(10, precision);
     },
     [assets]
   );
 
-  const offerIdNumber = useCallback((offer: any) => {
+  const offerIdNumber = useCallback((offer: CreditOfferWithOwner) => {
     const parts = (offer.id ?? "").split(".");
     const num = parseInt(parts[2] ?? parts[parts.length - 1] ?? "0", 10);
     return Number.isNaN(num) ? 0 : num;
@@ -588,29 +718,30 @@ export default function CreditBorrow(properties: any) {
 
   const [activeTab, setActiveTab] = useState("allOffers");
   const [activeSearch, setActiveSearch] = useState("borrow");
-  const [thisInput, setThisInput] = useState<any>();
-  const [thisResult, setThisResult] = useState<any>();
+  const [thisInput, setThisInput] = useState<string>();
+  const [thisResult, setThisResult] = useState<FuseResult<AdjustedOffer>[]>();
 
-  const [usrBalances, setUsrBalances] = useState<any>();
-  const [balanceAssetIDs, setBalanceAssetIDs] = useState<any[]>([]);
-  const assetIdSet = useMemo(() => new Set((assets || []).map((x: any) => x.id)), [assets]);
+  const [usrBalances, setUsrBalances] =
+    useState<AccountBalanceAmount[] | LiveAccountBalance[]>();
+  const [balanceAssetIDs, setBalanceAssetIDs] = useState<string[]>([]);
+  const assetIdSet = useMemo(() => new Set((assets || []).map((x) => x.id)), [assets]);
   useEffect(() => {
     if (!(usr && usr.id)) return;
     let cancelled = false;
-    const userBalancesStore = createUserBalancesStore([
+    const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
       usr.chain,
       usr.id,
       currentNodeUrl || "",
     ]);
 
-    const unsub = userBalancesStore.subscribe(({data, error, loading}: any) => {
+    const unsub = userBalancesStore.subscribe(({data, error, loading}) => {
       if (cancelled) return;
       if (data && !error && !loading) {
-        const filteredData = data.filter((balance: any) =>
+        const filteredData = data.filter((balance) =>
           assetIdSet.has(balance.asset_id)
         );
 
-        setBalanceAssetIDs(filteredData.map((x: any) => x.asset_id));
+        setBalanceAssetIDs(filteredData.map((x) => x.asset_id));
         setUsrBalances(filteredData);
       }
     });
@@ -672,12 +803,12 @@ export default function CreditBorrow(properties: any) {
     if (!offers || !balanceAssetIDs) return [];
     const held = new Set(balanceAssetIDs);
     return offers.filter((offer) => {
-      return offer.acceptable_collateral.some((x: any) => held.has(x[0]));
+      return offer.acceptable_collateral.some((x) => held.has(x[0]));
     });
   }, [offers, balanceAssetIDs]);
 
   const assetByIdForSearch = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, CreditAsset>();
     for (const a of assets || []) m.set(a.id, a);
     return m;
   }, [assets]);
@@ -687,17 +818,17 @@ export default function CreditBorrow(properties: any) {
       return;
     }
 
-    const adjustedOffers = [];
+    const adjustedOffers: AdjustedOffer[] = [];
     for (let i = 0; i < offers.length; i++) {
       const offer = offers[i];
       if (!offer) {
         continue;
       }
-      const copy = { ...offer };
+      const copy: AdjustedOffer = { ...offer };
       if (copy.acceptable_collateral) {
         copy.collateral_symbols = copy.acceptable_collateral
-          .map((asset: any) => assetByIdForSearch.get(asset[0])?.symbol)
-          .filter((x: any) => x);
+          .map((asset) => assetByIdForSearch.get(asset[0])?.symbol)
+          .filter((x) => x);
       }
       copy.offer_symbols = [
         assetByIdForSearch.get(copy.asset_type)?.symbol,
@@ -705,7 +836,7 @@ export default function CreditBorrow(properties: any) {
       adjustedOffers.push(copy);
     }
 
-    let keys: any[] = [];
+    let keys: string[] = [];
     if (activeSearch === "borrow") {
       keys = ["offer_symbols"];
     } else if (activeSearch === "collateral") {
@@ -807,7 +938,7 @@ export default function CreditBorrow(properties: any) {
   const displayedSearchResult = useMemo(() => {
     if (!thisResult || !thisResult.length) return thisResult;
     // Filter Fuse hits by shared lender/asset controls
-    let filtered = thisResult.filter(({ item }: any) => {
+    let filtered = thisResult.filter(({ item }) => {
       if (!item) return false;
       if (offerControls.lender !== "all" && item.owner_account !== offerControls.lender) return false;
       if (offerControls.asset !== "all" && item.asset_type !== offerControls.asset) return false;
@@ -815,7 +946,7 @@ export default function CreditBorrow(properties: any) {
     });
     // Apply shared sort; when sort is "none" keep Fuse relevance order
     if (offerControls.sort === "none") return filtered;
-    const items = filtered.map((r: any) => r.item);
+    const items = filtered.map((r) => r.item);
     const sortedItems = applyOfferFiltersAndSort(
       items,
       { ...offerControls, lender: "all", asset: "all" },
@@ -827,28 +958,28 @@ export default function CreditBorrow(properties: any) {
   }, [thisResult, offerControls, normalizedAmount, offerIdNumber]);
 
   const assetById = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, CreditAsset>();
     for (const a of assets || []) if (a?.id) m.set(a.id, a);
     return m;
   }, [assets]);
   const assetBySymbol = useMemo(() => {
-    const m = new Map();
+    const m = new Map<string, CreditAsset>();
     for (const a of assets || []) if (a?.symbol) m.set(a.symbol, a);
     return m;
   }, [assets]);
   const balanceSet = useMemo(() => new Set(balanceAssetIDs || []), [balanceAssetIDs]);
   const favouriteSet = useMemo(() => new Set((favouriteUsers || []).map((u) => u.id)), [favouriteUsers]);
-  const blockSet = useMemo(() => new Set((chainUserBlockList || []).map((u: any) => u.id)), [chainUserBlockList]);
+  const blockSet = useMemo(() => new Set((chainUserBlockList || []).map((u) => u.id)), [chainUserBlockList]);
 
   const creditBorrowCommonProps = useMemo(() => ({ assets, t, usr, favouriteUsers, chainUserBlockList, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }), [assets, t, usr, favouriteUsers, chainUserBlockList, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet]);
   const offerRowProps = useMemo(() => ({ offers: displayedOffers, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }), [displayedOffers, assets, t, usr, favouriteUsers, chainUserBlockList, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet]);
   const balanceRowProps = useMemo(() => ({ compatibleOffers: displayedCompatibleOffers, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }), [displayedCompatibleOffers, assets, t, usr, favouriteUsers, chainUserBlockList, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet]);
   const searchRowProps = useMemo(() => ({ thisResult: displayedSearchResult, assets, t, usr, favouriteUsers, chainUserBlockList, setBlockTarget, setBlockConfirmOpen, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet }), [displayedSearchResult, assets, t, usr, favouriteUsers, chainUserBlockList, balanceAssetIDs, assetById, assetBySymbol, balanceSet, favouriteSet, blockSet]);
 
-  const [thisSearchInput, setThisSearchInput] = useState<any>();
+  const [thisSearchInput, setThisSearchInput] = useState<string>();
 
   const debouncedSetSearchInput = useCallback(
-    debounce((event: any) => {
+    debounce((event: React.ChangeEvent<HTMLInputElement>) => {
       const value = event.target.value;
       setThisInput(value);
       if (typeof window !== "undefined") {

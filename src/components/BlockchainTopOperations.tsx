@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useSyncExternalStore } from "react";
+import type { RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
 import { useStore } from "@nanostores/react";
 import { TinyColor } from "@ctrl/tinycolor";
 import { List } from "react-window";
@@ -22,6 +24,29 @@ import { Spinner } from "@/components/ui/spinner";
 import { $currentUser } from "@/stores/users.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopOperationsStore } from "@/nanoeffects/TopOperations.ts";
+import type { getTopOperations } from "@/nanoeffects/TopOperations.ts";
+
+/** One aggregated operation type, as returned by [[TopOperations#getTopOperations]]. */
+type TopOperation = Awaited<ReturnType<typeof getTopOperations>>[number];
+
+interface PieDatum {
+  name: string;
+  value: number;
+  percentage: number;
+  key: string;
+}
+
+interface TopOperationsRowData {
+  operations?: TopOperation[];
+  t?: TFunction;
+}
+
+interface TopOperationsRowProps {
+  operations: TopOperation[];
+  t: TFunction;
+  /** Legacy react-window v1-style fallback bag; v2 passes these via rowProps. */
+  data?: TopOperationsRowData;
+}
 
 // Minimum hue separation (degrees) between pie slices, so chunks stay visually
 // distinct even when a theme sets primary/secondary/tertiary to near-identical
@@ -30,7 +55,7 @@ import { createTopOperationsStore } from "@/nanoeffects/TopOperations.ts";
 const PIE_MIN_HUE_SEP = 30;
 
 // @lat: [[ui-components#Blockchain overview components]]
-function pieHueDistance(a: any, b: any) {
+function pieHueDistance(a: number, b: number): number {
   const d = Math.abs(a - b) % 360;
   return d > 180 ? 360 - d : d;
 }
@@ -38,7 +63,7 @@ function pieHueDistance(a: any, b: any) {
 // @lat: [[ui-components#Blockchain overview components]]
 // Keep the theme's hue but enforce vivid saturation + mode-appropriate
 // lightness, so slices stay legible on both light and dark cards.
-function normalizePieColor(hex: any, isDark: any) {
+function normalizePieColor(hex: string, isDark: boolean): TinyColor {
   const tc = new TinyColor(hex);
   if (!tc.isValid) {
     return new TinyColor(isDark ? "#38bdf8" : "#0284c7");
@@ -53,10 +78,10 @@ function normalizePieColor(hex: any, isDark: any) {
 // which cycle through many distinct hues), and any overflow beyond the roles
 // is generated via golden-angle rotation from the page primary. The result is
 // deterministic: same theme + mode + count always yields the same colors.
-function buildDistinctPiePalette(roleHexes: any, isDark: any, count: any) {
-  const norm360 = (h: any) => ((h % 360) + 360) % 360;
-  const picked: any[] = [];
-  const pushSeparated = (tc: any) => {
+function buildDistinctPiePalette(roleHexes: string[], isDark: boolean, count: number): string[] {
+  const norm360 = (h: number) => ((h % 360) + 360) % 360;
+  const picked: TinyColor[] = [];
+  const pushSeparated = (tc: TinyColor) => {
     // Try hue rotations; keep the clash-free candidate when one exists,
     // otherwise the rotation maximizing distance to its nearest neighbour
     // (best effort once the wheel fills up with many slices).
@@ -115,14 +140,14 @@ function useIsDark() {
 }
 
 // @lat: [[ui-components#Blockchain overview components]]
-const Row = ({ index, style, operations, t, data }: any) => {
+const Row = ({ index, style, operations, t, data }: RowComponentProps<TopOperationsRowProps>) => {
   // react-window v2 spreads rowProps directly, but be defensive: support both {operations,t} and {data:{operations,t}}
   const ops = operations ?? data?.operations;
   const tr = t ?? data?.t;
   const op = ops?.[index];
   if (!op) return null;
   const displayName = op.method
-    ? (tr ?? ((k: any, opts: any) => opts?.defaultValue ?? k))(`Activity:${op.method}.method`, { defaultValue: op.fallbackName })
+    ? (tr ?? ((k: string, opts?: { defaultValue?: string }) => opts?.defaultValue ?? k))(`Activity:${op.method}.method`, { defaultValue: op.fallbackName })
     : op.fallbackName;
   return (
     <div
@@ -151,7 +176,7 @@ export default function BlockchainTopOperations() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const _chain = usr && usr.chain ? usr.chain : "bitshares";
@@ -159,7 +184,7 @@ export default function BlockchainTopOperations() {
   useInitCache(_chain, []);
 
   const [refreshCounter, setRefreshCounter] = useState(0);
-  const [operations, setOperations] = useState<any[]>([]);
+  const [operations, setOperations] = useState<TopOperation[]>([]);
   const [loading, setLoading] = useState(false);
   const isDark = useIsDark();
   // Subscribe so the palette rebuilds live when the theme/page theme changes.
@@ -168,7 +193,7 @@ export default function BlockchainTopOperations() {
 
   const pieData = useMemo(() => {
     if (!operations || !operations.length) return [];
-    const major = [];
+    const major: PieDatum[] = [];
     let otherCount = 0;
     let otherPerc = 0;
     for (const op of operations) {
@@ -221,11 +246,11 @@ export default function BlockchainTopOperations() {
 
   useEffect(() => {
     if (isTestnet) return;
-    const store = createTopOperationsStore([30]);
+    const store = createTopOperationsStore<TopOperation[]>([30]);
     const unsub = store.subscribe(({ data, error, loading }) => {
       setLoading(Boolean(loading));
       if (data && !error && !loading) {
-        setOperations(data as any);
+        setOperations(data);
       } else if (!loading && error) {
         setOperations([]);
       }
@@ -410,7 +435,7 @@ export default function BlockchainTopOperations() {
                       </Pie>
                       <Tooltip
                         formatter={(value, name, props) => {
-                          const pct = props?.payload?.percentage;
+                          const pct = props?.payload?.percentage as number | undefined;
                           return [`${Number(value).toLocaleString()} (${pct != null ? pct.toFixed(1) : "?"}%)`, name];
                         }}
                         contentStyle={{

@@ -50,6 +50,16 @@ const FORUM_EXTRA_COMMANDS = [commands.fullscreen];
  * side split) and the preview pane underneath reuses the exact hardened
  * reader pipeline, so authors see byte-for-byte what readers get.
  */
+interface ForumEditorProps {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  dark?: boolean;
+  disabled?: boolean;
+  minHeight?: number;
+  previewBelow?: boolean;
+}
+
 function ForumEditor({
   value,
   onChange,
@@ -58,7 +68,7 @@ function ForumEditor({
   disabled,
   minHeight = 180,
   previewBelow = true,
-}: any) {
+}: ForumEditorProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const textareaProps = useMemo(
     () => ({ placeholder, disabled }),

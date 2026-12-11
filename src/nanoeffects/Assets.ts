@@ -3,7 +3,46 @@ import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 
 import { humanReadableFloat } from "@/lib/common";
+import type { Asset, ChainObject } from "@/types/chain";
 import { getObjects } from "./src/common";
+import type { ChainApi, ChainConfigMap } from "./src/common";
+
+/**
+ * Pool entry as stored in the content collection / passed in by callers
+ * (`poolSchema` in content.config.ts), plus the display fields this module
+ * attaches.
+ */
+interface PoolEntry {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+  asset_a_precision?: number;
+  asset_b_precision?: number;
+  readable_balance_a?: string;
+  readable_balance_b?: string;
+  share_asset_details?: Asset | undefined;
+}
+
+/** Reshaped pool payload returned by `createPoolAssetStore`. */
+interface PoolAssetResult {
+  foundPool: PoolEntry;
+  poolAsset: Asset | undefined;
+  assetA: ChainObject | undefined;
+  assetB: ChainObject | undefined;
+  assetADetails: ChainObject | undefined;
+  assetBDetails: ChainObject | undefined;
+  foundPoolDetails: ChainObject | undefined;
+  bitassetA?: ChainObject;
+  bitassetB?: ChainObject;
+}
 
 /**
  * Retrieving a single asset
@@ -16,9 +55,9 @@ const [createAssetFromSymbolStore] = nanoquery({
 
     const node = args[2]
       ? (args[2] as string)
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -32,11 +71,11 @@ const [createAssetFromSymbolStore] = nanoquery({
       return;
     }
 
-    let assetID;
+    let assetID: string | undefined;
     try {
       assetID = await currentAPI
         .db_api()
-        .exec("get_asset_id_from_string", [symbol]);
+        .exec<string>("get_asset_id_from_string", [symbol]);
     } catch (error) {
       console.log({ error });
     }
@@ -47,9 +86,9 @@ const [createAssetFromSymbolStore] = nanoquery({
       return;
     }
 
-    let assetData;
+    let assetData: Asset[];
     try {
-      assetData = await getObjects(chain, [assetID], null, currentAPI);
+      assetData = await getObjects<Asset>(chain, [assetID], null, currentAPI);
     } catch (error) {
       console.log({ error });
       return;
@@ -62,14 +101,14 @@ const [createAssetFromSymbolStore] = nanoquery({
       return;
     }
 
-    let objectIDs = [result.id.replace("1.3.", "2.3.")];
+    let objectIDs: string[] = [result.id.replace("1.3.", "2.3.")];
     if (result.bitasset_data_id) {
       objectIDs.push(result.bitasset_data_id);
     }
 
-    let extraData;
+    let extraData: ChainObject[];
     try {
-      extraData = await getObjects(chain, objectIDs, null, currentAPI);
+      extraData = await getObjects<ChainObject>(chain, objectIDs, null, currentAPI);
     } catch (error) {
       console.log({ error });
       return;
@@ -84,15 +123,15 @@ const [createAssetFromSymbolStore] = nanoquery({
 const [createPoolAssetStore] = nanoquery({
   fetcher: async (...args: unknown[]) => {
     const chain = args[0] as string;
-    const pools = JSON.parse(args[1] as string); // string -> any[]
-    const assets = JSON.parse(args[2] as string); // string -> any[]
+    const pools: PoolEntry[] = JSON.parse(args[1] as string);
+    const assets: Asset[] = JSON.parse(args[2] as string);
     const poolId = args[3] as string;
 
     const node = args[4]
       ? (args[4] as string)
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -106,10 +145,10 @@ const [createPoolAssetStore] = nanoquery({
       return;
     }
 
-    let foundPool = pools.find((x: any) => x.id === poolId);
-    let poolAsset = assets.find((x: any) => x.id === foundPool.share_asset_id);
-    let assetA = assets.find((x: any) => x.id === foundPool.asset_a_id);
-    let assetB = assets.find((x: any) => x.id === foundPool.asset_b_id);
+    let foundPool = pools.find((x) => x.id === poolId)!;
+    let poolAsset = assets.find((x) => x.id === foundPool.share_asset_id);
+    let assetA = assets.find((x) => x.id === foundPool.asset_a_id)!;
+    let assetB = assets.find((x) => x.id === foundPool.asset_b_id)!;
 
     let _objects = [
       assetA ? assetA.id : foundPool.asset_a_id,
@@ -133,9 +172,9 @@ const [createPoolAssetStore] = nanoquery({
       _objects.push(assetB.bitasset_data_id);
     }
 
-    let retrievedData;
+    let retrievedData!: ChainObject[];
     try {
-      retrievedData = await getObjects(chain, _objects, null, currentAPI);
+      retrievedData = await getObjects<ChainObject>(chain, _objects, null, currentAPI);
     } catch (error) {
       console.log({ error });
     }
@@ -156,19 +195,19 @@ const [createPoolAssetStore] = nanoquery({
     foundPool["share_asset_symbol"] = foundPool.share_asset_symbol;
 
     foundPool["readable_balance_a"] = `${humanReadableFloat(
-      foundPool.balance_a,
+      foundPool.balance_a as number,
       assetA.precision
     )} ${assetA.symbol}`;
     foundPool["readable_balance_b"] = `${humanReadableFloat(
-      foundPool.balance_b,
+      foundPool.balance_b as number,
       assetB.precision
     )} ${assetB.symbol}`;
 
     foundPool["share_asset_details"] = assets.find(
-      (x: any) => x.id === foundPool.share_asset_id
+      (x) => x.id === foundPool.share_asset_id
     );
 
-    const poolResult: any = {
+    const poolResult: PoolAssetResult = {
       foundPool,
       poolAsset,
       assetA: retrievedData[0],

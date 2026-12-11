@@ -50,9 +50,13 @@ import {
   assetAmountRegex,
 } from "@/lib/common";
 
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
+import type { Account } from "@/types/chain";
 
 import { Avatar } from "./Avatar.tsx";
 import AccountSearch from "./AccountSearch.tsx";
@@ -66,10 +70,77 @@ import { ArrowRight, Send } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
+type User = ReturnType<typeof $currentUser.get>;
+
+/** Compressed market-search row (id, symbol, issuer name, precision). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Asset row from the `allAssets` content collection. */
+interface TransferAssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  bitasset_data_id?: string;
+}
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: { fee?: number; price_per_kbyte?: number };
+}
+
+interface TransferProps {
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  _assetsBTS?: TransferAssetSummary[];
+  _assetsTEST?: TransferAssetSummary[];
+  _globalParamsBTS?: FeeScheduleEntry[];
+  _globalParamsTEST?: FeeScheduleEntry[];
+  id?: string;
+  name?: string;
+}
+
+interface TransferFormValues {
+  account: string;
+  targetAccount: string;
+  targetAsset: string;
+  availableAmount: string;
+  transferAmount: string | number;
+  memoField: string;
+  networkFee: string;
+}
+
+/** Minimal account reference used by the target-account picker. */
+interface TargetAccount {
+  id: string;
+  name: string;
+}
+
+interface MemoPayload {
+  from: string;
+  to: string;
+  nonce: string;
+  message: string;
+}
+
+interface TransferOperation {
+  fee: { amount: number; asset_id: string };
+  from: string;
+  to: string;
+  amount: { amount: string; asset_id: string };
+  extensions: Record<string, never>;
+  memo?: MemoPayload;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-export default function Transfer(properties: any & { id?: any; name?: any }) {
+export default function Transfer(properties: TransferProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<TransferFormValues>({
     defaultValues: {
       account: "",
       targetAccount: "",
@@ -84,16 +155,16 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
 
   const [showDialog, setShowDialog] = useState(false);
 
-  const [senderUser, setSenderUser] = useState<any>();
-  const [targetUser, setTargetUser] = useState<any>();
-  const [selectedAsset, setSelectedAsset] = useState<any>();
-  const [transferAmount, setTransferAmount] = useState<any>(0);
-  const [memoContents, setMemoContents] = useState<any>();
+  const [senderUser, setSenderUser] = useState<boolean>();
+  const [targetUser, setTargetUser] = useState<TargetAccount>();
+  const [selectedAsset, setSelectedAsset] = useState<string>();
+  const [transferAmount, setTransferAmount] = useState<string | number>(0);
+  const [memoContents, setMemoContents] = useState<string>();
 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
 
   const {
@@ -114,9 +185,9 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const assets = useMemo(() => {
+  const assets = useMemo((): TransferAssetSummary[] => {
     if (_chain && (_assetsBTS || _assetsTEST)) {
-      return _chain === "bitshares" ? _assetsBTS : _assetsTEST;
+      return _chain === "bitshares" ? _assetsBTS as TransferAssetSummary[] : _assetsTEST as TransferAssetSummary[];
     }
     return [];
   }, [_assetsBTS, _assetsTEST, _chain]);
@@ -143,15 +214,16 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
 
   // bothUsers and foundAsset must be declared before the fee effect
   // otherwise they are referenced in the dependency array before initialization
-  const [bothUsers, setBothUsers] = useState<any>(false);
+  // The sentinel initial value `false` is pre-existing; it is never read as an array.
+  const [bothUsers, setBothUsers] = useState<Account[]>(false as unknown as Account[]);
   useEffect(() => {
     if (usr && usr.chain && currentNodeUrl && targetUser) {
-      const userStore = createObjectStore([
+      const userStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify([usr.id, targetUser.id]),
-        currentNodeUrl || null,
+        currentNodeUrl || null as unknown as string,
       ]);
-      userStore.subscribe(({data, error, loading}: any) => {
+      userStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setBothUsers(data);
         }
@@ -159,10 +231,10 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
     }
   }, [usr, currentNodeUrl, targetUser]);
 
-  const [foundAsset, setFoundAsset] = useState<any>();
+  const [foundAsset, setFoundAsset] = useState<TransferAssetSummary>();
   const found = useMemo(() => {
     if (selectedAsset) {
-      return assets.filter((asset: any) => asset.symbol === selectedAsset);
+      return assets.filter((asset) => asset.symbol === selectedAsset);
     }
     return [];
   }, [selectedAsset, assets]);
@@ -176,7 +248,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 0);
+      const foundFee = globalParams.find((x) => x.id === 0);
       if (foundFee && foundFee.data) {
         const baseFeeSat = foundFee.data.fee || 0;
         const pricePerKbyte = foundFee.data.price_per_kbyte || 0;
@@ -205,20 +277,20 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
   }, [globalParams, memoContents, targetUser, transferAmount, foundAsset, bothUsers, usr]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -231,17 +303,17 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
 
   const availableBalance = useMemo(() => {
     if (!foundAsset || !balances) return null;
-    const _balance = balances.find((x: any) => x.asset_id === foundAsset.id);
+    const _balance = balances.find((x) => x.asset_id === foundAsset.id);
     return _balance
-      ? humanReadableFloat(_balance.amount, foundAsset.precision)
+      ? humanReadableFloat(_balance.amount as unknown as number, foundAsset.precision)
       : "0";
   }, [foundAsset, balances]);
 
   const setMaxTransferAmount = () => {
-    if (availableBalance && parseFloat(availableBalance as any) > 0 && foundAsset) {
-      const formatted = String(parseFloat(availableBalance as any));
+    if (availableBalance && parseFloat(availableBalance as string) > 0 && foundAsset) {
+      const formatted = String(parseFloat(availableBalance as string));
       setTransferAmount(formatted);
-      form.setValue("transferAmount", formatted as any);
+      form.setValue("transferAmount", formatted);
     }
   };
  
@@ -270,7 +342,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
     const toName = params.get("to");
     if (toName && /^[a-zA-Z0-9.-]+$/.test(toName)) {
       accountSearch(usr.chain, toName, currentNodeUrl || null)
-        .then((acct: any) => {
+        .then((acct) => {
           if (acct && acct.id && acct.name) {
             setTargetUser({ id: acct.id, name: acct.name });
             form.setValue("targetAccount", acct.name);
@@ -285,7 +357,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
       return null;
     }
 
-    let _data = [
+    let _data: TransferOperation[] = [
       {
         fee: {
           amount: 0,
@@ -294,7 +366,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
         from: usr.id,
         to: targetUser.id,
         amount: {
-          amount: blockchainFloat(transferAmount, foundAsset.precision).toFixed(
+          amount: blockchainFloat(transferAmount as number, foundAsset.precision).toFixed(
             0
           ),
           asset_id: foundAsset.id,
@@ -304,7 +376,9 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
     ];
 
     if (memoContents && memoContents.length) {
-      (_data as any).memo = {
+      // Pre-existing quirk: the memo is attached to the operations array, not
+      // its single operation element. Kept as-is to preserve runtime behavior.
+      (_data as TransferOperation[] & { memo?: MemoPayload })["memo"] = {
         // clear-text until processed by beeteos!
         from: bothUsers[0].options.memo_key,
         to: bothUsers[1].options.memo_key,
@@ -551,7 +625,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
                               marketSearch={marketSearch}
                               type={null}
                               chain={usr && usr.chain ? usr.chain : "bitshares"}
-                              balances={balances}
+                              balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
                               initialMode="balances"
                               balancesOnly
                               triggerVariant="outline"
@@ -604,7 +678,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
                           {foundAsset &&
                           balances &&
                           !balances
-                            .map((x: any) => x.asset_id)
+                            .map((x) => x.asset_id)
                             .includes(foundAsset.id)
                             ? t("Transfer:noAssetInAccount", {
                                 username: usr.username,
@@ -648,9 +722,9 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
                           </div>
                           <Input
                             {...field}
-                            {...({ label: t("Transfer:amountToTransferLabel") } as any)}
+                            {...({ label: t("Transfer:amountToTransferLabel") } as React.ComponentProps<typeof Input> & { label?: string })}
                             value={transferAmount}
-                            placeholder={transferAmount}
+                            placeholder={transferAmount as string}
                             className="bg-card/40 border-border text-foreground placeholder:text-muted-foreground/60 mb-1 focus-visible:ring-[hsl(var(--accent-1)/0.5)]"
                             onChange={(event) => {
                               const input = event.target.value;
@@ -689,7 +763,7 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
                           <Textarea
                             {...field}
                             rows={6}
-                            {...({ label: t("Transfer:memoFieldLabel") } as any)}
+                            {...({ label: t("Transfer:memoFieldLabel") } as React.ComponentProps<typeof Textarea> & { label?: string })}
                             value={memoContents}
                             placeholder={memoContents}
                             className="bg-card/40 border-border text-foreground placeholder:text-muted-foreground/60 mb-1 focus-visible:ring-[hsl(var(--accent-1)/0.5)]"
@@ -769,12 +843,12 @@ export default function Transfer(properties: any & { id?: any; name?: any }) {
                   usrChain={usr.chain}
                   userID={usr.id}
                   dismissCallback={setShowDialog}
-                  key={`Sending${transferAmount}${selectedAsset}to${targetUser.name}from${usr.username}`}
+                  key={`Sending${transferAmount}${selectedAsset}to${targetUser!.name}from${usr.username}`}
                   headerText={t("Transfer:sendingHeader", {
                     amount: transferAmount,
-                    symbol: foundAsset.symbol,
-                    id: foundAsset.id,
-                    target: targetUser.name,
+                    symbol: foundAsset!.symbol,
+                    id: foundAsset!.id,
+                    target: targetUser!.name,
                     user: usr.username,
                   })}
                   trxJSON={operationJSON}

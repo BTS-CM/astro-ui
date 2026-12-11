@@ -14,19 +14,55 @@ import MarketPlaceholder from "./MarketPlaceholder";
 import { humanReadableFloat } from "@/lib/common";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { createAssetFromSymbolStore } from "@/nanoeffects/Assets.ts";
+import type { Asset, AssetBitassetData, AssetDynamicData, ChainObject } from "@/types/chain";
+
+/** One account-balance row (`get_account_balances`). */
+interface AssetBalance {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+/** Payload resolved by `createAssetFromSymbolStore`. */
+interface AssetFromSymbolResult {
+  assetData: Asset;
+  extra: ChainObject[];
+  assetID: string;
+}
+
+type MarketOwnProps = React.ComponentProps<typeof Market>;
+/** Fee-schedule entry as consumed by the market/trollbox fee widgets. */
+type FeeScheduleEntry = NonNullable<MarketOwnProps["_globalParamsBTS"]>[number];
+
+interface MarketOverlayProps {
+  _assetsBTS: NonNullable<MarketOwnProps["_assetsBTS"]>;
+  _assetsTEST: NonNullable<MarketOwnProps["_assetsTEST"]>;
+  _marketSearchBTS: NonNullable<MarketOwnProps["_marketSearchBTS"]>;
+  _marketSearchTEST: NonNullable<MarketOwnProps["_marketSearchTEST"]>;
+  _poolsBTS: NonNullable<MarketOwnProps["_poolsBTS"]>;
+  _poolsTEST: NonNullable<MarketOwnProps["_poolsTEST"]>;
+  _globalParamsBTS: NonNullable<MarketOwnProps["_globalParamsBTS"]>;
+  _globalParamsTEST: NonNullable<MarketOwnProps["_globalParamsTEST"]>;
+  /** Declared for call-site compatibility; not read here. */
+  filter?: unknown;
+  extra?: unknown;
+  assetData?: unknown;
+}
 
 // @lat: [[ui-components#Trading and market components]]
-export default function MarketOverlay(properties: any & { filter?: any; extra?: any; assetData?: any }) {
+export default function MarketOverlay(properties: MarketOverlayProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -58,7 +94,7 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
   }, [_assetsBTS, _assetsTEST, _chain]);
 
   const [balanceCounter, setBalanceCoutner] = useState(0);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AssetBalance[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (!(usr && usr.id && currentNodeUrl && assets && assets.length)) {
@@ -66,18 +102,18 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
         return;
       }
 
-      const userBalancesStore = createUserBalancesStore([
+      const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
         usr.chain,
         usr.id,
         currentNodeUrl || "",
       ]);
 
-      userBalancesStore.subscribe(({ data, error, loading }: any) => {
+      userBalancesStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
-          const filteredData = data.filter((balance: any) =>
-            assets.find((x: any) => x.id === balance.asset_id)
+          const filteredData = data.filter((balance) =>
+            assets.find((x) => x.id === balance.asset_id)
           );
-          setBalances(filteredData);
+          setBalances(filteredData as AssetBalance[]);
         }
       });
     }
@@ -92,7 +128,7 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
     return [];
   }, [_marketSearchBTS, _marketSearchTEST, _chain]);
 
-  const globalParams = useMemo(() => {
+  const globalParams = useMemo((): FeeScheduleEntry[] | { parameters?: FeeScheduleEntry[] } => {
     if (_chain && (_globalParamsBTS || _globalParamsTEST)) {
       return _chain === "bitshares" ? _globalParamsBTS : _globalParamsTEST;
     }
@@ -109,7 +145,7 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
       : [];
 
     if (paramsArray && paramsArray.length) {
-      const foundFee = paramsArray.find((x: any) => x.id === 1);
+      const foundFee = paramsArray.find((x) => x.id === 1);
       if (foundFee && foundFee.data && typeof foundFee.data.fee !== "undefined") {
         setLimitOrderFee(humanReadableFloat(foundFee.data.fee, 5));
       }
@@ -119,18 +155,18 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
   // End of init
 
   const searchSymbols = useMemo(
-    () => marketSearch.map((asset: any) => asset.s),
+    () => marketSearch.map((asset) => asset.s),
     [marketSearch]
   );
   const searchIds = useMemo(
-    () => marketSearch.map((asset: any) => asset.id),
+    () => marketSearch.map((asset) => asset.id),
     [marketSearch]
   );
 
-  const handleAssetAChange = (newAssetA: any) => {
+  const handleAssetAChange = (newAssetA: string) => {
     setAssetA(newAssetA);
   };
-  const handleAssetBChange = (newAssetA: any) => {
+  const handleAssetBChange = (newAssetA: string) => {
     setAssetB(newAssetA);
   };
 
@@ -139,8 +175,8 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
   const defaultAssetB = isTestnetChain ? "NFTEA.TESTNET" : "XBTSX.USDT";
   const defaultAssetAId = "1.3.0";
 
-  const [assetA, setAssetA] = useState<any>(null);
-  const [assetB, setAssetB] = useState<any>(null);
+  const [assetA, setAssetA] = useState<string | null>(null);
+  const [assetB, setAssetB] = useState<string | null>(null);
   useEffect(() => {
     async function parseUrlAssets() {
       const urlSearchParams = new URLSearchParams(window.location.search);
@@ -176,7 +212,7 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
 
         if (!finalAssetA) {
           const foundAssetA = marketSearch.find(
-            (asset: any) => asset.id === asset_a || asset.s === asset_a
+            (asset) => asset.id === asset_a || asset.s === asset_a
           );
           if (foundAssetA) {
             finalAssetA = foundAssetA.s;
@@ -199,7 +235,7 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
 
         if (!finalAssetB) {
           const foundAssetB = marketSearch.find(
-            (asset: any) => asset.id === asset_b || asset.s === asset_b
+            (asset) => asset.id === asset_b || asset.s === asset_b
           );
           if (foundAssetB) {
             finalAssetB = foundAssetB.s;
@@ -222,13 +258,13 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
     }
   }, [marketSearch, _chain]);
 
-  const [assetAData, setAssetAData] = useState<any>(null);
-  const [assetBData, setAssetBData] = useState<any>(null);
+  const [assetAData, setAssetAData] = useState<Asset | null>(null);
+  const [assetBData, setAssetBData] = useState<Asset | null>(null);
 
-  const [assetADetails, setAssetADetails] = useState<any>(null);
-  const [assetBDetails, setAssetBDetails] = useState<any>(null);
-  const [aBitassetData, setABitassetData] = useState<any>(null);
-  const [bBitassetData, setBBitassetData] = useState<any>(null);
+  const [assetADetails, setAssetADetails] = useState<AssetDynamicData | null>(null);
+  const [assetBDetails, setAssetBDetails] = useState<AssetDynamicData | null>(null);
+  const [aBitassetData, setABitassetData] = useState<AssetBitassetData | null>(null);
+  const [bBitassetData, setBBitassetData] = useState<AssetBitassetData | null>(null);
 
   function _resetA() {
     setAssetAData(null);
@@ -246,15 +282,15 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
     if (usr && usr.chain && assets && assets.length && assetA) {
       _resetA();
 
-      const assetSymbolStore = createAssetFromSymbolStore([usr.chain, assetA]);
-      assetSymbolStore.subscribe(({ data, error, loading }: any) => {
+      const assetSymbolStore = createAssetFromSymbolStore<AssetFromSymbolResult>([usr.chain, assetA]);
+      assetSymbolStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
           console.log("Retrieved asset A from API");
           const extra = data.extra;
           if (extra && extra.length) {
-            setAssetADetails(extra[0]);
+            setAssetADetails(extra[0] as AssetDynamicData);
             if (extra.length > 1) {
-              setABitassetData(extra[1]);
+              setABitassetData(extra[1] as AssetBitassetData);
             }
           }
           setAssetAData(data.assetData);
@@ -267,15 +303,15 @@ export default function MarketOverlay(properties: any & { filter?: any; extra?: 
     if (usr && usr.chain && assets && assets.length && assetB) {
       _resetB();
 
-      const assetSymbolStore = createAssetFromSymbolStore([usr.chain, assetB]);
-      assetSymbolStore.subscribe(({ data, error, loading }: any) => {
+      const assetSymbolStore = createAssetFromSymbolStore<AssetFromSymbolResult>([usr.chain, assetB]);
+      assetSymbolStore.subscribe(({ data, error, loading }) => {
         if (data && !error && !loading) {
           console.log("Retrieved asset B from API");
           const extra = data.extra;
           if (extra && extra.length) {
-            setAssetBDetails(extra[0]);
+            setAssetBDetails(extra[0] as AssetDynamicData);
             if (extra.length > 1) {
-              setBBitassetData(extra[1]);
+              setBBitassetData(extra[1] as AssetBitassetData);
             }
           }
           setAssetBData(data.assetData);

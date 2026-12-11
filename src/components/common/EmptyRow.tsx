@@ -3,8 +3,13 @@ import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
+interface EmptyRowProps {
+  title: string;
+  button?: React.ReactNode;
+}
+
 // @lat: [[ui-components#Shared widgets]]
-export default function EmptyRow(properties: any) {
+export default function EmptyRow(properties: EmptyRowProps) {
   return (
     <div className="col-span-1" key={properties.title.replaceAll(" ", "")}>
       <div className="grid grid-cols-10">

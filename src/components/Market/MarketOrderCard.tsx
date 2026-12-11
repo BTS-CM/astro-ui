@@ -22,11 +22,62 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-const ListAny: any = List;
+import type { TFunction } from "i18next";
+import type { Asset } from "@/types/chain";
 
-const MarketOrderRow = React.memo(function MarketOrderRow({ index, style, marketOrders, isBuy, assetA, assetB, assetAData, assetBData, totalBase, cardType, t }: any) {
+/** One row of a `get_order_book` result (core's `order`). */
+interface OrderBookRow {
+  price: string;
+  quote: string;
+  base: string;
+  id?: string;
+  owner_id?: string;
+  owner_name?: string;
+  expiration?: string;
+}
+
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type RowBaseProps = {
+  ariaAttributes: {
+    "aria-posinset": number;
+    "aria-setsize": number;
+    role: "listitem";
+  };
+  index: number;
+  style: React.CSSProperties;
+};
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  style?: React.CSSProperties;
+  overscanCount?: number;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>
+) => React.ReactElement;
+
+interface MarketOrderRowProps {
+  index: number;
+  style: React.CSSProperties;
+  marketOrders: OrderBookRow[];
+  isBuy: boolean;
+  assetA: string;
+  assetB: string;
+  assetAData: Asset;
+  assetBData: Asset;
+  totalBase: number;
+  cardType: string;
+  t: TFunction;
+}
+
+const MarketOrderRow = React.memo(function MarketOrderRow({ index, style, marketOrders, isBuy, assetA, assetB, assetAData, assetBData, totalBase, cardType, t }: MarketOrderRowProps) {
     const order = marketOrders[index];
 
     const price = parseFloat(order.price).toFixed(assetBData.precision);
@@ -35,20 +86,20 @@ const MarketOrderRow = React.memo(function MarketOrderRow({ index, style, market
 
     const cumulativeBase = marketOrders
       .slice(0, index + 1)
-      .map((x: any) => parseFloat(x.base))
-      .reduce((acc: any, curr: any) => acc + curr, 0)
+      .map((x: OrderBookRow) => parseFloat(x.base))
+      .reduce((acc: number, curr: number) => acc + curr, 0)
       .toFixed(assetBData.precision);
 
     const cumulativeQuote = marketOrders
       .slice(0, index + 1)
-      .map((x: any) => parseFloat(x.quote))
-      .reduce((acc: any, curr: any) => acc + curr, 0)
+      .map((x: OrderBookRow) => parseFloat(x.quote))
+      .reduce((acc: number, curr: number) => acc + curr, 0)
       .toFixed(assetAData.precision);
 
     const cumulativeForDepth = marketOrders
       .slice(0, index + 1)
-      .map((x: any) => parseFloat(x.base))
-      .reduce((acc: any, curr: any) => acc + curr, 0);
+      .map((x: OrderBookRow) => parseFloat(x.base))
+      .reduce((acc: number, curr: number) => acc + curr, 0);
 
     const depthPercent =
       totalBase > 0 ? Math.min((cumulativeForDepth / totalBase) * 100, 100) : 0;
@@ -196,8 +247,17 @@ const MarketOrderRow = React.memo(function MarketOrderRow({ index, style, market
     );
   });
 
+interface MarketOrderCardProps {
+  cardType: string;
+  assetA: string;
+  assetAData: Asset;
+  assetB: string;
+  assetBData: Asset;
+  marketOrders: OrderBookRow[];
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MarketOrderCard(properties: any) {
+export default function MarketOrderCard(properties: MarketOrderCardProps) {
   const { cardType, assetA, assetAData, assetB, assetBData, marketOrders } =
     properties;
 
@@ -233,8 +293,8 @@ export default function MarketOrderCard(properties: any) {
   const totalBase = useMemo(() => {
     if (!marketOrders || !marketOrders.length) return 0;
     return marketOrders
-      .map((x: any) => parseFloat(x.base))
-      .reduce((acc: any, curr: any) => acc + curr, 0);
+      .map((x: OrderBookRow) => parseFloat(x.base))
+      .reduce((acc: number, curr: number) => acc + curr, 0);
   }, [marketOrders]);
 
   const rowProps = useMemo(

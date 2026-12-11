@@ -46,6 +46,16 @@ import DepthChart from "./InstantTrade/DepthChart.tsx";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl, $currentNodeChain } from "@/stores/node.ts";
+import type {
+  Asset,
+  AssetAmount,
+  AssetBitassetData,
+  CallOrder,
+  Int64,
+  SettleOrder,
+} from "@/types/chain";
+import type { OrderBook, OrderBookRow } from "@/nanoeffects/src/common";
+import type { KeyInput } from "@nanostores/query";
 
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 
@@ -68,8 +78,90 @@ import {
   PriceFeedsCard,
 } from "@/components/Smartcoin/DataCards.tsx";
 
+/** Asset summary entry (`allAssets` content collection). */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+}
+
+/** Compressed market-search entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Minimal bitasset entry (`minBitassetData` content collection). */
+interface MinBitasset {
+  id: string;
+  assetID: string;
+  issuer: { id: string; ltm: boolean; name: string };
+  feeds: unknown[];
+  collateral: string;
+  mcr: number;
+  mssr: number;
+  icr: number;
+}
+
+/** Fee-schedule entry (`fees` content collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: Record<string, number>;
+}
+
+/** Pool row from the pools content collection. */
+interface PoolEntry {
+  id: string;
+  asset_a_symbol: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  [key: string]: unknown;
+}
+
+/** `2.4.x` bitasset data plus fields the debt page reads beyond the shared type. */
+interface FullBitasset extends AssetBitassetData {
+  individual_settlement_debt: Int64;
+  individual_settlement_fund: Int64;
+}
+
+/** Call order (margin position) with the BSIP-77 target ratio. */
+interface MarginPosition extends CallOrder {
+  target_collateral_ratio?: number;
+}
+
+/** Tuple resolved by `createFullSmartcoinStore` (see FullSmartcoin.ts). */
+type SmartcoinStoreData = [
+  AssetAmount[],
+  Asset,
+  Asset,
+  AssetBitassetData,
+  AssetBitassetData | Record<string, never>,
+  CallOrder[],
+  CallOrder[],
+  SettleOrder[],
+  OrderBook,
+] & { error?: unknown; loading?: unknown };
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type FullAssetInfo = React.ComponentProps<typeof AboutAssetCard>["fullAssetInfo"];
+
+interface SmartcoinProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _bitAssetDataBTS: MinBitasset[];
+  _bitAssetDataTEST: MinBitasset[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+  _poolsBTS: PoolEntry[];
+  _poolsTEST: PoolEntry[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function Smartcoin(properties: any) {
+export default function Smartcoin(properties: SmartcoinProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({
     defaultValues: {
@@ -79,7 +171,7 @@ export default function Smartcoin(properties: any) {
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNodeChain = useStore($currentNodeChain);
 
-  const tips = {
+  const tips: Record<string, string> = {
     charge_market_fee: t("Smartcoin:chargeMarketFee"),
     white_list: t("Smartcoin:whiteList"),
     override_authority: t("Smartcoin:overrideAuthority"),
@@ -95,7 +187,8 @@ export default function Smartcoin(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const {
@@ -156,7 +249,7 @@ export default function Smartcoin(properties: any) {
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 3);
+      const foundFee = globalParams.find((x) => x.id === 3);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
@@ -186,7 +279,7 @@ export default function Smartcoin(properties: any) {
 
       const poolIds =
         marketSearch && marketSearch.length
-          ? marketSearch.map((x: any) => x.id)
+          ? marketSearch.map((x) => x.id)
           : [];
       if (!poolIds.includes(foundParamter)) {
         console.log("Invalid parameter");
@@ -214,7 +307,7 @@ export default function Smartcoin(properties: any) {
 
       const poolIds =
         marketSearch && marketSearch.length
-          ? marketSearch.map((x: any) => x.id)
+          ? marketSearch.map((x) => x.id)
           : [];
       if (!poolIds.includes(foundParamter)) {
         console.log("Invalid parameter");
@@ -227,7 +320,7 @@ export default function Smartcoin(properties: any) {
 
   const parsedAsset = useMemo(() => {
     if (parsedUrlParams && parsedUrlParams.length && marketSearch) {
-      const foundAsset = marketSearch.find((x: any) => x.id === parsedUrlParams);
+      const foundAsset = marketSearch.find((x) => x.id === parsedUrlParams);
       return foundAsset;
     }
     return null;
@@ -236,7 +329,7 @@ export default function Smartcoin(properties: any) {
   const parsedBitasset = useMemo(() => {
     if (parsedAsset && bitAssetData) {
       const foundBitasset = bitAssetData.find(
-        (x: any) => x.assetID === parsedAsset.id
+        (x) => x.assetID === parsedAsset.id
       );
       return foundBitasset;
     }
@@ -246,7 +339,7 @@ export default function Smartcoin(properties: any) {
   const parsedCollateralAsset = useMemo(() => {
     if (parsedBitasset && bitAssetData) {
       const foundAsset = marketSearch.find(
-        (x: any) => x.id === parsedBitasset.collateral
+        (x) => x.id === parsedBitasset.collateral
       );
       return foundAsset;
     }
@@ -255,7 +348,7 @@ export default function Smartcoin(properties: any) {
   const parsedCollateralBitasset = useMemo(() => {
     if (parsedCollateralAsset && bitAssetData) {
       const foundBitasset = bitAssetData.find(
-        (x: any) => x.assetID === parsedCollateralAsset.id
+        (x) => x.assetID === parsedCollateralAsset.id
       );
       return foundBitasset;
     }
@@ -276,7 +369,7 @@ export default function Smartcoin(properties: any) {
     }
     return (
       pools.find(
-        (p: any) =>
+        (p) =>
           (p.asset_a_symbol === parsedAsset.s &&
             p.asset_b_symbol === parsedCollateralAsset.s) ||
           (p.asset_a_symbol === parsedCollateralAsset.s &&
@@ -285,24 +378,26 @@ export default function Smartcoin(properties: any) {
     );
   }, [pools, parsedAsset, parsedCollateralAsset]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
-  const [finalAsset, setFinalAsset] = useState<any>();
-  const [finalBitasset, setFinalBitasset] = useState<any>();
-  const [finalCollateralAsset, setFinalCollateralAsset] = useState<any>();
-  const [finalCollateralBitasset, setFinalCollateralBitasset] = useState<any>();
-  const [usrMarginPositions, setUsrMarginPositions] = useState<any>();
-  const [assetCallOrders, setAssetCallOrders] = useState<any>();
-  const [assetSettleOrders, setAssetSettleOrders] = useState<any>();
-  const [buyOrders, setBuyOrders] = useState<any>();
-  const [sellOrders, setSellOrders] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AssetAmount[]>();
+  const [finalAsset, setFinalAsset] = useState<FullAssetInfo>();
+  const [finalBitasset, setFinalBitasset] = useState<FullBitasset>();
+  const [finalCollateralAsset, setFinalCollateralAsset] = useState<FullAssetInfo>();
+  // Only consumed by AboutAssetCard, so it carries that component's view type.
+  const [finalCollateralBitasset, setFinalCollateralBitasset] =
+    useState<React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"]>();
+  const [usrMarginPositions, setUsrMarginPositions] = useState<MarginPosition[]>();
+  const [assetCallOrders, setAssetCallOrders] = useState<CallOrder[]>();
+  const [assetSettleOrders, setAssetSettleOrders] = useState<SettleOrder[]>();
+  const [buyOrders, setBuyOrders] = useState<OrderBookRow[]>();
+  const [sellOrders, setSellOrders] = useState<OrderBookRow[]>();
 
   useEffect(() => {
-    let unsub: any;
+    let unsub: (() => void) | undefined;
 
     if (parsedBitasset && parsedBitasset && usr && usr.chain) {
-      const smartcoinDataStore = createFullSmartcoinStore([
+      const smartcoinDataStore = createFullSmartcoinStore<SmartcoinStoreData>([
         usr.chain,
-        parsedAsset.id,
+        parsedAsset!.id,
         parsedBitasset.collateral,
         parsedBitasset.id,
         parsedCollateralBitasset && parsedCollateralBitasset.id
@@ -310,18 +405,20 @@ export default function Smartcoin(properties: any) {
           : "",
         usr.id,
         matchedNodeUrl,
-      ]);
-      unsub = smartcoinDataStore.subscribe(({data}: any) => {
+      ] as unknown as KeyInput);
+      unsub = smartcoinDataStore.subscribe(({data}: { data?: SmartcoinStoreData }) => {
         if (data && !data.error && !data.loading) {
-          const filteredData = data[0].filter((balance: any) =>
-            assets.find((x: any) => x.id === balance.asset_id)
+          const filteredData = data[0].filter((balance) =>
+            assets.find((x) => x.id === balance.asset_id)
           );
           setUsrBalances(filteredData);
-          setFinalAsset(data[1]);
-          setFinalCollateralAsset(data[2]);
-          setFinalBitasset(data[3]);
+          setFinalAsset(data[1] as FullAssetInfo);
+          setFinalCollateralAsset(data[2] as FullAssetInfo);
+          setFinalBitasset(data[3] as FullBitasset);
           if (data[4].id) {
-            setFinalCollateralBitasset(data[4]);
+            setFinalCollateralBitasset(
+              data[4] as unknown as React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"]
+            );
           }
           setUsrMarginPositions(data[5]);
           setAssetCallOrders(data[6]);
@@ -373,7 +470,7 @@ export default function Smartcoin(properties: any) {
       if (b && b.asset_id) liveByAsset.set(b.asset_id, b);
     }
     if (!liveByAsset.size) return;
-    setUsrBalances((prev: any) => {
+    setUsrBalances((prev) => {
       if (!Array.isArray(prev) || !prev.length) {
         return [...liveByAsset.values()];
       }
@@ -413,14 +510,14 @@ export default function Smartcoin(properties: any) {
       if (res) {
         setUsrMarginPositions(
           (res.marginPositions || []).filter(
-            (x: any) =>
+            (x) =>
               x.call_price && x.call_price.quote.asset_id === parsedAsset.id
           )
         );
         setAssetCallOrders(res.callOrders || []);
         setAssetSettleOrders(res.settleOrders || []);
       }
-    } catch (e: any) {
+    } catch (e) {
       console.log(e);
     } finally {
       setListsRefreshing(false);
@@ -430,7 +527,7 @@ export default function Smartcoin(properties: any) {
   const settlementFund = useMemo(() => {
     if (finalAsset && parsedAsset && parsedCollateralAsset) {
       const finalSettlementFund = humanReadableFloat(
-        parseInt(finalBitasset.settlement_fund),
+        parseInt(finalBitasset!.settlement_fund as string),
         parsedCollateralAsset.p
       );
 
@@ -438,11 +535,11 @@ export default function Smartcoin(properties: any) {
         (
           1 /
           (humanReadableFloat(
-            finalBitasset.settlement_price.quote.amount,
+            finalBitasset!.settlement_price.quote.amount as number,
             parsedCollateralAsset.p
           ) /
             humanReadableFloat(
-              finalBitasset.settlement_price.base.amount,
+              finalBitasset!.settlement_price.base.amount as number,
               parsedAsset.p
             ))
         ).toFixed(parsedAsset.p)
@@ -455,11 +552,11 @@ export default function Smartcoin(properties: any) {
   const individualSettlementFund = useMemo(() => {
     if (finalBitasset && parsedAsset && parsedCollateralAsset) {
       const _debt = humanReadableFloat(
-        parseInt(finalBitasset.individual_settlement_debt),
+        parseInt(finalBitasset.individual_settlement_debt as string),
         parsedAsset.p
       );
       const _fund = humanReadableFloat(
-        parseInt(finalBitasset.individual_settlement_fund),
+        parseInt(finalBitasset.individual_settlement_fund as string),
         parsedCollateralAsset.p
       );
       return {
@@ -481,16 +578,16 @@ export default function Smartcoin(properties: any) {
           humanReadableFloat(
             parseInt(
               individualSettlementFund && individualSettlementFund._debt
-                ? finalBitasset.median_feed.settlement_price.quote.amount
-                : finalBitasset.current_feed.settlement_price.quote.amount
+                ? finalBitasset.median_feed.settlement_price.quote.amount as string
+                : finalBitasset.current_feed.settlement_price.quote.amount as string
             ),
             parsedCollateralAsset.p
           ) /
           humanReadableFloat(
             parseInt(
               individualSettlementFund && individualSettlementFund._debt
-                ? finalBitasset.median_feed.settlement_price.base.amount
-                : finalBitasset.current_feed.settlement_price.base.amount
+                ? finalBitasset.median_feed.settlement_price.base.amount as string
+                : finalBitasset.current_feed.settlement_price.base.amount as string
             ),
             parsedAsset.p
           )
@@ -514,11 +611,11 @@ export default function Smartcoin(properties: any) {
       return parseFloat(
         (
           humanReadableFloat(
-            parseInt(finalBitasset.current_feed.settlement_price.quote.amount),
+            parseInt(finalBitasset.current_feed.settlement_price.quote.amount as string),
             parsedCollateralAsset.p
           ) /
           humanReadableFloat(
-            parseInt(finalBitasset.current_feed.settlement_price.base.amount),
+            parseInt(finalBitasset.current_feed.settlement_price.base.amount as string),
             parsedAsset.p
           )
         ).toFixed(parsedCollateralAsset.p)
@@ -535,7 +632,7 @@ export default function Smartcoin(properties: any) {
             <Badge className="mr-2 border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.08)] font-mono text-[11px] font-normal text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.15)] transition-colors">{key}</Badge>
           </HoverCardTrigger>
           <HoverCardContent className="w-40 text-sm text-center pt-1 pb-1">
-            {(tips as any)[key]}
+            {tips[key]}
           </HoverCardContent>
         </HoverCard>
       ));
@@ -551,7 +648,7 @@ export default function Smartcoin(properties: any) {
             <Badge className="mr-2 border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.08)] font-mono text-[11px] font-normal text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.15)] transition-colors">{key}</Badge>
           </HoverCardTrigger>
           <HoverCardContent className="w-40 text-sm text-center pt-1 pb-1">
-            {(tips as any)[key]}
+            {tips[key]}
           </HoverCardContent>
         </HoverCard>
       ));
@@ -567,7 +664,7 @@ export default function Smartcoin(properties: any) {
             <Badge className="mr-2 border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.08)] font-mono text-[11px] font-normal text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.15)] transition-colors">{key}</Badge>
           </HoverCardTrigger>
           <HoverCardContent className="w-40 text-sm text-center pt-1 pb-1">
-            {(tips as any)[key]}
+            {tips[key]}
           </HoverCardContent>
         </HoverCard>
       ));
@@ -585,7 +682,7 @@ export default function Smartcoin(properties: any) {
             <Badge className="mr-2 border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.08)] font-mono text-[11px] font-normal text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.15)] transition-colors">{key}</Badge>
           </HoverCardTrigger>
           <HoverCardContent className="w-40 text-sm text-center pt-1 pb-1">
-            {(tips as any)[key]}
+            {tips[key]}
           </HoverCardContent>
         </HoverCard>
       ));
@@ -612,49 +709,50 @@ export default function Smartcoin(properties: any) {
 
   const [formCallPrice, setFormCallPrice] = useState(0);
 
-  const [debtAmount, setDebtAmount] = useState<any>(0);
-  const [collateralAmount, setCollateralAmount] = useState<any>(0);
-  const [ratioValue, setRatioValue] = useState<any>(0);
+  const [debtAmount, setDebtAmount] = useState<number>(0);
+  // Set from both numbers and `.toFixed()` strings; numeric uses coerce it.
+  const [collateralAmount, setCollateralAmount] = useState<number | string>(0);
+  const [ratioValue, setRatioValue] = useState<number>(0);
 
   const [originalDebtAmount, setOriginalDebtAmount] = useState(0);
   const [originalCollateralAmount, setOriginalCollateralAmount] = useState(0);
 
   const [tcrEnabled, setTCREnabled] = useState(false);
-  const [tcrValue, setTCRValue] = useState(0);
+  const [tcrValue, setTCRValue] = useState<string | number>(0);
 
   useEffect(() => {
     if (parsedBitasset) {
       if (usrMarginPositions && usrMarginPositions.length) {
         const res = usrMarginPositions[0];
         const collateralAmount = humanReadableFloat(
-          res.collateral,
-          parsedCollateralAsset.p
+          res.collateral as number,
+          parsedCollateralAsset!.p
         );
-        const debtAmount = humanReadableFloat(res.debt, parsedAsset.p);
+        const debtAmount = humanReadableFloat(res.debt as number, parsedAsset!.p);
         const _mcr = parsedBitasset.mcr / 1000;
 
         const tcr = res.target_collateral_ratio
           ? res.target_collateral_ratio / 1000
           : null;
         const _ratio =
-          1 / (((currentFeedSettlementPrice as any) * debtAmount) / collateralAmount);
+          1 / (((currentFeedSettlementPrice as number) * debtAmount) / (collateralAmount as number));
         const ratio = parseFloat(_ratio.toFixed(3));
         const callPrice = res.target_collateral_ratio
           ? parseFloat(
               (
-                (currentFeedSettlementPrice as any) *
+                (currentFeedSettlementPrice as number) *
                 (collateralAmount /
                   (debtAmount *
-                    ((currentFeedSettlementPrice as any) *
+                    ((currentFeedSettlementPrice as number) *
                       (res.target_collateral_ratio / 1000))))
-              ).toFixed(parsedCollateralAsset.p)
+              ).toFixed(parsedCollateralAsset!.p)
             )
           : parseFloat(
               (
-                (currentFeedSettlementPrice as any) *
+                (currentFeedSettlementPrice as number) *
                 (collateralAmount /
-                  (debtAmount * ((currentFeedSettlementPrice as any) * _mcr)))
-              ).toFixed(parsedCollateralAsset.p)
+                  (debtAmount * ((currentFeedSettlementPrice as number) * _mcr)))
+              ).toFixed(parsedCollateralAsset!.p)
             );
 
         setCollateralAmount(collateralAmount);
@@ -670,8 +768,8 @@ export default function Smartcoin(properties: any) {
         }
       } else {
         const _mcr = parsedBitasset.mcr / 1000;
-        const _collateralAmount = ((currentFeedSettlementPrice as any) * _mcr).toFixed(
-          parsedCollateralAsset.p
+        const _collateralAmount = ((currentFeedSettlementPrice as number) * _mcr).toFixed(
+          parsedCollateralAsset!.p
         );
 
         setCollateralAmount(_collateralAmount);
@@ -680,10 +778,10 @@ export default function Smartcoin(properties: any) {
         setFormCallPrice(
           parseFloat(
             (
-              (currentFeedSettlementPrice as any) *
-              ((_collateralAmount as any) /
-                (debtAmount * ((currentFeedSettlementPrice as any) * _mcr)))
-            ).toFixed(parsedCollateralAsset.p)
+              (currentFeedSettlementPrice as number) *
+              ((_collateralAmount as unknown as number) /
+                (debtAmount * ((currentFeedSettlementPrice as number) * _mcr)))
+            ).toFixed(parsedCollateralAsset!.p)
           )
         );
         setTCREnabled(false);
@@ -694,7 +792,7 @@ export default function Smartcoin(properties: any) {
 
   useEffect(() => {
     if (
-      (currentFeedSettlementPrice as any) &&
+      (currentFeedSettlementPrice as number) &&
       parsedCollateralAsset &&
       debtAmount &&
       collateralAmount &&
@@ -703,22 +801,22 @@ export default function Smartcoin(properties: any) {
       const callPrice = tcrValue
         ? parseFloat(
             (
-              (currentFeedSettlementPrice as any) *
-              (collateralAmount /
-                (debtAmount * ((currentFeedSettlementPrice as any) * tcrValue)))
-            ).toFixed(parsedCollateralAsset.p)
+              (currentFeedSettlementPrice as number) *
+              ((collateralAmount as number) /
+                (debtAmount * ((currentFeedSettlementPrice as number) * (tcrValue as number))))
+            ).toFixed(parsedCollateralAsset!.p)
           )
         : parseFloat(
             (
-              (currentFeedSettlementPrice as any) *
-              (collateralAmount /
-                (debtAmount * ((currentFeedSettlementPrice as any) * 1.4)))
-            ).toFixed(parsedCollateralAsset.p)
+              (currentFeedSettlementPrice as number) *
+              ((collateralAmount as number) /
+                (debtAmount * ((currentFeedSettlementPrice as number) * 1.4)))
+            ).toFixed(parsedCollateralAsset!.p)
           );
       setFormCallPrice(callPrice);
     }
   }, [
-    (currentFeedSettlementPrice as any),
+    (currentFeedSettlementPrice as number),
     parsedCollateralAsset,
     debtAmount,
     collateralAmount,
@@ -728,11 +826,11 @@ export default function Smartcoin(properties: any) {
   const debtAssetHoldings = useMemo(() => {
     if (parsedAsset && usrBalances && usrBalances.length) {
       const currentDebtAssetBalance = usrBalances.find(
-        (x: any) => x.asset_id === parsedAsset.id
+        (x) => x.asset_id === parsedAsset.id
       );
       const _balance =
         currentDebtAssetBalance && currentDebtAssetBalance.amount
-          ? humanReadableFloat(currentDebtAssetBalance.amount, parsedAsset.p)
+          ? humanReadableFloat(currentDebtAssetBalance.amount as number, parsedAsset.p)
           : 0;
 
       let _output = 0;
@@ -757,11 +855,11 @@ export default function Smartcoin(properties: any) {
   const collateralAssetHoldings = useMemo(() => {
     if (parsedCollateralAsset && usrBalances && usrBalances.length) {
       const foundAsset = usrBalances.find(
-        (x: any) => x.asset_id === parsedCollateralAsset.id
+        (x) => x.asset_id === parsedCollateralAsset.id
       );
 
       const _collateralBalance = humanReadableFloat(
-        foundAsset.amount,
+        foundAsset!.amount as number,
         parsedCollateralAsset.p
       );
       let _output = 0;
@@ -769,13 +867,13 @@ export default function Smartcoin(properties: any) {
         _output = _collateralBalance;
       }
 
-      if (collateralAmount < originalCollateralAmount) {
+      if ((collateralAmount as number) < originalCollateralAmount) {
         _output =
-          _collateralBalance + (originalCollateralAmount - collateralAmount);
+          _collateralBalance + (originalCollateralAmount - (collateralAmount as number));
       }
-      if (collateralAmount > originalCollateralAmount) {
+      if ((collateralAmount as number) > originalCollateralAmount) {
         _output =
-          _collateralBalance - (collateralAmount - originalCollateralAmount);
+          _collateralBalance - ((collateralAmount as number) - originalCollateralAmount);
       }
 
       return parseFloat(_output.toFixed(parsedCollateralAsset.p));
@@ -791,22 +889,22 @@ export default function Smartcoin(properties: any) {
   const debouncedDebtAmount = useCallback(
     debounce(
       (
-        input: any,
-        current_feed_price: any,
-        current_collateral_amount: any,
-        current_ratio_value: any,
-        debtPrecision: any,
-        collateralPrecision: any,
-        _debtLock: any,
-        _collateralLock: any,
-        _ratioLock: any
+        input: string,
+        current_feed_price: number,
+        current_collateral_amount: number,
+        current_ratio_value: number,
+        debtPrecision: number,
+        collateralPrecision: number,
+        _debtLock: string,
+        _collateralLock: string,
+        _ratioLock: string
       ) => {
         setShowDialog(false);
         const _minDebt = humanReadableFloat(1, debtPrecision);
         const _minCollateral = humanReadableFloat(1, collateralPrecision);
 
         let parsedDebtAmount = Math.max(parseFloat(input), _minDebt);
-        let parsedCollateralAmount = parseFloat(current_collateral_amount);
+        let parsedCollateralAmount = parseFloat(current_collateral_amount as unknown as string);
 
         const _requiredCollateral = parseFloat(
           (parsedDebtAmount * current_feed_price * current_ratio_value).toFixed(
@@ -867,22 +965,22 @@ export default function Smartcoin(properties: any) {
   const debouncedCollateralAmount = useCallback(
     debounce(
       (
-        input: any,
-        current_feed_price: any,
-        current_debt_amount: any,
-        current_collateral_amount: any,
-        debtPrecision: any,
-        collateralPrecision: any,
-        existingRatio: any,
-        _debtLock: any,
-        _collateralLock: any,
-        _ratioLock: any
+        input: string,
+        current_feed_price: number,
+        current_debt_amount: number,
+        current_collateral_amount: number,
+        debtPrecision: number,
+        collateralPrecision: number,
+        existingRatio: number,
+        _debtLock: string,
+        _collateralLock: string,
+        _ratioLock: string
       ) => {
         setShowDialog(false);
         const _minDebt = humanReadableFloat(1, debtPrecision);
         const _minCollateral = humanReadableFloat(1, collateralPrecision);
 
-        const existingDebtAmount = parseFloat(current_debt_amount);
+        const existingDebtAmount = parseFloat(current_debt_amount as unknown as string);
 
         let parsedCollateralAmount = Math.max(
           parseFloat(parseFloat(input).toFixed(collateralPrecision)),
@@ -927,23 +1025,23 @@ export default function Smartcoin(properties: any) {
   const debouncedSetRatioValue = useCallback(
     debounce(
       (
-        input: any,
-        current_feed_price: any,
-        current_debt_amount: any,
-        current_collateral_amount: any,
-        mcr: any,
-        debtPrecision: any,
-        collateralPrecision: any,
-        _debtLock: any,
-        _collateralLock: any,
-        _ratioLock: any
+        input: string | number,
+        current_feed_price: number,
+        current_debt_amount: number,
+        current_collateral_amount: number,
+        mcr: number,
+        debtPrecision: number,
+        collateralPrecision: number,
+        _debtLock: string,
+        _collateralLock: string,
+        _ratioLock: string
       ) => {
         setShowDialog(false);
-        let parsedRatioAmount = parseFloat(input);
+        let parsedRatioAmount = parseFloat(input as string);
         if (parsedRatioAmount < mcr / 1000) {
           parsedRatioAmount = mcr / 1000;
         }
-        const _collateralAmount = parseFloat(current_collateral_amount);
+        const _collateralAmount = parseFloat(current_collateral_amount as unknown as string);
 
         if (_ratioLock === "locked" || _collateralLock === "locked") {
           const finalDebt = parseFloat(
@@ -956,7 +1054,7 @@ export default function Smartcoin(properties: any) {
         }
 
         if (_debtLock === "locked") {
-          const _debtAmount = parseFloat(current_debt_amount);
+          const _debtAmount = parseFloat(current_debt_amount as unknown as string);
           const newCollateralAmount = parseFloat(
             (_debtAmount * current_feed_price * parsedRatioAmount).toFixed(
               collateralPrecision
@@ -973,12 +1071,12 @@ export default function Smartcoin(properties: any) {
   );
 
   const debouncedSetTCRValue = useCallback(
-    debounce((input: any, mcr: any) => {
+    debounce((input: string | number, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
-      if (regex.test(input)) {
-        if (input < mcr / 1000) {
+      if (regex.test(input as string)) {
+        if ((input as number) < mcr / 1000) {
           setTCRValue(mcr / 1000);
-        } else if (input > 20) {
+        } else if ((input as number) > 20) {
           setTCRValue(20);
         } else {
           setTCRValue(input);
@@ -997,12 +1095,12 @@ export default function Smartcoin(properties: any) {
     return {
       funding_account: usr.id,
       delta_collateral: {
-        amount: 0 - _collateralPosition,
-        asset_id: parsedBitasset.collateral,
+        amount: 0 - (_collateralPosition as number),
+        asset_id: parsedBitasset!.collateral,
       },
       delta_debt: {
-        amount: 0 - _debtPosition,
-        asset_id: parsedBitasset.assetID,
+        amount: 0 - (_debtPosition as number),
+        asset_id: parsedBitasset!.assetID,
       },
       extensions: {},
     };
@@ -1017,24 +1115,24 @@ export default function Smartcoin(properties: any) {
       const _collateralPosition = usrMarginPositions[0].collateral;
 
       const newDebtPosition = parseInt(
-        blockchainFloat(debtAmount, parsedAsset.p) as any
+        blockchainFloat(debtAmount, parsedAsset.p) as unknown as string
       );
       const newCollateralPosition = parseInt(
-        blockchainFloat(collateralAmount, parsedCollateralAsset.p) as any
+        blockchainFloat(collateralAmount as number, parsedCollateralAsset.p) as unknown as string
       );
 
       let finalDebtPosition = 0;
-      if (newDebtPosition > _debtPosition) {
-        finalDebtPosition = newDebtPosition - _debtPosition;
-      } else if (newDebtPosition < _debtPosition) {
-        finalDebtPosition = _debtPosition - newDebtPosition;
+      if (newDebtPosition > (_debtPosition as number)) {
+        finalDebtPosition = newDebtPosition - (_debtPosition as number);
+      } else if (newDebtPosition < (_debtPosition as number)) {
+        finalDebtPosition = (_debtPosition as number) - newDebtPosition;
       }
 
       let finalCollateralPosition = 0;
-      if (newCollateralPosition > _collateralPosition) {
-        finalCollateralPosition = newCollateralPosition - _collateralPosition;
-      } else if (newCollateralPosition < _collateralPosition) {
-        finalCollateralPosition = _collateralPosition - newCollateralPosition;
+      if (newCollateralPosition > (_collateralPosition as number)) {
+        finalCollateralPosition = newCollateralPosition - (_collateralPosition as number);
+      } else if (newCollateralPosition < (_collateralPosition as number)) {
+        finalCollateralPosition = (_collateralPosition as number) - newCollateralPosition;
       }
 
       if (finalDebtPosition === 0 || finalCollateralPosition === 0) {
@@ -1045,11 +1143,11 @@ export default function Smartcoin(properties: any) {
         funding_account: usr.id,
         delta_collateral: {
           amount: finalDebtPosition,
-          asset_id: parsedBitasset.collateral,
+          asset_id: parsedBitasset!.collateral,
         },
         delta_debt: {
           amount: finalCollateralPosition,
-          asset_id: parsedBitasset.assetID,
+          asset_id: parsedBitasset!.assetID,
         },
         extensions:
           tcrEnabled && tcrValue
@@ -1063,13 +1161,13 @@ export default function Smartcoin(properties: any) {
         funding_account: usr.id,
         delta_collateral: {
           amount: parseInt(
-            blockchainFloat(collateralAmount, parsedCollateralAsset.p) as any
+            blockchainFloat(collateralAmount as number, parsedCollateralAsset!.p) as unknown as string
           ),
-          asset_id: parsedBitasset.collateral,
+          asset_id: parsedBitasset!.collateral,
         },
         delta_debt: {
-          amount: parseInt(blockchainFloat(debtAmount, parsedAsset.p) as any),
-          asset_id: parsedBitasset.assetID,
+          amount: parseInt(blockchainFloat(debtAmount, parsedAsset.p) as unknown as string),
+          asset_id: parsedBitasset!.assetID,
         },
         extensions:
           tcrEnabled && tcrValue
@@ -1117,10 +1215,10 @@ export default function Smartcoin(properties: any) {
           <CDPForm
             form={form}
             usr={usr}
-            parsedAsset={parsedAsset}
-            parsedCollateralAsset={parsedCollateralAsset}
-            parsedBitasset={parsedBitasset}
-            currentFeedSettlementPrice={(currentFeedSettlementPrice as any)}
+            parsedAsset={parsedAsset!}
+            parsedCollateralAsset={parsedCollateralAsset!}
+            parsedBitasset={parsedBitasset!}
+            currentFeedSettlementPrice={(currentFeedSettlementPrice as number)}
             formCallPrice={formCallPrice}
             fee={fee}
             debtLock={debtLock}
@@ -1130,7 +1228,7 @@ export default function Smartcoin(properties: any) {
             ratioLock={ratioLock}
             setRatioLock={setRatioLock}
             debtAmount={debtAmount}
-            collateralAmount={collateralAmount}
+            collateralAmount={collateralAmount as number}
             ratioValue={ratioValue}
             tcrEnabled={tcrEnabled}
             setTCREnabled={setTCREnabled}
@@ -1146,7 +1244,7 @@ export default function Smartcoin(properties: any) {
         ) : null}
 
         {!invalidUrlParams && !parsedBitasset ? (
-          <PlaceholderForm form={form} ratioValue={ratioValue} />
+          <PlaceholderForm form={form as unknown as React.ComponentProps<typeof PlaceholderForm>["form"]} ratioValue={ratioValue} />
         ) : null}
 
         {!invalidUrlParams &&
@@ -1159,8 +1257,8 @@ export default function Smartcoin(properties: any) {
             settlementFund={settlementFund}
             parsedCollateralAsset={parsedCollateralAsset}
             parsedAsset={parsedAsset}
-            finalAsset={finalAsset}
-            currentFeedSettlementPrice={(currentFeedSettlementPrice as any)}
+            finalAsset={finalAsset!}
+            currentFeedSettlementPrice={(currentFeedSettlementPrice as number)}
           />
         ) : null}
 
@@ -1168,18 +1266,18 @@ export default function Smartcoin(properties: any) {
           <IndividualSettlementCard
             individualSettlementFund={individualSettlementFund}
             individualSettlementPrice={individualSettlementPrice}
-            parsedCollateralAsset={parsedCollateralAsset}
-            parsedAsset={parsedAsset}
-            finalAsset={finalAsset}
+            parsedCollateralAsset={parsedCollateralAsset!}
+            parsedAsset={parsedAsset!}
+            finalAsset={finalAsset!}
           />
         ) : null}
 
         {usrMarginPositions && usrMarginPositions.length ? (
           <UsrMarginPositionCard
-            usrMarginPositions={usrMarginPositions}
-            parsedCollateralAsset={parsedCollateralAsset}
-            parsedAsset={parsedAsset}
-            currentFeedSettlementPrice={(currentFeedSettlementPrice as any)}
+            usrMarginPositions={usrMarginPositions as unknown as React.ComponentProps<typeof UsrMarginPositionCard>["usrMarginPositions"]}
+            parsedCollateralAsset={parsedCollateralAsset as React.ComponentProps<typeof UsrMarginPositionCard>["parsedCollateralAsset"]}
+            parsedAsset={parsedAsset as React.ComponentProps<typeof UsrMarginPositionCard>["parsedAsset"]}
+            currentFeedSettlementPrice={(currentFeedSettlementPrice as number)}
             debtAssetHoldings={debtAssetHoldings}
             usr={usr}
             exitJSON={exitJSON}
@@ -1194,7 +1292,7 @@ export default function Smartcoin(properties: any) {
               assetInfo={parsedAsset}
               bitassetInfo={parsedBitasset}
               fullAssetInfo={finalAsset}
-              fullBitassetInfo={finalBitasset}
+              fullBitassetInfo={finalBitasset as unknown as React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"]}
               type="debt"
               assetInfoFlags={parsedAssetFlags}
               assetPermissions={debtPermissions}
@@ -1346,10 +1444,10 @@ export default function Smartcoin(properties: any) {
             usrChain={usr.chain}
             userID={usr.id}
             dismissCallback={setShowDialog}
-            key={`Borrowing${parsedAsset.s}with${parsedCollateralAsset.s}backingcollateral`}
+            key={`Borrowing${parsedAsset!.s}with${parsedCollateralAsset!.s}backingcollateral`}
             headerText={t("Smartcoin:borrowingWithBacking", {
-              asset: parsedAsset.s,
-              collateral: parsedCollateralAsset.s,
+              asset: parsedAsset!.s,
+              collateral: parsedCollateralAsset!.s,
             })}
             trxJSON={[trxJSON]}
           />
@@ -1388,7 +1486,7 @@ export default function Smartcoin(properties: any) {
           parsedAsset={parsedAsset}
           parsedCollateralAsset={parsedCollateralAsset}
           assetCallOrders={assetCallOrders}
-          currentFeedSettlementPrice={(currentFeedSettlementPrice as any)}
+          currentFeedSettlementPrice={(currentFeedSettlementPrice as number)}
           onRefreshLists={refreshPositionLists}
           listsRefreshing={listsRefreshing}
         />
@@ -1408,7 +1506,7 @@ export default function Smartcoin(properties: any) {
         <PriceFeedsCard
           parsedAsset={parsedAsset}
           parsedCollateralAsset={parsedCollateralAsset}
-          finalBitasset={finalBitasset}
+          finalBitasset={finalBitasset as unknown as React.ComponentProps<typeof PriceFeedsCard>["finalBitasset"]}
         />
       ) : null}
 

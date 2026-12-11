@@ -78,7 +78,10 @@ import {
   ReceiptText,
 } from "lucide-react";
 
+import type { LucideIcon } from "lucide-react";
+
 import { cn } from "@/lib/utils";
+import type { NavAccentStyles } from "@/lib/accentStyles.ts";
 import { useStore } from "@nanostores/react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
@@ -95,7 +98,7 @@ import {
 } from "@/stores/customTheme.ts";
 import { getNavAccentStyles, brandBackdropStyles } from "@/lib/accentStyles.ts";
 
-const ICONS = {
+const ICONS: Record<string, LucideIcon> = {
   explorer: Database,
   dex: LineChart,
   instant_trade: Zap,
@@ -162,18 +165,52 @@ const ICONS = {
   forum: MessageSquare,
 };
 
+interface NavItem {
+  slug: string;
+  title: string;
+  description: string;
+  href: string;
+}
+
+interface NavSection {
+  id: string;
+  label: string;
+  shortLabel: string;
+  shortFallback: string;
+  icon: LucideIcon;
+  items: NavItem[];
+}
+
+type TranslateFn = ReturnType<typeof useTranslation>["t"];
+
+interface NavPanelProps {
+  section: NavSection;
+  accent: NavAccentStyles;
+  t: TranslateFn;
+  isDark: boolean;
+}
+
+interface HoverPopoverProps extends NavPanelProps {
+  children: React.ReactNode;
+}
+
+interface PageHeaderProps {
+  page?: string;
+  backURL?: string;
+}
+
 // @lat: [[ui-components#Shared widgets]]
 // Matches a nav item href against the current path. The root ("/") must match
 // exactly, otherwise the home link (href ".html" -> "/") would match every
 // path via startsWith and mark itself + its section active everywhere.
-function hrefMatchesPath(href: any, path: any) {
+function hrefMatchesPath(href: string, path: string) {
   const clean = href.replace(/\/index\.html$/, "/");
   if (clean === "/") return path === "/" || path === ".html" || path === "";
   return path.startsWith(clean);
 }
 
 // @lat: [[ui-components#Shared widgets]]
-function NavPanel({ section, accent, t, isDark }: any) {
+function NavPanel({ section, accent, t, isDark }: NavPanelProps) {
   const SectionIcon = section.icon;
 
   return (
@@ -198,8 +235,8 @@ function NavPanel({ section, accent, t, isDark }: any) {
         </h3>
       </div>
       <ul className="p-2 grid grid-cols-1 gap-1 min-w-[320px] max-w-[420px]">
-        {section.items.map((item: any) => {
-          const Icon = (ICONS as any)[item.slug] || Sparkles;
+        {section.items.map((item) => {
+          const Icon = ICONS[item.slug] || Sparkles;
           const itemAccent = { color: accent.color, bg: accent.bg, border: accent.border };
           const isCurrent = typeof window !== "undefined" && hrefMatchesPath(item.href, window.location.pathname);
           return (
@@ -252,7 +289,7 @@ function NavPanel({ section, accent, t, isDark }: any) {
 }
 
 // @lat: [[ui-components#Shared widgets]]
-function HoverPopover({ section, accent, t, isDark, children }: any) {
+function HoverPopover({ section, accent, t, isDark, children }: HoverPopoverProps) {
   return (
       <HoverCard openDelay={60} closeDelay={180}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
@@ -273,14 +310,14 @@ function HoverPopover({ section, accent, t, isDark, children }: any) {
 }
 
 // @lat: [[ui-components#Shared widgets]]
-export default function PageHeader(properties: any) {
+export default function PageHeader(properties: PageHeaderProps) {
   const { page, backURL } = properties;
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    () => true as unknown as ReturnType<typeof $currentUser.get>,
   );
 
   useStore($customTheme); // re-render header when active theme changes
@@ -298,7 +335,7 @@ export default function PageHeader(properties: any) {
   const activeTheme = getThemeForPage(page || "index");
   const brand = resolveBrand(activeTheme);
 
-  const NAV_SECTIONS = useMemo(() => [
+  const NAV_SECTIONS = useMemo<NavSection[]>(() => [
     {
       id: "exchanging",
       label: "PageHeader:exchangingFundsHeading",
@@ -486,8 +523,8 @@ export default function PageHeader(properties: any) {
     };
   }, []);
 
-  const isActiveSection = (section: any) =>
-    section.items.some((item: any) => hrefMatchesPath(item.href, currentPath));
+  const isActiveSection = (section: NavSection) =>
+    section.items.some((item) => hrefMatchesPath(item.href, currentPath));
 
   return (
     <div key={`header`}>

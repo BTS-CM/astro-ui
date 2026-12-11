@@ -70,11 +70,85 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import type { Asset } from "@/types/chain";
+
+/** Compressed market-list entry from the `marketData` content collection. */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Session user as stored in `$currentUser`. */
+interface MarketUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** One account-balance row (`get_account_balances`). */
+interface AssetBalance {
+  asset_id: string;
+  amount: string | number;
+  [key: string]: unknown;
+}
+
+/** One row of a `get_order_book` result (core's `order`). */
+interface OrderBookRow {
+  price: string;
+  quote: string;
+  base: string;
+  id?: string;
+  owner_id?: string;
+  owner_name?: string;
+  expiration?: string;
+}
+
+/**
+ * A chain asset plus the legacy top-level fields this card reads. The node
+ * only returns `market_fee_percent` under `options`, so the top-level copy
+ * is usually absent (kept for parity with the pre-migration code).
+ */
+interface MarketAssetData extends Asset {
+  market_fee_percent?: number;
+}
+
+/** Values tracked by the limit-order form. */
+interface LimitOrderFormValues {
+  priceAmount: string | number;
+  sellAmount: string | number;
+  sellTotal: string | number;
+  expiry: string;
+  osoValue: boolean;
+  osoSpread: string | number;
+  osoSize: string | number;
+  repeatValue: boolean;
+  fee: number;
+  marketFees: number;
+}
+
+interface LimitOrderCardProps {
+  usr: MarketUser;
+  thisAssetA: string;
+  thisAssetB: string;
+  assetAData: MarketAssetData;
+  assetBData: MarketAssetData;
+  buyOrders: OrderBookRow[] | null;
+  sellOrders: OrderBookRow[] | null;
+  usrBalances: AssetBalance[] | null;
+  orderType: string;
+  marketSearch: MarketSearchAsset[];
+  fee: number;
+  invertedMarket: boolean;
+}
+
 // @lat: [[ui-components#Market detail components]]
 /**
  * Creating a market card component for buy and sell limit orders
  */
-export default function LimitOrderCard(properties: any) {
+export default function LimitOrderCard(properties: LimitOrderCardProps) {
   const {
     usr,
     thisAssetA,
@@ -91,9 +165,9 @@ export default function LimitOrderCard(properties: any) {
 
   const { buyOrders, sellOrders } = properties;
 
-  const [amount, setAmount] = useState<any>(0.0);
-  const [price, setPrice] = useState<any>(0.0);
-  const [total, setTotal] = useState<any>(0);
+  const [amount, setAmount] = useState<string | number>(0.0);
+  const [price, setPrice] = useState<string | number>(0.0);
+  const [total, setTotal] = useState<string | number>(0);
 
   const marketFees = useMemo(() => {
     let calculatedMarketFee = 0.0;
@@ -106,7 +180,7 @@ export default function LimitOrderCard(properties: any) {
         assetAData.market_fee_percent > 0
       ) {
         calculatedMarketFee =
-          parseFloat(amount) * (assetAData.market_fee_percent / 10000);
+          parseFloat(amount as string) * (assetAData.market_fee_percent / 10000);
         return calculatedMarketFee.toFixed(assetAData.precision);
       }
 
@@ -117,7 +191,7 @@ export default function LimitOrderCard(properties: any) {
         assetBData.market_fee_percent > 0
       ) {
         calculatedMarketFee =
-          parseFloat(total) * (assetBData.market_fee_percent / 10000);
+          parseFloat(total as string) * (assetBData.market_fee_percent / 10000);
         return calculatedMarketFee.toFixed(assetBData.precision);
       }
     }
@@ -126,13 +200,13 @@ export default function LimitOrderCard(properties: any) {
   }, [amount, price, total, orderType, assetAData, assetBData]);
 
   const [expiryType, setExpiryType] = useState("1hr");
-  const [expiry, setExpiry] = useState(() => {
+  const [expiry, setExpiry] = useState<Date | string | undefined>(() => {
     const now = new Date();
     const oneHour = 60 * 60 * 1000;
     return new Date(now.getTime() + oneHour);
   });
 
-  const [date, setDate] = useState(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(Date.now() + 1 * 24 * 60 * 60 * 1000)
   );
 
@@ -142,7 +216,7 @@ export default function LimitOrderCard(properties: any) {
     }
   }, [expiryType, date]);
 
-  const form = useForm<any>({
+  const form = useForm<LimitOrderFormValues>({
     defaultValues: {
       priceAmount: 0.0,
       sellAmount: 0.0,
@@ -159,12 +233,12 @@ export default function LimitOrderCard(properties: any) {
 
   const [showDialog, setShowDialog] = useState(false);
 
-  function getReadableBalance(assetData: any, balances: any) {
+  function getReadableBalance(assetData: MarketAssetData, balances: AssetBalance[]) {
     const id = assetData.id;
-    const foundBalance = balances.find((x: any) => x.asset_id === id);
+    const foundBalance = balances.find((x: AssetBalance) => x.asset_id === id);
     return foundBalance
       ? humanReadableFloat(
-          foundBalance.amount,
+          foundBalance.amount as number,
           assetData.precision
         ).toLocaleString(undefined, {
           minimumFractionDigits: assetData.precision,
@@ -185,9 +259,9 @@ export default function LimitOrderCard(properties: any) {
   }, [assetBData, usrBalances]);
 
   const [osoEnabled, setOSOEnabled] = useState(false);
-  const [spreadPercent, setSpreadPercent] = useState<any>(1);
-  const [sizePercent, setSizePercent] = useState<any>(100);
-  const [expirationSeconds, setExpirationSeconds] = useState<any>(1000000);
+  const [spreadPercent, setSpreadPercent] = useState<string | number>(1);
+  const [sizePercent, setSizePercent] = useState<string | number>(100);
+  const [expirationSeconds, setExpirationSeconds] = useState<number>(1000000);
   const [repeat, setRepeat] = useState(false);
 
   function handleMaxAmount() {
@@ -198,7 +272,7 @@ export default function LimitOrderCard(properties: any) {
     setAmount(formatted);
     form.setValue("sellAmount", bal);
     if (price) {
-      const newTotal = (bal * parseFloat(price)).toFixed(assetBData.precision);
+      const newTotal = (bal * parseFloat(price as string)).toFixed(assetBData.precision);
       setTotal(newTotal);
       form.setValue("sellTotal", newTotal);
     }
@@ -213,7 +287,7 @@ export default function LimitOrderCard(properties: any) {
     setTotal(formatted);
     form.setValue("sellTotal", bal);
     if (price) {
-      const newAmount = (bal / parseFloat(price)).toFixed(assetAData.precision);
+      const newAmount = (bal / parseFloat(price as string)).toFixed(assetAData.precision);
       setAmount(newAmount);
       form.setValue("sellAmount", newAmount);
     }
@@ -261,7 +335,7 @@ export default function LimitOrderCard(properties: any) {
 
       if (finalAmount && finalPrice) {
         const _calculatedTotal = parseFloat(
-          (finalAmount * finalPrice).toFixed(assetBData.precision)
+          ((finalAmount as number) * (finalPrice as number)).toFixed(assetBData.precision)
         );
 
         finalTotal =
@@ -429,10 +503,10 @@ export default function LimitOrderCard(properties: any) {
   ]);
 
   const debouncedSetSpreadPercent = useCallback(
-    debounce((input: any, mcr: any) => {
+    debounce((input: string | number, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
-      if (regex.test(input)) {
-        if ((input as any) >= 0 && (input as any) <= 100) {
+      if (regex.test(input as string)) {
+        if ((input as number) >= 0 && (input as number) <= 100) {
           setSpreadPercent(input);
           setInputChars(inputChars + 1);
           form.setValue("osoSpread", input);
@@ -443,10 +517,10 @@ export default function LimitOrderCard(properties: any) {
   );
 
   const debouncedSetSizePercent = useCallback(
-    debounce((input: any, mcr: any) => {
+    debounce((input: string | number, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
-      if (regex.test(input)) {
-        if ((input as any) >= 0 && (input as any) <= 100) {
+      if (regex.test(input as string)) {
+        if ((input as number) >= 0 && (input as number) <= 100) {
           setSizePercent(input);
           setInputChars(inputChars + 1);
           form.setValue("osoSize", input);
@@ -560,7 +634,7 @@ export default function LimitOrderCard(properties: any) {
                       <span className="col-span-9">
                         <Input
                           {...field}
-                          {...(({ label: `Price` } as any))}
+                          {...({ label: `Price` })}
                           value={field.value ?? price}
                           disabled
                           readOnly
@@ -582,7 +656,7 @@ export default function LimitOrderCard(properties: any) {
                               {t("LimitOrderCard:priceAmount.provideNewLabel")}
                             </Label>{" "}
                             <Input
-                              placeholder={price}
+                              placeholder={price as string}
                               className="mb-2 mt-1"
                               onChange={(event) => {
                                 const input = event.target.value;
@@ -596,7 +670,7 @@ export default function LimitOrderCard(properties: any) {
                                   input &&
                                   input.length &&
                                   parsedInput &&
-                                  regex.test(parsedInput as any)
+                                  regex.test(parsedInput as unknown as string)
                                 ) {
                                   setPrice(
                                     parsedInput.toFixed(
@@ -608,7 +682,7 @@ export default function LimitOrderCard(properties: any) {
                                   field.onChange(parsedInput); // <- keep the Controller/form in sync
                                   if (amount) {
                                     const _total = (
-                                      parsedInput * amount
+                                      parsedInput * (amount as number)
                                     ).toFixed(
                                       orderType === "buy"
                                         ? assetBData.precision
@@ -625,7 +699,7 @@ export default function LimitOrderCard(properties: any) {
                             (sellOrders && !sellOrders.length) ||
                             (orderType === "sell" && !buyOrders) ||
                             (buyOrders && !buyOrders.length) ? (
-                              <Badge {...({ disabled: true } as any)}>
+                              <Badge {...({ disabled: true })}>
                                 {orderType === "buy"
                                   ? t("LimitOrderCard:priceAmount.useLowestAsk")
                                   : t(
@@ -634,7 +708,7 @@ export default function LimitOrderCard(properties: any) {
                               </Badge>
                             ) : (
                               <span
-                                {...({ variant: "link" } as any)}
+                                {...({ variant: "link" })}
                                 onClick={(e) => {
                                   e.preventDefault();
                                   let finalPrice;
@@ -668,7 +742,7 @@ export default function LimitOrderCard(properties: any) {
 
                                     if (amount) {
                                       const _total = (
-                                        finalPriceNum * parseFloat(amount)
+                                        finalPriceNum * parseFloat(amount as string)
                                       ).toFixed(assetBData.precision);
                                       setTotal(_total);
                                       form.setValue("sellTotal", _total);
@@ -737,7 +811,7 @@ export default function LimitOrderCard(properties: any) {
                       <span className="col-span-9">
                         <Input
                           {...field}
-                          {...(({ label: `Amount` } as any))}
+                          {...({ label: `Amount` })}
                           value={field.value ?? amount}
                           disabled
                           readOnly
@@ -759,7 +833,7 @@ export default function LimitOrderCard(properties: any) {
                               {t("LimitOrderCard:sellAmount.provideNewLabel")}
                             </Label>{" "}
                             <Input
-                              placeholder={amount}
+                              placeholder={amount as string}
                               className="mb-2 mt-1"
                               onChange={(event) => {
                                 const input = event.target.value;
@@ -771,7 +845,7 @@ export default function LimitOrderCard(properties: any) {
                                   input &&
                                   input.length &&
                                   parsedInput &&
-                                  regex.test(parsedInput as any)
+                                  regex.test(parsedInput as unknown as string)
                                 ) {
                                   setAmount(
                                     parsedInput.toFixed(assetAData.precision)
@@ -779,7 +853,7 @@ export default function LimitOrderCard(properties: any) {
                                   field.onChange(parsedInput); // <- keep the Controller/form in sync
                                   if (price) {
                                     const _total = (
-                                      parsedInput * price
+                                      parsedInput * (price as number)
                                     ).toFixed(assetBData.precision);
                                     setTotal(_total);
                                     form.setValue("sellTotal", _total);
@@ -801,7 +875,7 @@ export default function LimitOrderCard(properties: any) {
                                     field.onChange(parsedAmount); // <- keep the Controller/form in sync
                                     if (price) {
                                       const _total = (
-                                        parsedAmount * price
+                                        parsedAmount * (price as number)
                                       ).toFixed(assetBData.precision);
                                       setTotal(_total);
                                       form.setValue("sellTotal", _total);
@@ -823,14 +897,14 @@ export default function LimitOrderCard(properties: any) {
                     price &&
                     assetABalance &&
                     parseFloat(assetABalance.replaceAll(",", "")) <
-                      parseFloat(amount) ? (
+                      parseFloat(amount as string) ? (
                       <FieldError>
                         {t("LimitOrderCard:sellTotal.requireMore", {
                           requiredAmount:
-                            amount -
+                            (amount as number) -
                             (parseFloat(
                               assetABalance.replaceAll(",", "")
-                            ).toFixed(assetAData.precision) as any),
+                            ).toFixed(assetAData.precision) as unknown as number),
                           asset: thisAssetA,
                         })}
                       </FieldError>
@@ -880,7 +954,7 @@ export default function LimitOrderCard(properties: any) {
                       <span className="col-span-9">
                         <Input
                           {...field}
-                          {...(({ label: `Total` } as any))}
+                          {...({ label: `Total` })}
                           value={field.value ?? total}
                           disabled
                           readOnly
@@ -902,7 +976,7 @@ export default function LimitOrderCard(properties: any) {
                               {t("LimitOrderCard:sellTotal.provideNewLabel")}
                             </Label>
                             <Input
-                              placeholder={total}
+                              placeholder={total as string}
                               className="mb-2 mt-1"
                               onChange={(event) => {
                                 const input = event.target.value;
@@ -914,7 +988,7 @@ export default function LimitOrderCard(properties: any) {
                                   input &&
                                   input.length &&
                                   parsedFloat &&
-                                  regex.test(parsedFloat as any)
+                                  regex.test(parsedFloat as unknown as string)
                                 ) {
                                   setTotal(
                                     parsedFloat.toFixed(assetBData.precision)
@@ -922,7 +996,7 @@ export default function LimitOrderCard(properties: any) {
                                   field.onChange(parsedFloat); // <- keep the Controller/form in sync
                                   if (price) {
                                     const _total = (
-                                      parsedFloat / price
+                                      parsedFloat / (price as number)
                                     ).toFixed(assetAData.precision);
                                     setAmount(_total);
                                     form.setValue("sellAmount", _total);
@@ -943,7 +1017,7 @@ export default function LimitOrderCard(properties: any) {
                                     );
                                     if (price) {
                                       setAmount(
-                                        (parsedAmount / price).toFixed(
+                                        (parsedAmount / (price as number)).toFixed(
                                           assetAData.precision
                                         )
                                       );
@@ -964,14 +1038,14 @@ export default function LimitOrderCard(properties: any) {
                     price &&
                     assetBBalance &&
                     parseFloat(assetBBalance.replaceAll(",", "")) <
-                      parseFloat(total) ? (
+                      parseFloat(total as string) ? (
                       <FieldError>
                         {t("LimitOrderCard:sellTotal.requireMore", {
                           requiredAmount:
-                            total -
+                            (total as number) -
                             (parseFloat(
                               assetBBalance.replaceAll(",", "")
-                            ).toFixed(assetBData.precision) as any),
+                            ).toFixed(assetBData.precision) as unknown as number),
                           asset: thisAssetB,
                         })}
                       </FieldError>
@@ -1016,13 +1090,13 @@ export default function LimitOrderCard(properties: any) {
                           if (expiryDate) {
                             setDate(expiryDate);
                           }
-                          setExpiry(selectedExpiry as any);
+                          setExpiry(selectedExpiry);
                         } else if (selectedExpiry === "fkill") {
                           const now = new Date();
                           setExpiry(new Date(now.getTime() + oneDay));
                         } else if (selectedExpiry === "specific") {
                           // Setting a default date expiry
-                          setExpiry(undefined as any);
+                          setExpiry(undefined);
                         }
                         setInputChars(inputChars + 1);
                         field.onChange(selectedExpiry);
@@ -1083,7 +1157,7 @@ export default function LimitOrderCard(properties: any) {
                                 mode="single"
                                 selected={date}
                                 onSelect={(e) => {
-                                  const parsedDate = new Date(e as any);
+                                  const parsedDate = new Date(e as Date);
                                   const now = new Date();
                                   if (parsedDate < now) {
                                     setDate(
@@ -1093,7 +1167,7 @@ export default function LimitOrderCard(properties: any) {
                                     );
                                     return;
                                   }
-                                  setDate(e as any);
+                                  setDate(e as Date);
                                 }}
                                 initialFocus
                               />
@@ -1196,14 +1270,14 @@ export default function LimitOrderCard(properties: any) {
                               {...field}
                               {...(({ label: t(
                                 "LimitOrderCard:osoEnabled.spreadPercentLabel"
-                              ) } as any))}
+                              ) }))}
                               value={field.value ?? spreadPercent}
                               disabled
                               readOnly
                             />
                             <Slider
                               className={cn("mt-1 bg-gradient-to-r", accent.gradient)}
-                              defaultValue={[spreadPercent]}
+                              defaultValue={[spreadPercent as number]}
                               max={100}
                               min={1}
                               step={0.01}
@@ -1235,7 +1309,7 @@ export default function LimitOrderCard(properties: any) {
                                   )}
                                 </Label>
                                 <Input
-                                  placeholder={spreadPercent}
+                                  placeholder={spreadPercent as string}
                                   className="mb-2 mt-1"
                                   onChange={(event) => {
                                     const input = event.target.value;
@@ -1245,7 +1319,7 @@ export default function LimitOrderCard(properties: any) {
                                       input.length &&
                                       regex.test(input)
                                     ) {
-                                      if ((input as any) >= 1 && (input as any) <= 100) {
+                                      if ((input as unknown as number) >= 1 && (input as unknown as number) <= 100) {
                                         setSpreadPercent(input);
                                         setInputChars(inputChars + 1);
                                       }
@@ -1279,14 +1353,14 @@ export default function LimitOrderCard(properties: any) {
                               {...field}
                               {...(({ label: t(
                                 "LimitOrderCard:osoSize.sizePercentLabel"
-                              ) } as any))}
+                              ) }))}
                               value={field.value ?? sizePercent}
                               disabled
                               readOnly
                             />
                             <Slider
                               className={cn("mt-1 bg-gradient-to-r", accent.gradient)}
-                              defaultValue={[sizePercent]}
+                              defaultValue={[sizePercent as number]}
                               max={100}
                               min={0}
                               step={0.01}
@@ -1318,7 +1392,7 @@ export default function LimitOrderCard(properties: any) {
                                   )}
                                 </Label>
                                 <Input
-                                  placeholder={sizePercent}
+                                  placeholder={sizePercent as string}
                                   className="mb-2 mt-1"
                                   onChange={(event) => {
                                     const input = event.target.value;
@@ -1328,7 +1402,7 @@ export default function LimitOrderCard(properties: any) {
                                       input.length &&
                                       regex.test(input)
                                     ) {
-                                      if ((input as any) >= 0 && (input as any) <= 100) {
+                                      if ((input as unknown as number) >= 0 && (input as unknown as number) <= 100) {
                                         setSizePercent(input);
                                         setInputChars(inputChars + 1);
                                       }
@@ -1362,7 +1436,7 @@ export default function LimitOrderCard(properties: any) {
                             id="terms2"
                             checked={repeat}
                             onCheckedChange={(checked) => {
-                              setRepeat(checked as any);
+                              setRepeat(checked as boolean);
                               setInputChars(inputChars + 1);
                               field.onChange(checked);
                             }}
@@ -1397,7 +1471,7 @@ export default function LimitOrderCard(properties: any) {
                     <Input
                       {...field}
                       disabled
-                      {...(({ label: t("LimitOrderCard:fee.label") } as any))}
+                      {...({ label: t("LimitOrderCard:fee.label") })}
                       value={`${fee} ${
                         usr.chain === "bitshares" ? "BTS" : "TEST"
                       }`}
@@ -1473,7 +1547,7 @@ export default function LimitOrderCard(properties: any) {
                   )}
                 />
               ) : null}
-              {amount && price && total && parseFloat(amount) > 0 ? (
+              {amount && price && total && parseFloat(amount as string) > 0 ? (
                 <div
                   className={cn(
                     "mt-2 flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5",
@@ -1487,21 +1561,21 @@ export default function LimitOrderCard(properties: any) {
                     <span className="text-xs text-foreground/70 truncate">
                       {isBuy
                         ? t("LimitOrderCard:headerText.buying", {
-                            amount: parseFloat(amount).toFixed(
+                            amount: parseFloat(amount as string).toFixed(
                               assetAData.precision
                             ),
                             thisAssetA,
-                            total: parseFloat(total).toFixed(
+                            total: parseFloat(total as string).toFixed(
                               assetBData.precision
                             ),
                             thisAssetB,
                           })
                         : t("LimitOrderCard:headerText.selling", {
-                            amount: parseFloat(amount).toFixed(
+                            amount: parseFloat(amount as string).toFixed(
                               assetAData.precision
                             ),
                             thisAssetA,
-                            total: parseFloat(total).toFixed(
+                            total: parseFloat(total as string).toFixed(
                               assetBData.precision
                             ),
                             thisAssetB,
@@ -1563,7 +1637,7 @@ export default function LimitOrderCard(properties: any) {
                       {t("LimitOrderCard:sellPrice.label")}
                     </div>
                     <div className="text-muted-foreground text-right">
-                      <span {...({ variant: "link" } as any)}>
+                      <span {...({ variant: "link" })}>
                         <Badge>
                           {t("LimitOrderCard:sellPrice.useLowestAsk")}
                         </Badge>
@@ -1636,7 +1710,7 @@ export default function LimitOrderCard(properties: any) {
                 <FieldLabel>{t("LimitOrderCard:fee.label")}</FieldLabel>
                 <Input
                   disabled
-                  {...(({ label: t("LimitOrderCard:fee.label") } as any))}
+                  {...({ label: t("LimitOrderCard:fee.label") })}
                   className="bg-accent/40 border-border disabled:opacity-100 placeholder:text-muted-foreground"
                 />
                 <FieldDescription>
@@ -1703,21 +1777,21 @@ export default function LimitOrderCard(properties: any) {
                       seller: usr.id,
                       amount_to_sell: {
                         amount: blockchainFloat(
-                          total,
+                          total as number,
                           assetBData.precision
                         ).toFixed(0),
                         asset_id: marketSearch.find(
-                          (asset: any) => asset.s === thisAssetB
-                        ).id,
+                          (asset: MarketSearchAsset) => asset.s === thisAssetB
+                        )!.id,
                       },
                       min_to_receive: {
                         amount: blockchainFloat(
-                          amount,
+                          amount as number,
                           assetAData.precision
                         ).toFixed(0),
                         asset_id: marketSearch.find(
-                          (asset: any) => asset.s === thisAssetA
-                        ).id,
+                          (asset: MarketSearchAsset) => asset.s === thisAssetA
+                        )!.id,
                       },
                       expiration: date,
                       fill_or_kill: expiryType === "fkill" ? true : false,
@@ -1729,10 +1803,10 @@ export default function LimitOrderCard(properties: any) {
                                 {
                                   fee_asset_id: "1.3.0",
                                   spread_percent: spreadPercent
-                                    ? spreadPercent * 100
+                                    ? (spreadPercent as number) * 100
                                     : 0,
                                   size_percent: sizePercent
-                                    ? sizePercent * 100
+                                    ? (sizePercent as number) * 100
                                     : 0,
                                   expiration_seconds: 1000000000,
                                   repeat: repeat,
@@ -1748,21 +1822,21 @@ export default function LimitOrderCard(properties: any) {
                       seller: usr.id,
                       amount_to_sell: {
                         amount: blockchainFloat(
-                          amount,
+                          amount as number,
                           assetAData.precision
                         ).toFixed(0),
                         asset_id: marketSearch.find(
-                          (asset: any) => asset.s === thisAssetA
-                        ).id,
+                          (asset: MarketSearchAsset) => asset.s === thisAssetA
+                        )!.id,
                       },
                       min_to_receive: {
                         amount: blockchainFloat(
-                          total,
+                          total as number,
                           assetBData.precision
                         ).toFixed(0),
                         asset_id: marketSearch.find(
-                          (asset: any) => asset.s === thisAssetB
-                        ).id,
+                          (asset: MarketSearchAsset) => asset.s === thisAssetB
+                        )!.id,
                       },
                       expiration: expiry,
                       fill_or_kill: expiryType === "fkill" ? true : false,

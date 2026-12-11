@@ -4,9 +4,11 @@ import React, {
   useSyncExternalStore,
   useMemo,
 } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { Account } from "@/types/chain";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -44,8 +46,67 @@ import { readableForeground } from "@/lib/tailwindPalette.ts";
 
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 
+/** A user persisted in the `$userStorage` map (mirrors `stores/users`). */
+interface StoredUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+  accentColor?: string;
+}
+
+/** A user persisted in the `$favouriteUsers` map. */
+interface FavouriteUser {
+  name: string;
+  id: string;
+}
+
+/** Value shape of the `$blockList` persistent map. */
+interface BlocklistState {
+  users: string[];
+  timestamp: number;
+}
+
+/** Props react-window passes to the existing-accounts row. */
+interface ExistingRowProps {
+  filteredUsers: StoredUser[];
+  usr: StoredUser;
+  chain: string | null;
+  accentColor: string;
+  t: TFunction;
+}
+
+/** Props react-window passes to the favourite-accounts row. */
+interface FavouriteRowProps {
+  favouriteUsers: FavouriteUser[];
+  usr: StoredUser;
+  chain: string | null;
+  accentColor: string;
+  t: TFunction;
+}
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+// react-window v2 types are stricter than the v1-style usage here: the old
+// v1 `height`/`width` props are no longer part of `ListProps`.
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
+
+interface StepIndicatorProps {
+  currentStep: number;
+  totalSteps: number;
+  accentColor: string;
+  step1Label: string;
+  step2Label: string;
+  step3Label: string;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function StepIndicator({ currentStep, totalSteps, accentColor, step1Label, step2Label, step3Label }: any) {
+function StepIndicator({ currentStep, totalSteps, accentColor, step1Label, step2Label, step3Label }: StepIndicatorProps) {
   const steps = [
     { key: 1, label: step1Label },
     { key: 2, label: step2Label },
@@ -119,8 +180,16 @@ function StepIndicator({ currentStep, totalSteps, accentColor, step1Label, step2
   );
 }
 
+interface BlockchainButtonProps {
+  name: string;
+  subtitle: string;
+  onClick: () => void;
+  icon: ReactNode;
+  accentColor: string;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: any) {
+function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: BlockchainButtonProps) {
   return (
     <Button
       variant="outline"
@@ -153,8 +222,26 @@ function BlockchainButton({ name, subtitle, onClick, icon, accentColor }: any) {
   );
 }
 
+/** Minimal user fields the account card renders. */
+interface AccountCardUser {
+  username: string;
+  id: string;
+  accentColor?: string;
+  chain?: string;
+  referrer?: string;
+}
+
+interface AccountCardProps {
+  user: AccountCardUser;
+  onClick: () => void;
+  onRemove?: () => void;
+  accentColor: string;
+  isCurrentChain?: boolean;
+  t: TFunction;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function AccountCard({ user, onClick, onRemove, accentColor, isCurrentChain, t }: any) {
+function AccountCard({ user, onClick, onRemove, accentColor, isCurrentChain, t }: AccountCardProps) {
   const userAccent = user.accentColor || accentColor;
 
   const content = (
@@ -232,7 +319,7 @@ const AccountSelectRow = React.memo(function AccountSelectRow({
   chain,
   accentColor,
   t,
-}: any) {
+}: RowComponentProps<ExistingRowProps>) {
   const user = filteredUsers[index];
   if (!user) return null;
   const fallbackPath = typeof window !== "undefined" ? window.location.pathname : "/";
@@ -274,7 +361,7 @@ const AccountSelectFavouriteRow = React.memo(function AccountSelectFavouriteRow(
   chain,
   accentColor,
   t,
-}: any) {
+}: RowComponentProps<FavouriteRowProps>) {
   const favUser = favouriteUsers[index];
   if (!favUser) return null;
   const user = { username: favUser.name, id: favUser.id };
@@ -286,7 +373,7 @@ const AccountSelectFavouriteRow = React.memo(function AccountSelectFavouriteRow(
           <AccountCard
             user={user}
             onClick={() =>
-              setCurrentUser(favUser.name, favUser.id, "", chain)
+              setCurrentUser(favUser.name, favUser.id, "", chain as string)
             }
             accentColor={accentColor}
             isCurrentChain={usr.chain === chain}
@@ -297,7 +384,7 @@ const AccountSelectFavouriteRow = React.memo(function AccountSelectFavouriteRow(
         <AccountCard
           user={user}
           onClick={() =>
-            setCurrentUser(favUser.name, favUser.id, "", chain)
+            setCurrentUser(favUser.name, favUser.id, "", chain as string)
           }
           accentColor={accentColor}
           isCurrentChain={usr.chain === chain}
@@ -308,31 +395,39 @@ const AccountSelectFavouriteRow = React.memo(function AccountSelectFavouriteRow(
   );
 });
 
+interface AccountSelectProps {
+  id?: string;
+  chain?: string;
+  name?: string;
+  referrer?: string;
+  accentColor?: string;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-export default function AccountSelect(properties: any & { id?: any; chain?: any; name?: any; referrer?: any }) {
+export default function AccountSelect(properties: AccountSelectProps) {
   const { accentColor: propsAccentColor } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as StoredUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as BlocklistState
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
 
   const accentColor = propsAccentColor || "#8B5CF6";
 
-  const [chain, setChain] = useState<any>(null);
-  const [mode, setMode] = useState<any>(null);
+  const [chain, setChain] = useState<string | null>(null);
+  const [mode, setMode] = useState<"new" | "existing" | "favourites" | null>(null);
   const [accountInput, setAccountInput] = useState("");
-  const [errorMessage, setErrorMessage] = useState<any>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const [users, setUsers] = useState<any[]>([]);
+  const [users, setUsers] = useState<StoredUser[]>([]);
   useEffect(() => {
     const unsubscribe = $userStorage.subscribe((value) => {
       setUsers(value.users);
@@ -343,18 +438,18 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
   const favouriteUsersStore = useStore($favouriteUsers);
   const favouriteUsers = useMemo(() => {
     if (!favouriteUsersStore) return [];
-    return favouriteUsersStore[chain] ?? [];
+    return favouriteUsersStore[chain as string] ?? [];
   }, [favouriteUsersStore, chain]);
 
   const [inProgress, setInProgress] = useState(false);
-  const [searchResponse, setSearchResponse] = useState<any>(null);
+  const [searchResponse, setSearchResponse] = useState<Account | null | undefined>(null);
 
   const currentStep = !chain ? 1 : !mode ? 2 : 3;
 
   async function lookupAccount() {
     if (!chain) return;
 
-    let response: any;
+    let response: Account | undefined;
     try {
       response = await accountSearch(chain, accountInput);
     } catch (error) {
@@ -367,7 +462,7 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
     setInProgress(false);
     if (response && response.id) {
       if (usr.chain === "bitshares") {
-        let hashedID;
+        let hashedID: string | undefined;
         try {
           hashedID = toHex(sha256(utf8ToBytes(response.id)));
         } catch (error) {
@@ -490,7 +585,7 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
               style={{
                 // base-ui style token not in React CSSProperties
                 focusVisibleRingColor: `${accentColor}66`,
-              } as any}
+              } as CSSProperties}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !inProgress && accountInput) {
                   setInProgress(true);
@@ -571,7 +666,7 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
                     searchResponse.name,
                     searchResponse.id,
                     searchResponse.referrer,
-                    chain
+                    chain as string
                   )
                 }
                 accentColor={accentColor}
@@ -586,7 +681,7 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
                   searchResponse.name,
                   searchResponse.id,
                   searchResponse.referrer,
-                  chain
+                  chain as string
                 )
               }
               accentColor={accentColor}
@@ -616,8 +711,8 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
 
           <div className="w-full h-[340px] rounded-xl">
             {filteredUsers.length > 0 ? (
-              <ListAny
-                rowComponent={AccountSelectRow}
+              <ListAny<ExistingRowProps>
+                rowComponent={AccountSelectRow as unknown as RowComponent<ExistingRowProps>}
                 rowCount={filteredUsers.length}
                 rowHeight={80}
                 height={340}
@@ -665,8 +760,8 @@ export default function AccountSelect(properties: any & { id?: any; chain?: any;
 
           <div className="w-full h-[340px] rounded-xl">
             {favouriteUsers.length > 0 ? (
-              <ListAny
-                rowComponent={AccountSelectFavouriteRow}
+              <ListAny<FavouriteRowProps>
+                rowComponent={AccountSelectFavouriteRow as unknown as RowComponent<FavouriteRowProps>}
                 rowCount={favouriteUsers.length}
                 rowHeight={80}
                 height={340}

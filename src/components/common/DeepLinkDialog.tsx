@@ -49,9 +49,47 @@ import { $currentUser } from "@/stores/users.ts";
 
 import { Avatar } from "../Avatar.tsx";
 import AccountSearch from "../AccountSearch.tsx";
-import { QRCode } from "react-qrcode-logo";
+import { QRCode, type QRRenderOptions } from "react-qrcode-logo";
 
-const REVIEW_PERIOD_LABELS = {
+type ButtonVariant = React.ComponentProps<typeof Button>["variant"];
+
+interface DeepLinkTargetUser {
+  id: string;
+  name: string;
+}
+
+interface ProposalOperation {
+  op: [operationId: number, data: unknown];
+}
+
+type ProposalTransaction = {
+  fee_paying_account: string;
+  expiration_time: Date;
+  proposed_ops: ProposalOperation[];
+  review_period_seconds: number;
+  extensions: Record<string, never>;
+  fee?: { amount: number; asset_id: string };
+};
+
+interface DeepLinkDialogProps {
+  trxJSON: unknown[] | null;
+  operationNames: string[];
+  username?: string;
+  usrChain: string;
+  userID?: string;
+  dismissCallback: (open: boolean) => void;
+  headerText?: React.ReactNode;
+  proposal?: boolean;
+  disablePropose?: boolean;
+  disableQR?: boolean;
+  disableDeeplink?: boolean;
+  disableTotp?: boolean;
+  forcePropose?: boolean;
+  initialReviewPeriodSeconds?: number | null;
+  minReviewPeriodSeconds?: number | null;
+}
+
+const REVIEW_PERIOD_LABELS: Record<string, string> = {
   60000: "60s",
   300000: "300s",
   600000: "600s",
@@ -66,7 +104,7 @@ const REVIEW_PERIOD_OPTIONS = [
   60000, 300000, 600000, 900000, 1200000, 604800, 1209600, 2419200,
 ];
 
-const operationNumbers = {
+const operationNumbers: Record<string, number> = {
   transfer: 0,
   limit_order_create: 1,
   limit_order_cancel: 2,
@@ -152,7 +190,7 @@ const operationNumbers = {
  * Launches a dialog prompt, generating a deep link for the given operation.
  * Buttons link to the Beet/BeetVault multiwallets
  */
-export default function DeepLinkDialog(properties: any) {
+export default function DeepLinkDialog(properties: DeepLinkDialogProps) {
   const {
     trxJSON,
     operationNames,
@@ -187,7 +225,7 @@ export default function DeepLinkDialog(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -195,7 +233,7 @@ export default function DeepLinkDialog(properties: any) {
   const [activeTab, setActiveTab] = useState(
     forcePropose ? "propose" : "object"
   );
-  const [deeplink, setDeeplink] = useState<any>();
+  const [deeplink, setDeeplink] = useState<string>();
   useEffect(() => {
     async function fetchDeeplink() {
       if (disableDeeplink) {
@@ -218,7 +256,7 @@ export default function DeepLinkDialog(properties: any) {
         return;
       }
 
-      setDeeplink((response) as any);
+      setDeeplink(response);
     }
 
     if (usrChain && operationNames && trxJSON) {
@@ -237,7 +275,7 @@ export default function DeepLinkDialog(properties: any) {
   };
 
   const [targetUserDialogOpen, setTargetUserDialogOpen] = useState(false);
-  const [targetUser, setTargetUser] = useState<any>();
+  const [targetUser, setTargetUser] = useState<DeepLinkTargetUser>();
   const [proposalDialogOpen, setProposalDialogOpen] = useState(false);
 
   useEffect(() => {
@@ -249,13 +287,13 @@ export default function DeepLinkDialog(properties: any) {
 
   // Proposal dialog state
   const [expiryType, setExpiryType] = useState("1hr");
-  const [expiry, setExpiry] = useState(() => {
+  const [expiry, setExpiry] = useState<Date | string | undefined>(() => {
     const now = new Date();
     const oneHour = 60 * 60 * 1000;
     return new Date(now.getTime() + oneHour);
   });
 
-  const [date, setDate] = useState(
+  const [date, setDate] = useState<Date | undefined>(
     new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
   ); // Solely for the calendar component to display a date string
 
@@ -279,7 +317,7 @@ export default function DeepLinkDialog(properties: any) {
     );
   });
 
-  const [deeplinkJSON, setDeeplinkJSON] = useState<any>(null);
+  const [deeplinkJSON, setDeeplinkJSON] = useState<ProposalTransaction[] | null>(null);
 
 // QR code customization state
 // NOTE: qrBGC/qrFGC stay dark-on-light by design (theming carve-out):
@@ -290,13 +328,13 @@ const [qrECL, setQRECL] = useState("M");
   const [qrStyle, setQRStyle] = useState("squares");
   const [qrBGC, setQRBGC] = useState("#ffffff");
   const [qrFGC, setQRFGC] = useState("#000000");
-  const [qrContents, setQRContents] = useState<any>(null);
+  const [qrContents, setQRContents] = useState<unknown>(null);
 
   // TOTP deeplink state
   const [totpCode, setTotpCode] = useState("");
-  const [totpDeeplink, setTotpDeeplink] = useState<any>(null);
+  const [totpDeeplink, setTotpDeeplink] = useState<string | null>(null);
   const [totpLoading, setTotpLoading] = useState(false);
-  const [totpError, setTotpError] = useState<any>(null);
+  const [totpError, setTotpError] = useState<string | null>(null);
 
   const handleTotpSubmit = async () => {
     const trimmed = (totpCode || "").trim();
@@ -326,7 +364,7 @@ const [qrECL, setQRECL] = useState("M");
       }
     } catch (e) {
       console.error("generateTotpDeepLink failed", e);
-      setTotpError((e as any)?.message || t("DeepLinkDialog:totp.failed"));
+      setTotpError((e as { message?: string })?.message || t("DeepLinkDialog:totp.failed"));
     } finally {
       setTotpLoading(false);
     }
@@ -368,32 +406,32 @@ const [qrECL, setQRECL] = useState("M");
       // it for every operation. Looping over each op previously opened a fresh
       // websocket connection per operation (N+1 RPCs), which stormed the node
       // and failed with "websocket state error:0" for large batches.
-      if (window.electron && trxJSON.length) {
-        let singleFee = null;
+      if (window.electron && trxJSON!.length) {
+        let singleFee: number | null = null;
         try {
           singleFee = await window.electron.calculateOperationFees({
             nodeURL: currentNodeUrl,
-            trxJSON: trxJSON[0],
+            trxJSON: trxJSON![0],
           });
         } catch (error) {
           console.error("Error calculating fee:", error);
         }
         if (singleFee != null) {
-          const feeObj = { amount: parseInt(singleFee as any), asset_id: "1.3.0" };
+          const feeObj = { amount: parseInt(singleFee as unknown as string), asset_id: "1.3.0" };
           feeProcessedOperations = feeProcessedOperations.map((op) => ({
-            ...op,
+            ...(op as object),
             fee: feeObj,
           }));
         }
       }
 
       let _adjusted_proposed_ops = feeProcessedOperations.map(
-        (operation, index) => ({
-          op: [(operationNumbers as any)[operationNames[index]], operation],
+        (operation, index): ProposalOperation => ({
+          op: [operationNumbers[operationNames[index]], operation],
         })
       );
 
-      let _trx: any = [
+      let _trx: ProposalTransaction[] = [
         {
           fee_paying_account: targetUser.id,
           expiration_time: date,
@@ -472,7 +510,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("object")}
-                  variant={(activeTab === "object" ? "" : "outline") as any}
+                  variant={(activeTab === "object" ? "" : "outline") as unknown as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.viewTRXObject")}
                 </Button>
@@ -481,7 +519,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("deeplink")}
-                  variant={(activeTab === "deeplink" ? "" : "outline") as any}
+                  variant={(activeTab === "deeplink" ? "" : "outline") as unknown as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.rawDeeplink")}
                 </Button>
@@ -490,7 +528,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("localJSON")}
-                  variant={(activeTab === "localJSON" ? "" : "outline") as any}
+                  variant={(activeTab === "localJSON" ? "" : "outline") as unknown as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.localJSONFile")}
                 </Button>
@@ -499,7 +537,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("qr")}
-                  variant={(activeTab === "qr" ? "" : "outline") as any}
+                  variant={(activeTab === "qr" ? "" : "outline") as unknown as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.qrCode")}
                 </Button>
@@ -508,7 +546,7 @@ const [qrECL, setQRECL] = useState("M");
                   <Button
                     className="col-span-1"
                     onClick={() => setActiveTab("propose")}
-                    variant={(activeTab === "propose" ? "" : "outline") as any}
+                    variant={(activeTab === "propose" ? "" : "outline") as unknown as ButtonVariant}
                   >
                     {t("DeepLinkDialog:tabs.propose")}
                   </Button>
@@ -517,7 +555,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("totp")}
-                  variant={(activeTab === "totp" ? "" : "outline") as any}
+                  variant={(activeTab === "totp" ? "" : "outline") as unknown as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.totp")}
                 </Button>
@@ -562,15 +600,15 @@ const [qrECL, setQRECL] = useState("M");
                     {t("DeepLinkDialog:tabsContent.usingDeeplink")}
                   </Label>
                   <ol className="ml-4">
-                    <li {...({ type: "1" } as any)}>{t("DeepLinkDialog:tabsContent.step1")}</li>
-                    <li {...({ type: "1" } as any)}>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step1")}</li>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
                       {t("DeepLinkDialog:tabsContent.step2", {
                         operationName: [...new Set(operationNames)].join(", "),
                       })}
                     </li>
-                    <li {...({ type: "1" } as any)}>{t("DeepLinkDialog:tabsContent.step3")}</li>
-                    <li {...({ type: "1" } as any)}>{t("DeepLinkDialog:tabsContent.step4")}</li>
-                    <li {...({ type: "1" } as any)}>{t("DeepLinkDialog:tabsContent.step5")}</li>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step3")}</li>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step4")}</li>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step5")}</li>
                   </ol>
                   {deeplink ? (
                     <div className="flex space-x-3">
@@ -598,21 +636,21 @@ const [qrECL, setQRECL] = useState("M");
                     {t("DeepLinkDialog:tabsContent.viaLocalFile")}
                   </Label>
                   <ol className="ml-4">
-                    <li {...({ type: "1" } as any)}>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
                       {t("DeepLinkDialog:tabsContent.step1Local")}
                     </li>
-                    <li {...({ type: "1" } as any)}>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
                       {t("DeepLinkDialog:tabsContent.step2Local", {
                         operationName: [...new Set(operationNames)].join(", "),
                       })}
                     </li>
-                    <li {...({ type: "1" } as any)}>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
                       {t("DeepLinkDialog:tabsContent.step3Local")}
                     </li>
-                    <li {...({ type: "1" } as any)}>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
                       {t("DeepLinkDialog:tabsContent.step4Local")}
                     </li>
-                    <li {...({ type: "1" } as any)}>
+                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
                       {t("DeepLinkDialog:tabsContent.step5Local")}
                     </li>
                   </ol>
@@ -648,10 +686,10 @@ const [qrECL, setQRECL] = useState("M");
                       {qrContents ? (
                         <QRCode
                           value={JSON.stringify(qrContents)}
-                          ecLevel={qrECL as any}
+                          ecLevel={qrECL as QRRenderOptions["ecLevel"]}
                           size={parseInt(qrSize, 10)}
                           quietZone={parseInt(qrQZ, 10)}
-                          qrStyle={qrStyle as any}
+                          qrStyle={qrStyle as QRRenderOptions["qrStyle"]}
                           bgColor={qrBGC}
                           fgColor={qrFGC}
                         />
@@ -859,7 +897,7 @@ const [qrECL, setQRECL] = useState("M");
                           const oneDay = 24 * oneHour;
                           if (selectedExpiry !== "specific") {
                             const now = new Date();
-                            let expiryDate;
+                            let expiryDate: Date | undefined;
                             if (selectedExpiry === "1hr") {
                               expiryDate = new Date(now.getTime() + oneHour);
                             } else if (selectedExpiry === "12hr") {
@@ -879,10 +917,10 @@ const [qrECL, setQRECL] = useState("M");
                             if (expiryDate) {
                               setDate(expiryDate);
                             }
-                            setExpiry((selectedExpiry) as any);
+                            setExpiry(selectedExpiry);
                           } else if (selectedExpiry === "specific") {
                             // Setting a default date expiry
-                            setExpiry(undefined as any);
+                            setExpiry(undefined);
                           }
                         }}
                       >
@@ -935,7 +973,7 @@ const [qrECL, setQRECL] = useState("M");
                               mode="single"
                               selected={date}
                               onSelect={(e) => {
-                                const parsedDate = new Date(e as any);
+                                const parsedDate = new Date(e as Date);
                                 const now = new Date();
                                 if (parsedDate < now) {
                                   //console.log("Not a valid date");
@@ -947,7 +985,7 @@ const [qrECL, setQRECL] = useState("M");
                                   return;
                                 }
                                 //console.log("Setting expiry date");
-                                setDate((e) as any);
+                                setDate(e);
                               }}
                               initialFocus
                             />
@@ -975,7 +1013,7 @@ const [qrECL, setQRECL] = useState("M");
                         <SelectTrigger className="mb-3 mt-1 w-3/4">
                           <SelectValue
                             placeholder={
-                              (REVIEW_PERIOD_LABELS as any)[reviewPeriodSeconds] ??
+                              REVIEW_PERIOD_LABELS[reviewPeriodSeconds] ??
                               `${reviewPeriodSeconds}s`
                             }
                           />
@@ -991,7 +1029,7 @@ const [qrECL, setQRECL] = useState("M");
                               : REVIEW_PERIOD_OPTIONS
                             ).map((o) => (
                               <SelectItem key={o} value={String(o)}>
-                                {(REVIEW_PERIOD_LABELS as any)[o] ?? `${o}s`}
+                                {REVIEW_PERIOD_LABELS[o] ?? `${o}s`}
                               </SelectItem>
                             ));
                           })()}
@@ -1005,7 +1043,7 @@ const [qrECL, setQRECL] = useState("M");
                       onClick={() => {
                         setProposalDialogOpen(true);
                       }}
-                      variant={"" as any}
+                      variant={"" as unknown as ButtonVariant}
                     >
                       Submit
                     </Button>

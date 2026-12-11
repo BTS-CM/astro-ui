@@ -1,20 +1,61 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Account, Asset, ChainObject } from "@/types/chain";
 import { getObjects } from "./src/common";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 import { esSearch } from "./src/esquery";
+
+/** One Elasticsearch hit from a transaction-id search. */
+export interface EsTxHit {
+  _id?: string;
+  _index?: string;
+  _source?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** Subset of the ES search response consumed by the transaction lookup. */
+interface EsTxResponse {
+  hits?: {
+    hits?: EsTxHit[];
+  };
+}
+
+/** `[accountId, account details]` tuple from `get_full_accounts`. */
+type FullAccountTuple = [string, Record<string, unknown>];
+
+/** Reshaped account payload returned by {@link fetchAccountFull}. */
+export interface ExplorerAccountResult {
+  account: Account;
+  fullAccount: FullAccountTuple | null;
+  objectData: ChainObject | null;
+  accountId: string;
+}
+
+/** Reshaped asset payload returned by {@link fetchAssetFull}. */
+export interface ExplorerAssetResult {
+  asset: Asset;
+  assetID: string | null;
+  dynamicAssetData: ChainObject | null;
+  bitassetData: ChainObject | null;
+}
+
+/** Reshaped transaction payload returned by {@link fetchTransactionByHash}. */
+export type ExplorerTransactionResult =
+  | { hash: string; hits: EsTxHit[]; raw: EsTxHit | EsTxHit[] }
+  | { hash: string; transaction: Record<string, unknown> };
 
 // ─────────────────────────────────────────────────────────────
 // Helpers (one-shot, no subscriptions)
 // ─────────────────────────────────────────────────────────────
 
 // @lat: [[data-layer#Explorer and ledger]]
-async function fetchAccountFull(chain: string, searchName: string, specificNode?: string | null) {
+async function fetchAccountFull(chain: string, searchName: string, specificNode?: string | null): Promise<ExplorerAccountResult> {
   const trimmed = searchName.trim();
   const isId = /^1\.2\.\d+$/.test(trimmed);
-  const node = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
+  const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-  let currentAPI: any;
+  let currentAPI: ChainApi;
   try {
     currentAPI = await Apis.instance(
       node,
@@ -28,13 +69,13 @@ async function fetchAccountFull(chain: string, searchName: string, specificNode?
     throw error;
   }
 
-  let account: any = null;
+  let account: Account | null = null;
   let accountId: string = trimmed;
 
   if (isId) {
     // Direct ID lookup — mirrors blocksights search.html "Account name or ID"
     try {
-      const objs = await getObjects(chain, [trimmed], specificNode, currentAPI);
+      const objs = await getObjects<Account>(chain, [trimmed], specificNode, currentAPI);
       if (objs && objs.length && objs[0]?.id) account = objs[0];
     } catch (e) {
       console.log(e);
@@ -42,7 +83,7 @@ async function fetchAccountFull(chain: string, searchName: string, specificNode?
     // Also try get_accounts with the id as account_id string for full shape fallback
     if (!account) {
       try {
-        const accs = await currentAPI.db_api().exec("get_accounts", [[trimmed]]);
+        const accs = await currentAPI.db_api().exec<Account[]>("get_accounts", [[trimmed]]);
         if (accs && accs.length && accs[0]) account = accs[0];
       } catch {}
     }
@@ -54,9 +95,9 @@ async function fetchAccountFull(chain: string, searchName: string, specificNode?
     }
     accountId = account.id;
   } else {
-    let accounts: any;
+    let accounts: Account[];
     try {
-      accounts = await currentAPI.db_api().exec("get_accounts", [[trimmed]]);
+      accounts = await currentAPI.db_api().exec<Account[]>("get_accounts", [[trimmed]]);
     } catch (error) {
       console.log({ error });
       try {
@@ -73,21 +114,21 @@ async function fetchAccountFull(chain: string, searchName: string, specificNode?
     }
 
     account = accounts[0];
-    accountId = account.id as string;
+    accountId = account.id;
   }
 
   // Fetch full account details (balances, etc) and raw get_objects for same id
-  let fullAccount: any = null;
-  let objectData: any = null;
+  let fullAccount: FullAccountTuple | null = null;
+  let objectData: ChainObject | null = null;
   try {
-    const results = await currentAPI.db_api().exec("get_full_accounts", [[accountId], false]);
+    const results = await currentAPI.db_api().exec<FullAccountTuple[]>("get_full_accounts", [[accountId], false]);
     if (results && results.length) fullAccount = results[0];
   } catch (error) {
     console.log({ error });
   }
 
   try {
-    const objs = await getObjects(chain, [accountId], specificNode, currentAPI);
+    const objs = await getObjects<ChainObject>(chain, [accountId], specificNode, currentAPI);
     if (objs && objs.length) objectData = objs[0];
   } catch (error) {
     console.log({ error });
@@ -101,12 +142,12 @@ async function fetchAccountFull(chain: string, searchName: string, specificNode?
 }
 
 // @lat: [[data-layer#Explorer and ledger]]
-async function fetchAssetFull(chain: string, symbol: string, specificNode?: string | null) {
+async function fetchAssetFull(chain: string, symbol: string, specificNode?: string | null): Promise<ExplorerAssetResult> {
   const trimmed = symbol.trim();
   const isId = /^1\.3\.\d+$/.test(trimmed);
-  const node = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
+  const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-  let currentAPI: any;
+  let currentAPI: ChainApi;
   try {
     currentAPI = await Apis.instance(
       node,
@@ -126,7 +167,7 @@ async function fetchAssetFull(chain: string, symbol: string, specificNode?: stri
     assetID = trimmed;
   } else {
     try {
-      assetID = await currentAPI.db_api().exec("get_asset_id_from_string", [trimmed.toUpperCase()]);
+      assetID = await currentAPI.db_api().exec<string>("get_asset_id_from_string", [trimmed.toUpperCase()]);
     } catch (error) {
       console.log({ error });
     }
@@ -139,9 +180,9 @@ async function fetchAssetFull(chain: string, symbol: string, specificNode?: stri
     }
   }
 
-  let assetData: any[] = [];
+  let assetData: Asset[] = [];
   try {
-    assetData = await getObjects(chain, [assetID], null, currentAPI);
+    assetData = await getObjects<Asset>(chain, [assetID], null, currentAPI);
   } catch (error) {
     console.log({ error });
   }
@@ -157,9 +198,9 @@ async function fetchAssetFull(chain: string, symbol: string, specificNode?: stri
   const objectIDs: string[] = [asset.id.replace("1.3.", "2.3.")];
   if (asset.bitasset_data_id) objectIDs.push(asset.bitasset_data_id);
 
-  let extra: any[] = [];
+  let extra: ChainObject[] = [];
   try {
-    extra = await getObjects(chain, objectIDs, null, currentAPI);
+    extra = await getObjects<ChainObject>(chain, objectIDs, null, currentAPI);
   } catch (error) {
     console.log({ error });
   }
@@ -172,8 +213,8 @@ async function fetchAssetFull(chain: string, symbol: string, specificNode?: stri
 }
 
 // @lat: [[data-layer#Explorer and ledger]]
-async function fetchObjectById(chain: string, objectId: string, specificNode?: string | null) {
-  const objs = await getObjects(chain, [objectId], specificNode);
+async function fetchObjectById(chain: string, objectId: string, specificNode?: string | null): Promise<ChainObject> {
+  const objs = await getObjects<ChainObject>(chain, [objectId], specificNode);
   if (!objs || !objs.length || !objs[0]) {
     throw new Error("Object not found (null/expired)");
   }
@@ -182,9 +223,9 @@ async function fetchObjectById(chain: string, objectId: string, specificNode?: s
 
 // @lat: [[data-layer#Explorer and ledger]]
 async function fetchBlockByNumber(chain: string, blockNum: number, specificNode?: string | null) {
-  const node = specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
+  const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-  let currentAPI: any;
+  let currentAPI: ChainApi;
   try {
     currentAPI = await Apis.instance(
       node,
@@ -198,16 +239,16 @@ async function fetchBlockByNumber(chain: string, blockNum: number, specificNode?
     throw error;
   }
 
-  let block: any = null;
-  let header: any = null;
+  let block: Record<string, unknown> | null = null;
+  let header: Record<string, unknown> | null = null;
   try {
-    block = await currentAPI.db_api().exec("get_block", [blockNum]);
+    block = await currentAPI.db_api().exec<Record<string, unknown>>("get_block", [blockNum]);
   } catch (error) {
     console.log({ error });
   }
 
   try {
-    header = await currentAPI.db_api().exec("get_block_header", [blockNum]);
+    header = await currentAPI.db_api().exec<Record<string, unknown>>("get_block_header", [blockNum]);
   } catch (error) {
     // not all nodes expose header, ignore
   }
@@ -224,13 +265,13 @@ async function fetchBlockByNumber(chain: string, blockNum: number, specificNode?
 }
 
 // @lat: [[data-layer#Explorer and ledger]]
-async function fetchTransactionByHash(chain: string, hash: string, _specificNode?: string | null) {
+async function fetchTransactionByHash(chain: string, hash: string, _specificNode?: string | null): Promise<ExplorerTransactionResult> {
   const trimmed = hash.trim().toLowerCase();
   if (!/^[a-f0-9]{40}$|^[a-f0-9]{64}$/.test(trimmed)) {
     throw new Error("Invalid transaction hash format (expected 40 or 64 hex chars)");
   }
 
-  let lastError: any = null;
+  let lastError: unknown = null;
 
   // 1) Primary: es.bitshares.dev
   const queries = [
@@ -240,7 +281,7 @@ async function fetchTransactionByHash(chain: string, hash: string, _specificNode
   ];
   for (const q of queries) {
     try {
-      const resp = await esSearch(q.index, q.body);
+      const resp: EsTxResponse = await esSearch(q.index, q.body);
       const hits = resp?.hits?.hits;
       if (hits && hits.length) {
         return { hash: trimmed, hits, raw: hits.length === 1 ? hits[0] : hits };
@@ -253,8 +294,8 @@ async function fetchTransactionByHash(chain: string, hash: string, _specificNode
 
   // 2) Fallback: WS history_api
   if (chain === "bitshares" || chain === "bitshares_testnet") {
-    const node = _specificNode ? _specificNode : (chains as any)[chain].nodeList[0].url;
-    let currentAPI: any;
+    const node = _specificNode ? _specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -268,7 +309,7 @@ async function fetchTransactionByHash(chain: string, hash: string, _specificNode
       throw e;
     }
     try {
-      const tx = await currentAPI.history_api().exec("get_recent_transaction_by_id", [trimmed]);
+      const tx = await currentAPI.history_api().exec<Record<string, unknown>>("get_recent_transaction_by_id", [trimmed]);
       try {
         currentAPI.close();
       } catch {}

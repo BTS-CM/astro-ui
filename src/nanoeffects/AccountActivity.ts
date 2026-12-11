@@ -25,6 +25,40 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
 const ES_OPS_INDEX = "bitshares-*";
 
+/** Decoded `operation_history.op` pair: an operation id plus its payload. */
+export type ParsedOperation = [number, unknown];
+
+/** `_source` fields of one operations-index hit that this module reads. */
+interface OperationHistorySource {
+  operation_id_num?: number;
+  operation_history?: {
+    op?: unknown;
+    trx_in_block?: number;
+    is_virtual?: boolean;
+  };
+  block_data?: {
+    block_num?: number;
+    block_time?: string;
+  };
+}
+
+/** Subset of the Elasticsearch search response consumed here. */
+interface OperationSearchResponse {
+  hits?: {
+    hits?: Array<{ _source?: OperationHistorySource }>;
+  };
+}
+
+/** One normalized activity row returned by {@link getAccountActivity}. */
+export interface AccountActivityEntry {
+  operation_id_num: number;
+  op: ParsedOperation;
+  block_num: number;
+  trx_in_block: number;
+  timestamp: string;
+  is_virtual: boolean;
+}
+
 // @lat: [[data-layer#Account and user data]]
 /**
  * Parse an `operation_history.op` value into a `[opType, opData]` tuple.
@@ -34,19 +68,19 @@ const ES_OPS_INDEX = "bitshares-*";
  * JSON-encoded string or an already-decoded array.
  *
  * @param {unknown} opRaw  Raw `operation_history.op` value.
- * @returns {[number, any]}  Decoded `[opType, opData]` tuple.
+ * @returns Decoded `[opType, opData]` tuple.
  * @private
  */
-function parseOp(opRaw: unknown): [number, any] {
+function parseOp(opRaw: unknown): ParsedOperation {
   if (typeof opRaw === "string") {
     try {
       const parsed = JSON.parse(opRaw);
-      if (Array.isArray(parsed)) return parsed as [number, any];
+      if (Array.isArray(parsed)) return parsed as ParsedOperation;
     } catch {
       /* fall through to default */
     }
   } else if (Array.isArray(opRaw)) {
-    return opRaw as [number, any];
+    return opRaw as ParsedOperation;
   }
   return [0, {}];
 }
@@ -62,7 +96,7 @@ function parseOp(opRaw: unknown): [number, any] {
  *   returned.  Omit for "all history, most recent first".
  * @returns {Promise<Array<{
  *   operation_id_num: number,
- *   op: [number, any],
+ *   op: [number, unknown],
  *   block_num: number,
  *   trx_in_block: number,
  *   timestamp: string,
@@ -75,10 +109,10 @@ async function getAccountActivity(
   accountId: string,
   limit: number = 20,
   lookbackDays?: number,
-) {
+): Promise<AccountActivityEntry[]> {
   if (!accountId) return [];
 
-  const must: any[] = [
+  const must: Array<Record<string, unknown>> = [
     { term: { "account_history.account": accountId } },
   ];
   if (lookbackDays && lookbackDays > 0) {
@@ -95,12 +129,12 @@ async function getAccountActivity(
     size: limit,
   };
 
-  const json = await esSearch(ES_OPS_INDEX, body);
+  const json: OperationSearchResponse = await esSearch(ES_OPS_INDEX, body);
   const hits = json?.hits?.hits;
   if (!Array.isArray(hits)) return [];
 
   return hits
-    .map((h: any) => {
+    .map((h) => {
       const source = h._source ?? {};
       const opHistory = source.operation_history ?? {};
       return {
@@ -112,7 +146,7 @@ async function getAccountActivity(
         is_virtual: !!opHistory.is_virtual,
       };
     })
-    .filter((x: any) => x.block_num);
+    .filter((x) => x.block_num);
 }
 
 /**

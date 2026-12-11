@@ -18,14 +18,14 @@ type Unstop = () => void | Promise<void>;
 interface Topic<T> {
   refs: number;
   updates: Set<(data: T) => void>;
-  errors: Set<(e: any) => void>;
+  errors: Set<(e: unknown) => void>;
   latest: { has: boolean; value?: T };
   stop: Unstop | null;
   starting: Promise<void> | null;
   stopped: boolean;
 }
 
-const topics = new Map<string, Topic<any>>();
+const topics = new Map<string, Topic<unknown>>();
 
 // @lat: [[lib#Live data fan-out]]
 function isBackgrounded(): boolean {
@@ -57,10 +57,10 @@ export function subscribeSharedTopic<T>(
   key: string,
   start: (
     emit: (data: T) => void,
-    fail: (e: any) => void
+    fail: (e: unknown) => void
   ) => Unstop | Promise<Unstop>,
   onUpdate: (data: T) => void,
-  onError?: (e: any) => void
+  onError?: (e: unknown) => void
 ): () => void | Promise<void> {
   let topic = topics.get(key) as Topic<T> | undefined;
   if (!topic) {
@@ -73,7 +73,7 @@ export function subscribeSharedTopic<T>(
       starting: null,
       stopped: false,
     };
-    topics.set(key, topic);
+    topics.set(key, topic as Topic<unknown>);
   }
   const t = topic;
   t.refs += 1;
@@ -106,7 +106,7 @@ export function subscribeSharedTopic<T>(
         } catch {}
       });
     };
-    const fail = (e: any) => {
+    const fail = (e: unknown) => {
       t.errors.forEach((cb) => {
         try {
           cb(e);
@@ -115,14 +115,14 @@ export function subscribeSharedTopic<T>(
     };
     try {
       const maybeStop = start(emit, fail);
-      if (maybeStop && typeof (maybeStop as any).then === "function") {
+      if (maybeStop && typeof (maybeStop as { then?: unknown }).then === "function") {
         t.starting = (maybeStop as Promise<Unstop>).then(
           (stop) => {
             t.starting = null;
             if (t.stopped || t.refs <= 0) {
               try {
                 const r = stop?.();
-                if (r && typeof (r as any).then === "function")
+                if (r && typeof (r as { then?: unknown }).then === "function")
                   (r as Promise<void>).catch(() => {});
               } catch {}
               topics.delete(key);

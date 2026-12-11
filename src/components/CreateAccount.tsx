@@ -41,6 +41,7 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import { createUserSearchStore } from "@/nanoeffects/UserSearch.ts";
 import { getTopDonators } from "@/nanoeffects/TopDonators.ts";
 import { getObjects } from "@/nanoeffects/src/common";
+import type { Account } from "@/types/chain";
 
 import {
   DONATIONS_TARGET_ID,
@@ -61,7 +62,7 @@ import { UserPlus, CheckCircle2, XCircle } from "lucide-react";
 // @lat: [[ui-components#Account and wallet components]]
 // Validation idiom copied from ChangePassword.jsx (keep in sync): idle →
 // neutral, match → success, mismatch → danger. Status icon inside the input.
-const validationBorder = (value: any, expected: any) => {
+const validationBorder = (value: string, expected: string | null) => {
   if (!value) return null;
   if (value === expected)
     return "border-[hsl(var(--accent-success)/0.6)] focus-visible:ring-[hsl(var(--accent-success)/0.3)]";
@@ -69,7 +70,12 @@ const validationBorder = (value: any, expected: any) => {
 };
 
 // @lat: [[ui-components#Account and wallet components]]
-const MatchIcon = ({ value, expected }: any) => {
+interface MatchIconProps {
+  value: string;
+  expected: string | null;
+}
+
+const MatchIcon = ({ value, expected }: MatchIconProps) => {
   if (!value) return null;
   if (value === expected)
     return <CheckCircle2 className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" />;
@@ -87,7 +93,7 @@ const CreateAccount = () => {
   const [password, setPassword] = useState("");
 
   const [searched, setSearched] = useState(false);
-  const [usernameAvailable, setUsernameAvailable] = useState<any>(null);
+  const [usernameAvailable, setUsernameAvailable] = useState<boolean | null | undefined>(null);
 
   const [accountCreated, setAccountCreated] = useState(false);
 
@@ -99,10 +105,10 @@ const CreateAccount = () => {
   const [passMode, setPassMode] = useState("show");
 
   const [itr, setItr] = useState(0);
-  const [generatedPassword, setGeneratedPassword] = useState<any>(null);
+  const [generatedPassword, setGeneratedPassword] = useState<string | null>(null);
 
-  const [topDonatorID, setTopDonatorID] = useState<any>(null);
-  const [topDonatorName, setTopDonatorName] = useState<any>(null);
+  const [topDonatorID, setTopDonatorID] = useState<string | null>(null);
+  const [topDonatorName, setTopDonatorName] = useState<string | null>(null);
   useEffect(() => {
     async function fetching() {
       let _key;
@@ -120,19 +126,19 @@ const CreateAccount = () => {
   }, [itr]);
 
   const checkUsernameAvailability = useCallback(
-    debounce(async (username: any) => {
+    debounce(async (username: string) => {
       if (usr && usr.chain && currentNode && username) {
         const usernameStore = createUserSearchStore([
           usr.chain,
           username,
-          currentNode ? currentNode.url : null,
+          currentNode ? currentNode.url : (null as unknown as string),
         ]);
-        usernameStore.subscribe(({data, error, loading}: any) => {
+        usernameStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             setSearched(true);
           } else if (error) {
             console.log({ error });
-            setUsernameAvailable(null as any);
+            setUsernameAvailable(undefined);
             setSearched(false);
           }
         });
@@ -152,7 +158,7 @@ const CreateAccount = () => {
     checkUsernameAvailability(username);
   }, [username, checkUsernameAvailability]);
 
-  const [generatedAccountData, setGeneratedAccountData] = useState<any>();
+  const [generatedAccountData, setGeneratedAccountData] = useState<unknown>();
   useEffect(() => {
     async function generate() {
       let response;
@@ -205,7 +211,7 @@ const CreateAccount = () => {
         const id = donors && donors.length ? donors[0].id : null;
         setTopDonatorID(id);
         if (id) {
-          const objs = await getObjects(
+          const objs = await getObjects<Account>(
             "bitshares",
             [id],
             currentNode ? currentNode.url : null
@@ -254,7 +260,7 @@ const CreateAccount = () => {
     }
   };
 
-  const isFormValid: any =
+  const isFormValid =
     username &&
     username.length &&
     username.length < 64 &&
@@ -263,7 +269,7 @@ const CreateAccount = () => {
     !/[^a-zA-Z0-9-.]/.test(username) &&
     (method === "ltm" ||
       (method === "faucet" &&
-        !isNaN(username[username.length - 1] as any) &&
+        !isNaN(username[username.length - 1] as unknown as number) &&
         username[username.length - 1] !== ".")) &&
     password &&
     generatedPassword &&
@@ -273,11 +279,11 @@ const CreateAccount = () => {
     noRecoveryChecked &&
     writtenDownChecked;
 
-  const usernameInvalid: any =
+  const usernameInvalid =
     username &&
     username.length &&
     (username.length > 63 ||
-      (method === "faucet" && isNaN(username[username.length - 1] as any)) ||
+      (method === "faucet" && isNaN(username[username.length - 1] as unknown as number)) ||
       username[username.length - 1] === "." ||
       username.includes("--") ||
       username.split(".").length > 2 ||
@@ -363,7 +369,7 @@ const CreateAccount = () => {
                   <div className="col-span-4 md:col-span-3">
                     <Input
                       type={passMode === "hide" ? "password" : "text"}
-                      value={generatedPassword}
+                      value={generatedPassword!}
                       disabled
                       className="bg-accent/30 dark:bg-white/[0.05] border-border text-foreground disabled:opacity-60"
                     />
@@ -388,7 +394,7 @@ const CreateAccount = () => {
                       size="icon"
                       className="border-border text-muted-foreground hover:bg-accent/60"
                       onClick={() => {
-                        copyToClipboard(generatedPassword);
+                        copyToClipboard(generatedPassword!);
                       }}
                     >
                       <CopyIcon className="h-4 w-4" />

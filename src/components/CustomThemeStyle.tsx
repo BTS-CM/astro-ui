@@ -22,7 +22,7 @@ const STYLE_ID = "custom-theme-vars";
 // <style>. The blocking <head> script already applied the *global* shadcn tokens
 // before paint; this component handles live edits, dropdown switches, per-page
 // overrides and the per-page accent variables used by page components.
-function applyCss(css: any) {
+function applyCss(css: string) {
   if (typeof document === "undefined") return;
   let el = document.getElementById(STYLE_ID);
   if (!el) {
@@ -81,7 +81,7 @@ export default function CustomThemeStyle() {
       localStorage.setItem("btsThemePageCss", JSON.stringify({ themeId: theme.id, accents: acc }));
     } catch {
       try {
-        const single: Record<string, any> = {};
+        const single: Record<string, string> = {};
         single[page] = accentCss;
         localStorage.setItem("btsThemePageCss", JSON.stringify({ themeId: theme.id, accents: single }));
       } catch {}

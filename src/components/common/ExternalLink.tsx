@@ -41,11 +41,20 @@ const allowedDomains = [
   "https://blog.ipfs.io/2021-04-05-storing-nfts-on-ipfs/",
 ];
 
+interface ExternalLinkProps {
+  hyperlink: string;
+  type?: "text" | "button";
+  text: React.ReactNode;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  classnamecontents?: string;
+  gradient?: boolean;
+}
+
 // @lat: [[ui-components#Shared widgets]]
 /**
  * Launches a dialog prompt, prompting the user to verify their intent to launch a new tab to an external web resource
  */
-export default function ExternalLink(properties: any) {
+export default function ExternalLink(properties: ExternalLinkProps) {
   const { hyperlink, type, text, variant, classnamecontents, gradient } =
     properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });

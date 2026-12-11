@@ -1,13 +1,49 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Account, Asset, AssetBitassetData } from "@/types/chain";
 import { getObjects } from "./src/common";
+import type { ChainApi, ChainConfigMap } from "./src/common";
+
+/** `2.4.x` bitasset data plus the asset id the node exposes alongside it. */
+interface BitassetWithAsset extends AssetBitassetData {
+  asset_id: string;
+  /** Node serializes the 64-bit fund as a decimal string. */
+  settlement_fund: string;
+}
+
+/**
+ * Cached asset entry: full `1.3.x` object, minified `{ id, s, p, i }` form,
+ * or an Astro content-collection wrapper `{ data: ... }`.
+ */
+interface CachedAssetEntry {
+  data?: CachedAssetEntry;
+  id?: string;
+  assetID?: string;
+  symbol?: string;
+  s?: string;
+  precision?: number;
+  p?: number;
+  issuer?: string;
+  i?: string;
+  options?: { flags?: number };
+}
+
+/** Result of {@link normalizeCachedAsset}. */
+interface NormalizedAsset {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer?: string;
+}
 
 // @lat: [[data-layer#DeFi data]]
 /**
  * Parse the raw settlement fund value from a 2.4.x bitasset object.
  */
-function parseFundAmount(bitasset: any): number {
+function parseFundAmount(
+  bitasset: { settlement_fund?: string } | null | undefined
+): number {
   if (!bitasset) {
     return 0;
   }
@@ -23,12 +59,9 @@ function parseFundAmount(bitasset: any): number {
  * cache entries ({ id, s, p, i } with "1.3."/"1.2." prefixes stripped), and
  * Astro content-collection wrapped entries ({ data: {...} }).
  */
-function normalizeCachedAsset(entry: any): {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer?: string;
-} | null {
+function normalizeCachedAsset(
+  entry: CachedAssetEntry | null | undefined
+): NormalizedAsset | null {
   if (!entry) {
     return null;
   }
@@ -46,12 +79,7 @@ function normalizeCachedAsset(entry: any): {
   if (typeof issuer === "string" && issuer && !issuer.includes(".")) {
     issuer = `1.2.${issuer}`; // minified cache strips the "1.2." prefix
   }
-  const normalized: {
-    id: string;
-    symbol: string;
-    precision: number;
-    issuer?: string;
-  } = { id, symbol, precision: Number(precision) };
+  const normalized: NormalizedAsset = { id, symbol, precision: Number(precision) };
   if (issuer) {
     normalized.issuer = issuer;
   }
@@ -70,9 +98,9 @@ const [createSettlementFundsStore] = nanoquery({
 
     const node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI: any;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -92,7 +120,7 @@ const [createSettlementFundsStore] = nanoquery({
       try {
         nextObjectId = await currentAPI
           .db_api()
-          .exec("get_next_object_id", [2, 4, false]);
+          .exec<string>("get_next_object_id", [2, 4, false]);
       } catch (error) {
         console.log({ error });
         return { _smartcoins: [], _assets: [], _issuers: [] };
@@ -110,14 +138,14 @@ const [createSettlementFundsStore] = nanoquery({
         (_, i) => `2.4.${i}`
       );
 
-      let allSmartcoinData: any[];
+      let allSmartcoinData: BitassetWithAsset[];
       try {
-        allSmartcoinData = (await getObjects(
+        allSmartcoinData = (await getObjects<BitassetWithAsset>(
           chain,
           smartcoinIDs,
           specificNode,
           currentAPI
-        )) as any[];
+        ));
       } catch (error) {
         console.log({ error });
         return { _smartcoins: [], _assets: [], _issuers: [] };
@@ -139,12 +167,12 @@ const [createSettlementFundsStore] = nanoquery({
           ...funded.map((x) => x.asset_id),
           ...funded
             .map((x) => x.options?.short_backing_asset)
-            .filter((id) => !!id),
+            .filter((id): id is string => !!id),
         ]),
       ];
 
       // 5. Resolve via the injected cache; fetch only the misses live.
-      let cachedEntries: any[] = [];
+      let cachedEntries: CachedAssetEntry[] = [];
       try {
         const parsed = JSON.parse(cachedAssetsJSON);
         if (Array.isArray(parsed)) {
@@ -154,7 +182,7 @@ const [createSettlementFundsStore] = nanoquery({
         cachedEntries = [];
       }
 
-      const cacheById = new Map<string, any>();
+      const cacheById = new Map<string, CachedAssetEntry & NormalizedAsset>();
       for (const entry of cachedEntries) {
         const normalized = normalizeCachedAsset(entry);
         if (normalized) {
@@ -164,7 +192,7 @@ const [createSettlementFundsStore] = nanoquery({
 
       const cachedAssets = neededIDs
         .map((id) => cacheById.get(id))
-        .filter((x) => !!x);
+        .filter((x): x is CachedAssetEntry & NormalizedAsset => !!x);
       // Cached minified entries lack options.flags (needed for the
       // disable_collateral_bidding check) — refetch those live too.
       const missingIDs = neededIDs.filter((id) => {
@@ -175,15 +203,15 @@ const [createSettlementFundsStore] = nanoquery({
         return typeof hit.options?.flags !== "number";
       });
 
-      let fetchedAssets: any[] = [];
+      let fetchedAssets: Asset[] = [];
       if (missingIDs.length) {
         try {
-          fetchedAssets = (await getObjects(
+          fetchedAssets = (await getObjects<Asset>(
             chain,
             missingIDs,
             specificNode,
             currentAPI
-          )) as any[];
+          ));
         } catch (error) {
           console.log({ error });
           fetchedAssets = [];
@@ -191,7 +219,10 @@ const [createSettlementFundsStore] = nanoquery({
       }
 
       // Live full objects take precedence over minified cache hits.
-      const mergedById = new Map<string, any>();
+      const mergedById = new Map<
+        string,
+        Asset | (CachedAssetEntry & NormalizedAsset)
+      >();
       for (const a of cachedAssets) {
         mergedById.set(a.id, a);
       }
@@ -209,19 +240,19 @@ const [createSettlementFundsStore] = nanoquery({
         ...new Set(
           allAssets
             .map((a) => a?.issuer)
-            .filter((id) => typeof id === "string" && !!id)
+            .filter((id): id is string => typeof id === "string" && !!id)
         ),
       ];
 
       let issuers: { id: string; name: string }[] = [];
       if (issuerIDs.length) {
         try {
-          const issuerObjects = (await getObjects(
+          const issuerObjects = (await getObjects<Account>(
             chain,
             issuerIDs,
             specificNode,
             currentAPI
-          )) as any[];
+          ));
           issuers = (issuerObjects ?? [])
             .filter((x) => x && x.id)
             .map((x) => ({ id: x.id, name: x.name ?? x.id }));

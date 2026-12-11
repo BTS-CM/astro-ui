@@ -41,8 +41,12 @@ import {
 
 import AccountSelect from "../AccountSelect.tsx";
 
+interface CurrentUserProps {
+  usr?: { id: string; username: string; chain: string } | null;
+}
+
 // @lat: [[ui-components#Shared widgets]]
-export default function CurrentUser(properties: any) {
+export default function CurrentUser(properties: CurrentUserProps) {
   const { usr } = properties;
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
 

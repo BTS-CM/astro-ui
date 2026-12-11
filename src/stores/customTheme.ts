@@ -1873,14 +1873,14 @@ export function sanitizeThemeColors<T extends CustomTheme>(theme: T): T {
     }
     return undefined;
   };
-  const cleanRecord = (
-    map: Record<string, any> | undefined,
-    clean: (v: any) => any
-  ): Record<string, any> | undefined => {
+  const cleanRecord = <T,>(
+    map: Record<string, T | undefined> | undefined,
+    clean: (v: T) => T | undefined
+  ): Record<string, T> | undefined => {
     if (!map) return map;
-    const out: Record<string, any> = {};
+    const out: Record<string, T> = {};
     for (const [k, v] of Object.entries(map)) {
-      const c = clean(v);
+      const c = clean(v as T);
       if (c) out[k] = c;
     }
     return out;

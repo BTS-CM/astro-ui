@@ -32,11 +32,46 @@ import ChainConfig from "./ChainConfig";
 
 var autoReconnect = false; // by default don't use reconnecting-websocket
 
-var Apis: any = null;
-var statusCb: any = null;
+/** API flags accepted by `instance()`/`reset()`. */
+export interface OptionalApis {
+  enableCrypto?: boolean;
+  enableOrders?: boolean;
+  /** Accepted for compatibility with callers; not inspected by apiFlags. */
+  enableDatabase?: boolean;
+  [key: string]: unknown;
+}
+
+/** Receives connection lifecycle updates ("open", "closed", "reconnect", ...). */
+export type RpcStatusCallback = (status: string) => void;
+/**
+ * Invoked once when the underlying socket closes, without arguments. The
+ * `never[]` rest parameter keeps error-aware handlers `(error: Error) => ...`
+ * assignable while making it clear that no argument is ever supplied.
+ */
+export type CloseCallback = (...args: never[]) => void;
+
+/**
+ * The database/network/... API handle. Calls are dispatched lazily once the
+ * shared connection is initialized. The RPC payload is dynamic JSON, so
+ * `exec` defaults to `any` at this boundary; callers that know the shape pass
+ * a type argument (see ChainStore).
+ */
+export interface LazyApi {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  exec<T = any>(method: string, params: unknown[]): Promise<T>;
+}
+
+/** Handle for the optional `custom_operations` plugin API. */
+export interface CustomOperationsApi {
+  exec<T = unknown>(method: string, args: unknown[]): Promise<T>;
+  isAvailable(): Promise<boolean>;
+}
+
+var Apis: ReturnType<typeof newApis> | null = null;
+var statusCb: RpcStatusCallback | null = null;
 
 // @lat: [[bts-ws#ApiInstances]]
-export const setRpcConnectionStatusCallback = (callback: any) => {
+export const setRpcConnectionStatusCallback = (callback: RpcStatusCallback | null) => {
   statusCb = callback;
   if (Apis) Apis.setRpcConnectionStatusCallback(callback);
 };
@@ -51,8 +86,8 @@ export const reset = (
   cs: string = "ws://localhost:8090",
   connect: boolean,
   connectTimeout: number = 4000,
-  optionalApis: any,
-  closeCb: any
+  optionalApis: OptionalApis,
+  closeCb: CloseCallback | null
 ) => {
   return destroy().then(() => {
     Apis = newApis(cs, !!connect, connectTimeout, optionalApis, closeCb);
@@ -67,8 +102,8 @@ export const instance = (
   cs: string = "ws://localhost:8090",
   connect: boolean = false,
   connectTimeout: number = 4000,
-  optionalApis: any = { enableCrypto: false, enableOrders: false },
-  closeCb: any = null
+  optionalApis: OptionalApis = { enableCrypto: false, enableOrders: false },
+  closeCb: CloseCallback | null = null
 ) => {
   if (!Apis) {
     Apis = newApis(cs, !!connect, connectTimeout, optionalApis, closeCb);
@@ -113,10 +148,14 @@ export const destroy = async () => {
 };
 
 // @lat: [[bts-ws#ApiInstances]]
-const get = (name: string) =>
-  new Proxy([], {
-    get: (_, method) => (...args: any[]) => Apis[name].exec(method, [...args]),
-  });
+const get = (name: string): LazyApi =>
+  new Proxy([] as unknown[], {
+    get: (_, method) => (...args: unknown[]) =>
+      (Apis as unknown as Record<string, LazyApi>)[name].exec(
+        method as string,
+        [...args]
+      ),
+  }) as unknown as LazyApi;
 
 export const db = get("_db");
 export const network = get("_net");
@@ -129,34 +168,34 @@ const newApis = (
   cs: string,
   shouldConnect: boolean,
   connectTimeout: number,
-  optionalApis: any,
-  closeCb: any
+  optionalApis: OptionalApis,
+  closeCb: CloseCallback | null
 ) => {
   const state = {
     url: cs,
-    ws_rpc: null as any,
-    statusCb: null as any,
-    init_promise: null as Promise<any> | null,
+    ws_rpc: null as ChainWebSocket | null,
+    statusCb: null as RpcStatusCallback | null,
+    init_promise: null as Promise<unknown> | null,
     chain_id: null as string | null,
-    _db: null as any,
-    _net: null as any,
-    _hist: null as any,
-    _crypt: null as any,
-    _orders: null as any,
+    _db: null as GrapheneApi | null,
+    _net: null as GrapheneApi | null,
+    _hist: null as GrapheneApi | null,
+    _crypt: null as GrapheneApi | null,
+    _orders: null as GrapheneApi | null,
     // Best-effort handle for the optional `custom_operations` plugin API
     // (trollbox storage). Null when the node does not offer it — never
     // rejects the shared init promise.
-    _custom_ops: null as any,
+    _custom_ops: null as GrapheneApi | null,
     _custom_ops_available: false as boolean,
-    _custom_ops_init: null as Promise<any> | null,
+    _custom_ops_init: null as Promise<boolean> | null,
     closeCb: closeCb,
     refs: 0,
     destroyed: false,
-    _idleTimer: null as any,
+    _idleTimer: null as ReturnType<typeof setTimeout> | null,
     _optionalApis: optionalApis,
   };
 
-  const apiFlags = (o: any = {}) => ({
+  const apiFlags = (o: OptionalApis = {}) => ({
     enableCrypto: !!o.enableCrypto,
     enableOrders: !!o.enableOrders,
   });
@@ -166,7 +205,7 @@ const newApis = (
   // `state._custom_ops` holds the API and `_custom_ops_available` is true;
   // on nodes without the plugin both stay falsy and callers get a clear
   // "not available on this node" error from custom_operations_api().
-  const initCustomOps = () => {
+  const initCustomOps = (): Promise<boolean> | null => {
     state._custom_ops = null;
     state._custom_ops_available = false;
     if (!state.ws_rpc || state.destroyed) {
@@ -191,11 +230,11 @@ const newApis = (
   };
 
   const doConnect = (
-    connectUrl: string,
+    connectUrl?: string | null,
     connTimeout: number = 4000,
-    opts: any = { enableCrypto: false, enableOrders: false },
-    cb: any = null
-  ) => {
+    opts: OptionalApis = { enableCrypto: false, enableOrders: false },
+    cb: CloseCallback | null = null
+  ): Promise<unknown> | null => {
     state._optionalApis = opts;
 
     // A no-arg `.connect()` (or any call without a URL) should reuse the
@@ -222,9 +261,10 @@ const newApis = (
     let rpc_user = "",
       rpc_password = "";
     if (
-      typeof (globalThis as any).window !== "undefined" &&
-      (globalThis as any).window.location &&
-      (globalThis as any).window.location.protocol === "https:" &&
+      typeof (globalThis as { window?: WindowLike }).window !== "undefined" &&
+      (globalThis as { window?: WindowLike }).window!.location &&
+      (globalThis as { window?: WindowLike }).window!.location!.protocol ===
+        "https:" &&
       connectUrl.indexOf("wss://") < 0
     ) {
       throw new Error("Secure domains require wss connection");
@@ -274,22 +314,22 @@ const newApis = (
           state._crypt = new GrapheneApi(state.ws_rpc, "crypto");
 
         var db_promise = state._db.init().then(() => {
-          return state._db.exec("get_chain_id", []).then((_chain_id: string) => {
-            state.chain_id = _chain_id;
-            return ChainConfig.setChainId(_chain_id);
+          return state._db!.exec("get_chain_id", []).then((_chain_id) => {
+            state.chain_id = _chain_id as string;
+            return ChainConfig.setChainId(_chain_id as string);
           });
         });
 
         state.ws_rpc.on_reconnect = () => {
           if (!state.ws_rpc || state.destroyed) return;
           state.ws_rpc.login("", "").then(() => {
-            state._db.init().then(() => {
+            state._db!.init().then(() => {
               if (state.statusCb) state.statusCb("reconnect");
             });
-            state._net.init();
-            state._hist.init();
-            if (opts.enableOrders) state._orders.init();
-            if (opts.enableCrypto) state._crypt.init();
+            state._net!.init();
+            state._hist!.init();
+            if (opts.enableOrders) state._orders!.init();
+            if (opts.enableCrypto) state._crypt!.init();
             initCustomOps();
           });
         };
@@ -304,21 +344,25 @@ const newApis = (
           }
         };
 
-        let initPromises = [db_promise, state._net.init(), state._hist.init()];
+        let initPromises: Promise<unknown>[] = [
+          db_promise,
+          state._net.init(),
+          state._hist.init(),
+        ];
 
-        if (opts.enableOrders) initPromises.push(state._orders.init());
-        if (opts.enableCrypto) initPromises.push(state._crypt.init());
+        if (opts.enableOrders) initPromises.push(state._orders!.init());
+        if (opts.enableCrypto) initPromises.push(state._crypt!.init());
         // Best-effort: most public nodes do not run the custom_operations
         // plugin. A rejection here must never break the shared connection,
         // so this promise is kept separate from initPromises.
         initCustomOps();
         return Promise.all(initPromises);
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         console.error(
           connectUrl,
           "Failed to initialize with error",
-          err && err.message
+          err && (err as { message?: string }).message
         );
         return Promise.resolve().then(() => {
           throw err;
@@ -378,29 +422,30 @@ const newApis = (
   // Lazy getter that waits for init_promise before invoking `.exec`, so
   // callers that don't await init_promise themselves stay race-free.
   type ApiKey = "_db" | "_net" | "_hist" | "_crypt" | "_orders";
-  const lazyApi = (key: ApiKey) =>
-    new Proxy(
-      {},
-      {
-        get: (_, prop) => {
-          if (prop === "exec") {
-            return (method: any, args: any[]) =>
-              (state.init_promise || Promise.resolve()).then(() => {
-                if (!state[key]) {
-                  throw new Error(`${key} API not available`);
-                }
-                return state[key].exec(method, args);
-              });
+  const lazyApi = (key: ApiKey): LazyApi =>
+    new Proxy({}, {
+      get: (_, prop) => {
+        if (prop === "exec") {
+          return <T,>(method: string, args: unknown[]): Promise<T> =>
+            (state.init_promise || Promise.resolve()).then(() => {
+              const api = state[key];
+              if (!api) {
+                throw new Error(`${key} API not available`);
+              }
+              return api.exec<T>(method, args);
+            });
+        }
+        return (...a: unknown[]) => {
+          const api = state[key];
+          if (api && typeof api[prop as keyof GrapheneApi] === "function") {
+            return (api[prop as keyof GrapheneApi] as (...args: unknown[]) => unknown)(
+              ...a
+            );
           }
-          return (...a: any[]) => {
-            if (state[key] && typeof state[key][prop] === "function") {
-              return state[key][prop](...a);
-            }
-            return state[key] ? (state[key] as any)[prop] : undefined;
-          };
-        },
-      }
-    );
+          return api ? api[prop as keyof GrapheneApi] : undefined;
+        };
+      },
+    }) as unknown as LazyApi;
 
   return {
     retain: () => {
@@ -421,7 +466,7 @@ const newApis = (
     // `hardClose` (used by destroy()/reset()). Callers invoke
     // `currentAPI.close()`, which must NOT kill siblings' sockets.
     close: function () {
-      return (this as any).release();
+      return this.release();
     },
     hardClose,
     connect: doConnect,
@@ -435,8 +480,8 @@ const newApis = (
     // login roundtrip has even created the best-effort handshake promise,
     // falsely reporting "not available on this node" on every fresh
     // connection. Genuine init failures propagate as connection errors.
-    custom_operations_api: () => ({
-      exec: (method: any, args: any[]) =>
+    custom_operations_api: (): CustomOperationsApi => ({
+      exec: <T,>(method: string, args: unknown[]): Promise<T> =>
         (state.init_promise || Promise.resolve())
           .then(() => state._custom_ops_init || Promise.resolve(false))
           .then(() => {
@@ -445,15 +490,16 @@ const newApis = (
                 `custom_operations API not available on this node (${state.url})`
               );
             }
-            return state._custom_ops.exec(method, args);
+            return state._custom_ops.exec<T>(method, args);
           }),
       // Resolves true when the connected node runs the plugin.
-      isAvailable: () =>
+      isAvailable: (): Promise<boolean> =>
         (state.init_promise || Promise.resolve())
           .then(() => state._custom_ops_init || Promise.resolve(false))
           .then(() => state._custom_ops_available),
     }),
-    setRpcConnectionStatusCallback: (callback: any) => (state.statusCb = callback),
+    setRpcConnectionStatusCallback: (callback: RpcStatusCallback | null) =>
+      (state.statusCb = callback),
     get chain_id() {
       return state.chain_id;
     },
@@ -463,11 +509,16 @@ const newApis = (
     get closeCb() {
       return state.closeCb;
     },
-    set closeCb(cb: any) {
+    set closeCb(cb: CloseCallback | null) {
       state.closeCb = cb;
     },
   };
 };
+
+/** Minimal `window` shape needed for the secure-origin check. */
+interface WindowLike {
+  location?: { protocol?: string };
+}
 
 const ApisExport = {
   instance,

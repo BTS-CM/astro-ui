@@ -12,6 +12,9 @@ import {
   isPluginMissingError,
   storageIdNum,
 } from "@/nanoeffects/Trollbox";
+import type { StorageObject } from "@/nanoeffects/Trollbox";
+import type { Account } from "@/types/chain";
+import type { ChainApi } from "./src/common";
 
 export { FORUM_CHANNELS, forumChannelCatalog, verifyThreadCatalog };
 export { isPluginMissingError };
@@ -49,7 +52,7 @@ export type ForumReply = {
 };
 
 // @lat: [[data-layer#Social data]]
-async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T> {
+async function withApi<T>(node: string, fn: (api: ChainApi) => Promise<T>): Promise<T> {
   const currentAPI = await Apis.instance(node, true, 4000, {
     enableCrypto: false,
     enableOrders: false,
@@ -67,7 +70,9 @@ async function withApi<T>(node: string, fn: (api: any) => Promise<T>): Promise<T
 
 // @lat: [[data-layer#Social data]]
 /** Lifetime members have a future membership_expiration_date. */
-function isLifetimeMember(account: any): boolean {
+function isLifetimeMember(
+  account: { membership_expiration_date?: string } | null | undefined
+): boolean {
   const expiry = account?.membership_expiration_date;
   return !!expiry && new Date(`${expiry}Z`).getTime() > Date.now();
 }
@@ -101,11 +106,11 @@ async function scanForumCatalog(
     let startId: string | null = fromId;
     let pages = 0;
     for (;;) {
-      const params: any[] =
+      const params: Array<string | number | null> =
         startId !== null
           ? [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT, startId]
           : [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT];
-      const res: any = await api.custom_operations_api().exec("get_storage_info", params);
+      const res = await api.custom_operations_api().exec<StorageObject[]>("get_storage_info", params);
       if (!Array.isArray(res) || res.length === 0) {
         break;
       }
@@ -154,10 +159,10 @@ export async function resolveForumNames<T extends { account: string; displayAuth
       // reject oversized batches, and each chunk fails independently.
       for (let i = 0; i < ids.length; i += 100) {
         const batch = ids.slice(i, i + 100);
-        let accounts: any[] = [];
+        let accounts: Account[] = [];
         try {
           accounts =
-            (await api.db_api().exec("get_accounts", [batch])) ?? [];
+            (await api.db_api().exec<Account[]>("get_accounts", [batch])) ?? [];
         } catch {
           continue;
         }
@@ -171,8 +176,8 @@ export async function resolveForumNames<T extends { account: string; displayAuth
         }
       }
       for (const m of items) {
-        (m as any).displayAuthor = cleanMessageText(names[m.account] ?? m.account);
-        (m as any).isLtm = ltm[m.account] ?? false;
+        m.displayAuthor = cleanMessageText(names[m.account] ?? m.account);
+        (m as T & { isLtm: boolean }).isLtm = ltm[m.account] ?? false;
       }
     });
   } catch {
@@ -273,11 +278,11 @@ export async function findForumTopic(
     let startId: string | null = null;
     let pages = 0;
     for (;;) {
-      const params: any[] =
+      const params: Array<string | number | null> =
         startId !== null
           ? [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT, startId]
           : [null, catalog, null, FORUM_STORAGE_PAGE_LIMIT];
-      const res: any = await api.custom_operations_api().exec("get_storage_info", params);
+      const res = await api.custom_operations_api().exec<StorageObject[]>("get_storage_info", params);
       if (!Array.isArray(res) || res.length === 0) {
         break;
       }

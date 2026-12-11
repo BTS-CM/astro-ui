@@ -57,7 +57,7 @@ type GuardEntry = {
 
 const guardEntries = new Set<GuardEntry>();
 let guardBackendStarted = false;
-let guardStaleId: any = null;
+let guardStaleId: ReturnType<typeof setInterval> | null = null;
 let guardUnsub: (() => void) | null = null;
 
 // Initial-connect grace: destroying the shared socket while a hook's first

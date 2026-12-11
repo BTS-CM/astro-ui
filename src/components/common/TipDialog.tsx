@@ -30,6 +30,8 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type { Asset } from "@/types/chain";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import {
   humanReadableFloat,
@@ -47,6 +49,40 @@ import DeepLinkDialog from "./DeepLinkDialog.tsx";
 
 import { ArrowRight, HandCoins } from "lucide-react";
 
+interface TipRecipient {
+  account?: string;
+  name?: string;
+  displayAuthor?: string;
+}
+
+interface TipUser {
+  id: string;
+  username: string;
+  chain: string;
+  referrer: string;
+}
+
+interface TipTargetUser {
+  id: string;
+  name: string;
+}
+
+interface FeeScheduleEntry {
+  id: number;
+  data?: { fee?: number; price_per_kbyte?: number };
+}
+
+interface TipDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  recipient?: TipRecipient | null;
+  usr: TipUser;
+  assets?: Asset[];
+  marketSearch?: unknown[];
+  feeSchedule?: FeeScheduleEntry[];
+  globalParams?: FeeScheduleEntry[];
+}
+
 // @lat: [[ui-components#Shared widgets]]
 /**
  * Shared tip dialog: transfer page contents minus the memo.
@@ -59,7 +95,7 @@ import { ArrowRight, HandCoins } from "lucide-react";
  * - assets, marketSearch: chain-filtered lists
  * - feeSchedule: chain fee schedule ([{ id, data: { fee, price_per_kbyte } }])
  */
-export default function TipDialog(properties: any) {
+export default function TipDialog(properties: TipDialogProps) {
   const {
     open,
     onOpenChange,
@@ -80,11 +116,11 @@ export default function TipDialog(properties: any) {
   });
   const currentNodeUrl = useStore($currentNodeUrl);
 
-  const [selectedAsset, setSelectedAsset] = useState<any>();
+  const [selectedAsset, setSelectedAsset] = useState<string>();
   const [transferAmount, setTransferAmount] = useState("");
-  const [targetUser, setTargetUser] = useState<any>(null);
+  const [targetUser, setTargetUser] = useState<TipTargetUser | null>(null);
   const [targetLoading, setTargetLoading] = useState(false);
-  const [targetError, setTargetError] = useState<any>(null);
+  const [targetError, setTargetError] = useState<boolean | null>(null);
   const [showDeeplink, setShowDeeplink] = useState(false);
 
   const _chain = usr && usr.chain ? usr.chain : "bitshares";
@@ -96,7 +132,7 @@ export default function TipDialog(properties: any) {
   // Default asset per chain
   useEffect(() => {
     if (!selectedAsset && usr && usr.chain) {
-      setSelectedAsset((usr.chain === "bitshares" ? "BTS" : "TEST") as any);
+      setSelectedAsset(usr.chain === "bitshares" ? "BTS" : "TEST");
     }
   }, [usr, selectedAsset]);
 
@@ -138,8 +174,8 @@ export default function TipDialog(properties: any) {
             setTargetUser({ id: acct.id, name: acct.name });
           } else if (name) {
             // Fallback: resolve by name if object lookup came back empty
-            return accountSearch(_chain, name, nodeUrl).then(
-              (found: any) => {
+            return (accountSearch(_chain, name, nodeUrl) as Promise<{ id?: string; name?: string } | null>).then(
+              (found) => {
                 if (!cancelled && found && found.id && found.name) {
                   setTargetUser({ id: found.id, name: found.name });
                 }
@@ -171,8 +207,8 @@ export default function TipDialog(properties: any) {
 
     if (name && /^[a-zA-Z0-9.-]+$/.test(name)) {
       setTargetLoading(true);
-      accountSearch(_chain, name, nodeUrl)
-        .then((acct: any) => {
+      (accountSearch(_chain, name, nodeUrl) as Promise<{ id?: string; name?: string } | null>)
+        .then((acct) => {
           if (cancelled) {
             return;
           }
@@ -203,13 +239,13 @@ export default function TipDialog(properties: any) {
 
   const foundAsset = useMemo(() => {
     if (selectedAsset && assets && assets.length) {
-      return assets.find((asset: any) => asset.symbol === selectedAsset);
+      return assets.find((asset) => asset.symbol === selectedAsset);
     }
     return null;
   }, [selectedAsset, assets]);
 
   // Sender balances (same source as Transfer.jsx)
-  const [balances, setBalances] = useState<any[]>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
@@ -218,10 +254,10 @@ export default function TipDialog(properties: any) {
           usr.id,
           currentNodeUrl || "",
         ]);
-        userBalancesStore.subscribe(({ data, error, loading }: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = (data as AccountBalanceAmount[]).filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -235,15 +271,15 @@ export default function TipDialog(properties: any) {
     if (!foundAsset || !balances) {
       return null;
     }
-    const _balance = balances.find((x: any) => x.asset_id === foundAsset.id);
+    const _balance = balances.find((x) => x.asset_id === foundAsset.id);
     return _balance
-      ? humanReadableFloat(_balance.amount, foundAsset.precision)
+      ? humanReadableFloat(_balance.amount as unknown as number, foundAsset.precision)
       : "0";
   }, [foundAsset, balances]);
 
   const setMaxTransferAmount = () => {
-    if (availableBalance && parseFloat(availableBalance as any) > 0 && foundAsset) {
-      const formatted = String(parseFloat(availableBalance as any));
+    if (availableBalance && parseFloat(availableBalance as string) > 0 && foundAsset) {
+      const formatted = String(parseFloat(availableBalance as string));
       setTransferAmount(formatted);
       form.setValue("transferAmount", formatted);
     }
@@ -253,7 +289,7 @@ export default function TipDialog(properties: any) {
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (feeList && feeList.length) {
-      const foundFee = feeList.find((x: any) => x.id === 0);
+      const foundFee = feeList.find((x) => x.id === 0);
       if (foundFee && foundFee.data) {
         const baseFeeSat = foundFee.data.fee || 0;
         const pricePerKbyte = foundFee.data.price_per_kbyte || 0;
@@ -276,12 +312,12 @@ export default function TipDialog(properties: any) {
   const hasBalanceRecord =
     foundAsset &&
     balances &&
-    balances.map((x: any) => x.asset_id).includes(foundAsset.id);
+    balances.map((x) => x.asset_id).includes(foundAsset.id);
   const insufficientFunds =
     foundAsset &&
     availableBalance != null &&
     amountNum > 0 &&
-    parseFloat(availableBalance as any) < amountNum;
+    parseFloat(availableBalance as string) < amountNum;
 
   const isFormValid =
     usr &&
@@ -308,7 +344,7 @@ export default function TipDialog(properties: any) {
         to: targetUser.id,
         amount: {
           amount: blockchainFloat(
-            transferAmount as any,
+            transferAmount as unknown as number,
             foundAsset.precision
           ).toFixed(0),
           asset_id: foundAsset.id,
@@ -466,11 +502,11 @@ export default function TipDialog(properties: any) {
                             assetSymbol={selectedAsset ?? ""}
                             assetData={null}
                             storeCallback={setSelectedAsset}
-                            otherAsset={null}
-                            marketSearch={marketSearch}
-                            type={null}
+                            otherAsset={null as unknown as React.ComponentProps<typeof AssetDropDown>["otherAsset"]}
+                            marketSearch={marketSearch as React.ComponentProps<typeof AssetDropDown>["marketSearch"]}
+                            type={null as unknown as React.ComponentProps<typeof AssetDropDown>["type"]}
                             chain={_chain}
-                            balances={balances}
+                            balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
                             initialMode="balances"
                             balancesOnly
                             triggerVariant="outline"
@@ -497,7 +533,7 @@ export default function TipDialog(properties: any) {
                           {foundAsset &&
                           balances &&
                           !balances
-                            .map((x: any) => x.asset_id)
+                            .map((x) => x.asset_id)
                             .includes(foundAsset.id)
                             ? t("Transfer:noAssetInAccount", {
                                 username: usr.username,

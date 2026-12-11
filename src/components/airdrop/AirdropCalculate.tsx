@@ -43,8 +43,6 @@ import { Users, Cog, Gift, Send, Radio, Calculator, Check, Layers, Coins, Loader
 import { Buffer } from "buffer";
 if (typeof globalThis !== "undefined" && !globalThis.Buffer) globalThis.Buffer = Buffer;
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
 
 import {
   parseRecipients,
@@ -81,6 +79,243 @@ import { humanReadableFloat } from "@/lib/common.ts";
 import { createChainParametersStore } from "@/nanoeffects/ChainParameters.ts";
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNode } from "@/stores/node.ts";
+import type { Asset } from "@/types/chain";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
+import type { TFunction } from "i18next";
+
+// ---------------------------------------------------------------------------
+// Local domain types
+// ---------------------------------------------------------------------------
+
+/** Content-collection asset row (see `assetSchema` in src/content.config.ts). */
+interface AirdropAsset {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+  market_fee_percent: number;
+  max_market_fee: number | string;
+  max_supply: number | string;
+  bitasset_data_id?: string;
+}
+
+/** Compressed market-search row (see `marketDataSchema`). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** One fee-schedule entry (`fees.json` → `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/** Serialized size model of a transfer operation vs the transaction header. */
+interface ByteModel {
+  perOp: number;
+  header: number;
+}
+
+/** One weighted participant of the candidate pool. */
+interface LeaderboardEntry {
+  id: string;
+  name?: string;
+  amount: number;
+  range: { from: number; to: number };
+}
+
+/** Minimal entry shape accepted by `buildLeaderboardFromEntries`. */
+interface LeaderboardSourceEntry {
+  id: string;
+  name?: string;
+  weight: number;
+  ltm?: boolean;
+  votes?: string[];
+}
+
+/** One hit of an account by an algorithm. */
+interface WinningTicket {
+  ticket: number;
+  algo: string;
+  value: number;
+}
+
+/** One row of the winner results table. */
+interface WinnerRow {
+  id: string;
+  name?: string;
+  qty?: number;
+  ticketsValue?: number;
+  percent?: string;
+  tickets?: WinningTicket[];
+}
+
+/** One payout recipient produced by `buildAirdropRecipients`. */
+interface AirdropRecipient {
+  account: string;
+  humanAmount: number;
+  satoshis: number;
+}
+
+/** Per-batch byte/fee estimate. */
+interface BatchMetrics {
+  bytes: number;
+  fee: number;
+}
+
+/** Chain parameters used for batch sizing. */
+interface ChainParams {
+  maxBytes: number;
+  transferFeeSat: number;
+  pricePerKbyteSat: number;
+}
+
+/** A `1.8.x` call order summary (see `getCallOrderHolders`). */
+interface CallOrderRow {
+  id: string;
+  collateral: number;
+  debt: number;
+  target_collateral_ratio: number;
+}
+
+/** A `1.18.x` ticket object (only the fields read here). */
+interface AirdropTicket {
+  account?: string;
+  target_type?: string | number;
+  current_type?: string | number;
+  /** Locked amount, read as a decimal string (64-bit ints arrive as strings over JSON-RPC). */
+  amount?: { amount?: string };
+}
+
+/** Options forwarded to the airdrop algorithms. */
+interface AlgoOptions {
+  bof_projectile?: string;
+  bof_splinter?: string;
+  bofProjectile?: string;
+  bofSplinter?: string;
+  relevantAssets?: unknown;
+}
+
+/** Column the results table is sorted by. */
+type SortKey = "account" | "qty" | "amount" | "weight";
+
+/** One algorithm definition shown in step 2. */
+interface AlgoDef {
+  key: string;
+  lottery: boolean;
+}
+
+/** User balance row (`get_account_balances`), shaped as AssetDropDown wants. */
+type UserBalance = { asset_id: string; amount: string };
+
+/** Props react-window v2 injects into every row. */
+type RowBaseProps = {
+  index: number;
+  style: React.CSSProperties;
+};
+
+/**
+ * react-window v2 dropped the height/width props from its `List` types;
+ * they are still forwarded to the root element at runtime.
+ */
+type VirtualListProps<RowProps extends object> = {
+  height?: number;
+  width?: number | string;
+  rowCount: number;
+  rowHeight: number;
+  rowComponent: React.ComponentType<NoInfer<RowProps> & RowBaseProps>;
+  rowProps: RowProps;
+};
+const ListAny = List as <RowProps extends object>(
+  props: VirtualListProps<RowProps>,
+) => React.ReactElement;
+
+interface PoolRowProps extends RowBaseProps {
+  items: LeaderboardEntry[];
+  label: string;
+}
+
+interface CallOrderRowProps extends RowBaseProps {
+  items: CallOrderRow[];
+  assets: AirdropAsset[];
+  callOrderAssetId: string | undefined;
+  callOrderCollateralPrecision: number;
+  callOrderDebtPrecision: number;
+  callOrderFeedPrice: number | null;
+  callOrderWeightBy: string;
+}
+
+interface WinnerTableRowProps extends RowBaseProps {
+  items: WinnerRow[];
+  leaderboardById: Record<string, number>;
+  basis: string;
+  amountReady: boolean;
+  amountPrecision: number;
+  totalShares: number;
+  debouncedAmountNum: number;
+  onSelect?: (row: WinnerRow) => void;
+}
+
+interface AlgoRowProps extends RowBaseProps {
+  items: AlgoDef[];
+  selected: Record<string, boolean>;
+  toggleAlgo: (key: string) => void;
+  t: TFunction;
+}
+
+interface BatchRowProps extends RowBaseProps {
+  items: AirdropRecipient[][];
+  executeBatchMetrics: BatchMetrics[];
+  chainParams: ChainParams;
+  airdropAsset: AirdropAsset | undefined;
+  broadcastBatches: number[];
+  broadcastingBatch: number | null;
+  toggleBroadcast: (index: number) => void;
+  setBroadcastingBatch: React.Dispatch<React.SetStateAction<number | null>>;
+  setExecuteDialogBatch: React.Dispatch<React.SetStateAction<number | null>>;
+  usr: ReturnType<typeof $currentUser.get>;
+  coreSymbol: string;
+  t: TFunction;
+}
+
+interface SummaryStatProps {
+  icon: React.ComponentType<{ className?: string }>;
+  label: React.ReactNode;
+  value: React.ReactNode;
+}
+
+interface AirdropCalculateProps {
+  _assetsBTS: AirdropAsset[];
+  _assetsTEST: AirdropAsset[];
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+}
+
+/** `2.4.x` bitasset data fields read while resolving a call-order asset. */
+interface BitassetDataLike {
+  id: string;
+  [key: string]: unknown;
+  current_feed?: {
+    settlement_price?: {
+      quote: { amount: string | number };
+      base: { amount: string | number };
+    };
+  };
+  options?: { collateral_asset?: string };
+}
+
+/** `get_current_block` fields probed for a block number. */
+interface BlockNumberFields {
+  blockNumber?: number;
+  block?: { block_num?: number };
+  block_num?: number;
+}
 
 const LOTTERY_ALGOS = [
   "forward",
@@ -120,7 +355,11 @@ const LOTTERY_ALGOS = [
 //  - hits:  each hit is one share (2 hits → 2 shares)
 //  - weight: the winner's held weight in the candidate pool
 //  - equal: one share per winner
-const winnerShare = (winner: any, basis: any, leaderboardById: any) => {
+const winnerShare = (
+  winner: WinnerRow,
+  basis: string,
+  leaderboardById: Record<string, number>,
+): number => {
   switch (basis) {
     case "hits":
       return Number(winner.qty || 0);
@@ -133,7 +372,7 @@ const winnerShare = (winner: any, basis: any, leaderboardById: any) => {
 };
 
 // @lat: [[ui-components#Airdrop components]]
-const SummaryStat = ({ icon: Icon, label, value }: any) => (
+const SummaryStat = ({ icon: Icon, label, value }: SummaryStatProps) => (
   <div className="rounded-xl border border-border/60 bg-card/30 px-4 py-3">
     <div className="flex items-center gap-2 text-muted-foreground">
       <Icon className="h-3.5 w-3.5" />
@@ -144,7 +383,7 @@ const SummaryStat = ({ icon: Icon, label, value }: any) => (
 );
 
 
-const PoolRowMemo = React.memo(function PoolRow({ index, style, items, label }: any) {
+const PoolRowMemo = React.memo(function PoolRow({ index, style, items, label }: PoolRowProps) {
     const row = items[index];
     if (!row) return null;
     return (
@@ -164,11 +403,11 @@ const PoolRowMemo = React.memo(function PoolRow({ index, style, items, label }: 
     );
   });
 
-const CallOrderRowMemo = React.memo(function CallOrderRow({ index, style, items, assets, callOrderAssetId, callOrderCollateralPrecision, callOrderDebtPrecision, callOrderFeedPrice, callOrderWeightBy }: any) {
+const CallOrderRowMemo = React.memo(function CallOrderRow({ index, style, items, assets, callOrderAssetId, callOrderCollateralPrecision, callOrderDebtPrecision, callOrderFeedPrice, callOrderWeightBy }: CallOrderRowProps) {
     const row = items[index];
     if (!row) return null;
     const collateralHRT = humanReadableFloat(row.collateral || 0, callOrderCollateralPrecision);
-    const debtAsset = assets.find((a: any) => a.id === callOrderAssetId);
+    const debtAsset = assets.find((a) => a.id === callOrderAssetId);
     const debtPrecision = debtAsset ? debtAsset.precision : callOrderDebtPrecision;
     const debtHRT = humanReadableFloat(row.debt || 0, debtPrecision);
     const tcr = row.target_collateral_ratio
@@ -207,7 +446,7 @@ const CallOrderRowMemo = React.memo(function CallOrderRow({ index, style, items,
     );
   });
 
-const WinnerRowMemo = React.memo(function WinnerRow({ index, style, items, leaderboardById, basis, amountReady, amountPrecision, totalShares, debouncedAmountNum, onSelect }: any) {
+const WinnerRowMemo = React.memo(function WinnerRow({ index, style, items, leaderboardById, basis, amountReady, amountPrecision, totalShares, debouncedAmountNum, onSelect }: WinnerTableRowProps) {
     const row = items[index];
     if (!row) return null;
     const weight = leaderboardById[row.id] ?? 0;
@@ -255,7 +494,7 @@ const WinnerRowMemo = React.memo(function WinnerRow({ index, style, items, leade
     );
   });
 
-const AlgoRowMemo = React.memo(function AlgoRow({ index, style, items, selected, toggleAlgo, t }: any) {
+const AlgoRowMemo = React.memo(function AlgoRow({ index, style, items, selected, toggleAlgo, t }: AlgoRowProps) {
     const algo = items[index];
     if (!algo) return null;
     const checked = !!selected[algo.key];
@@ -280,14 +519,14 @@ const AlgoRowMemo = React.memo(function AlgoRow({ index, style, items, selected,
     );
   });
 
-const BatchRowMemo = React.memo(function BatchRow({ index, style, items, executeBatchMetrics, chainParams, airdropAsset, broadcastBatches, broadcastingBatch, toggleBroadcast, setBroadcastingBatch, setExecuteDialogBatch, usr, coreSymbol, t }: any) {
+const BatchRowMemo = React.memo(function BatchRow({ index, style, items, executeBatchMetrics, chainParams, airdropAsset, broadcastBatches, broadcastingBatch, toggleBroadcast, setBroadcastingBatch, setExecuteDialogBatch, usr, coreSymbol, t }: BatchRowProps) {
     const batch = items[index];
     if (!batch) return null;
     const i = index;
     const bytes = executeBatchMetrics[i]?.bytes || 0;
     const fee = executeBatchMetrics[i]?.fee || 0;
     const batchAmount = batch.reduce(
-      (acc: any, r: any) => acc + humanReadableFloat(r.satoshis || 0, airdropAsset?.precision || 0),
+      (acc, r) => acc + humanReadableFloat(r.satoshis || 0, airdropAsset?.precision || 0),
       0,
     );
     const pct = bytes && chainParams.maxBytes
@@ -373,7 +612,7 @@ const BatchRowMemo = React.memo(function BatchRow({ index, style, items, execute
   });
 
 // @lat: [[ui-components#Airdrop components]]
-export default function AirdropCalculate(props: any) {
+export default function AirdropCalculate(props: AirdropCalculateProps) {
   const { _assetsBTS, _assetsTEST, _marketSearchBTS, _marketSearchTEST, _globalParamsBTS, _globalParamsTEST } = props;
 
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
@@ -381,7 +620,7 @@ export default function AirdropCalculate(props: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    () => true as unknown as ReturnType<typeof $currentUser.get>,
   );
   const currentNode = useStore($currentNode);
 
@@ -398,18 +637,18 @@ export default function AirdropCalculate(props: any) {
     chain === "bitshares" ? "assetholders" : "manual",
   );
   const [qtyLimit, setQtyLimit] = useState(100);
-  const [pairAssetSymbol, setPairAssetSymbol] = useState<any>();
+  const [pairAssetSymbol, setPairAssetSymbol] = useState<string | undefined>();
 
   // timeframe for the time-windowed ES pool sources (creators / fillers / ltm)
   const [timeframe, setTimeframe] = useState("30d");
-  const [timeframeDate, setTimeframeDate] = useState<any>(undefined);
+  const [timeframeDate, setTimeframeDate] = useState<Date | undefined>(undefined);
 
   // call-order pool: the user must pick a single smartcoin to focus on
-  const [callOrderAssetSymbol, setCallOrderAssetSymbol] = useState<any>();
-  const [callOrderAssetId, setCallOrderAssetId] = useState(undefined);
+  const [callOrderAssetSymbol, setCallOrderAssetSymbol] = useState<string | undefined>();
+  const [callOrderAssetId, setCallOrderAssetId] = useState<string | undefined>(undefined);
   const [callOrderAssetChecking, setCallOrderAssetChecking] = useState(false);
   const [callOrderAssetIsSmartcoin, setCallOrderAssetIsSmartcoin] = useState(false);
-  const [callOrderFeedPrice, setCallOrderFeedPrice] = useState<any>(null);
+  const [callOrderFeedPrice, setCallOrderFeedPrice] = useState<number | null>(null);
   const [callOrderCollateralPrecision, setCallOrderCollateralPrecision] = useState(5);
   const [callOrderDebtPrecision, setCallOrderDebtPrecision] = useState(5);
 
@@ -423,17 +662,17 @@ export default function AirdropCalculate(props: any) {
 
   // shared pool state
   const [enriching, setEnriching] = useState(false);
-  const [leaderboard, setLeaderboard] = useState<any>(null);
+  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[] | null>(null);
   const [poolCount, setPoolCount] = useState(0);
-  const [maxAccountId, setMaxAccountId] = useState<any>(null);
+  const [maxAccountId, setMaxAccountId] = useState<number | null>(null);
   const [syntheticAll, setSyntheticAll] = useState(false);
-  const [poolError, setPoolError] = useState<any>(null);
-  const [rawCallOrders, setRawCallOrders] = useState<any[]>([]);
+  const [poolError, setPoolError] = useState<string | null>(null);
+  const [rawCallOrders, setRawCallOrders] = useState<CallOrderRow[]>([]);
   const [callOrderWeightBy, setCallOrderWeightBy] = useState("collateral");
 
-  const [weightAssetSymbol, setWeightAssetSymbol] = useState<any>();
+  const [weightAssetSymbol, setWeightAssetSymbol] = useState<string | undefined>();
   const weightAsset = useMemo(
-    () => (weightAssetSymbol ? assets.find((a: any) => a.symbol === weightAssetSymbol) : undefined),
+    () => (weightAssetSymbol ? assets.find((a) => a.symbol === weightAssetSymbol) : undefined),
     [weightAssetSymbol, assets],
   );
 
@@ -452,30 +691,30 @@ export default function AirdropCalculate(props: any) {
     setCallOrderFeedPrice(null);
   };
 
-  const handleCallOrderAssetChange = async (symbol: any) => {
+  const handleCallOrderAssetChange = async (symbol: string) => {
     setCallOrderAssetSymbol(symbol);
     setCallOrderAssetId(undefined);
     setCallOrderAssetIsSmartcoin(false);
     setCallOrderFeedPrice(null);
     if (!symbol) return;
-    const asset = assets.find((a: any) => a.symbol === symbol);
+    const asset = assets.find((a) => a.symbol === symbol);
     if (!asset || !asset.id) return;
     setCallOrderAssetChecking(true);
     try {
-      const objs = await getObjects(chain, [asset.id], currentNode ? currentNode.url : null);
+      const objs = await getObjects<Asset>(chain, [asset.id], currentNode ? currentNode.url : null);
       const obj = objs && objs[0];
       if (obj && obj.bitasset_data_id) {
         setCallOrderAssetId(obj.id);
         setCallOrderAssetIsSmartcoin(true);
         setCallOrderDebtPrecision(asset.precision || 5);
-        const bitassetObjs = await getObjects(
+        const bitassetObjs = await getObjects<BitassetDataLike>(
           chain,
           [obj.bitasset_data_id],
           currentNode ? currentNode.url : null,
         );
         const bitasset = bitassetObjs && bitassetObjs[0];
         if (bitasset && bitasset.current_feed && bitasset.current_feed.settlement_price) {
-          const collateralObjs = await getObjects(
+          const collateralObjs = await getObjects<Asset>(
             chain,
             [bitasset.options?.collateral_asset || "1.3.0"],
             currentNode ? currentNode.url : null,
@@ -483,8 +722,8 @@ export default function AirdropCalculate(props: any) {
           const collateralAsset = collateralObjs && collateralObjs[0];
           const collateralPrecision = collateralAsset ? (collateralAsset.precision || 5) : 5;
           setCallOrderCollateralPrecision(collateralPrecision);
-          const quoteAmount = parseInt(bitasset.current_feed.settlement_price.quote.amount, 10);
-          const baseAmount = parseInt(bitasset.current_feed.settlement_price.base.amount, 10);
+          const quoteAmount = parseInt(bitasset.current_feed.settlement_price.quote.amount as string, 10);
+          const baseAmount = parseInt(bitasset.current_feed.settlement_price.base.amount as string, 10);
           if (quoteAmount && baseAmount) {
             const feedPrice = parseFloat(
               (
@@ -498,7 +737,7 @@ export default function AirdropCalculate(props: any) {
       } else {
         setCallOrderAssetIsSmartcoin(false);
       }
-    } catch (e: any) {
+    } catch (e) {
       console.log(e);
       setCallOrderAssetIsSmartcoin(false);
     } finally {
@@ -506,7 +745,7 @@ export default function AirdropCalculate(props: any) {
     }
   };
 
-  const isTimeframedSource = (src: any) =>
+  const isTimeframedSource = (src: string) =>
     src === "creators" ||
     src === "fillers" ||
     src === "creatorspair" ||
@@ -522,10 +761,10 @@ export default function AirdropCalculate(props: any) {
 
   // The connected user can never receive an airdrop (self-transfer is invalid),
   // so always drop them from the candidate pool regardless of pool source.
-  const excludeCurrentUser = (entries: any) =>
-    usr && usr.id ? entries.filter((e: any) => e.id !== usr.id) : entries;
+  const excludeCurrentUser = <T extends { id: string }>(entries: T[]): T[] =>
+    usr && usr.id ? entries.filter((e) => e.id !== usr.id) : entries;
 
-  const applyWeightedEntries = (entries: any) => {
+  const applyWeightedEntries = (entries: LeaderboardSourceEntry[]) => {
     const filtered = excludeCurrentUser(entries);
     setLeaderboard(buildLeaderboardFromEntries(filtered));
     setPoolCount(filtered.length);
@@ -544,13 +783,13 @@ export default function AirdropCalculate(props: any) {
         setPoolCount(manualEntries.length);
       } else if (poolSource === "tickets") {
         const tickets = await fetchTickets(chain, 0, currentNode ? currentNode.url : null);
-        const filtered = ((tickets || []) as any[]).filter(
-          (x: any) => x.target_type !== "liquid" && x.current_type !== "liquid",
+        const filtered = ((tickets || []) as unknown as AirdropTicket[]).filter(
+          (x) => x.target_type !== "liquid" && x.current_type !== "liquid",
         );
-        const tallies: any = {};
+        const tallies: Record<string, number> = {};
         for (const tk of filtered) {
           const acct = tk.account;
-          let amt = parseInt(tk.amount?.amount ?? 0, 10);
+          let amt = parseInt(tk.amount?.amount ?? (0 as unknown as string), 10);
           let boost = 1;
           switch (tk.target_type ?? tk.current_type) {
             case "lock_180_days":
@@ -589,7 +828,7 @@ export default function AirdropCalculate(props: any) {
         );
         setRawCallOrders(callOrders);
         const entries = Object.entries(
-          callOrders.reduce((acc: any, co: any) => {
+          callOrders.reduce((acc: Record<string, number>, co) => {
             if (!co || !co.id) return acc;
             const weightField = callOrderWeightBy === "debt" ? "debt" : "collateral";
             acc[co.id] = (acc[co.id] || 0) + (co[weightField] || 0);
@@ -692,22 +931,22 @@ export default function AirdropCalculate(props: any) {
           upgraders.map((u) => ({ id: u.id, weight: u.count })),
         );
       }
-    } catch (error: any) {
+    } catch (error) {
       console.log({ poolError: error });
-      setPoolError(String(error && error.message ? error.message : error));
+      setPoolError(String(error && (error as Error).message ? (error as Error).message : error));
     } finally {
       setEnriching(false);
     }
   };
 
   // ----- airdrop asset -----
-  const [airdropAssetSymbol, setAirdropAssetSymbol] = useState<any>();
+  const [airdropAssetSymbol, setAirdropAssetSymbol] = useState<string | undefined>();
   const airdropAsset = useMemo(
-    () => (airdropAssetSymbol ? assets.find((a: any) => a.symbol === airdropAssetSymbol) : undefined),
+    () => (airdropAssetSymbol ? assets.find((a) => a.symbol === airdropAssetSymbol) : undefined),
     [airdropAssetSymbol, assets],
   );
   const pairAsset = useMemo(
-    () => (pairAssetSymbol ? assets.find((a: any) => a.symbol === pairAssetSymbol) : undefined),
+    () => (pairAssetSymbol ? assets.find((a) => a.symbol === pairAssetSymbol) : undefined),
     [pairAssetSymbol, assets],
   );
 
@@ -715,16 +954,16 @@ export default function AirdropCalculate(props: any) {
   const [airdropAmount, setAirdropAmount] = useState("");
 
   // current user's balance of the selected airdrop asset (raw satoshis)
-  const [userBalanceRaw, setUserBalanceRaw] = useState<any>(null);
+  const [userBalanceRaw, setUserBalanceRaw] = useState<number | null>(null);
   useEffect(() => {
     if (!usr || !usr.id || !airdropAsset || !currentNode) {
       setUserBalanceRaw(null);
       return;
     }
-    const store = createUserBalancesStore([usr.chain, usr.id, currentNode.url]);
-    const sub = store.subscribe(({data, error, loading}: any) => {
+    const store = createUserBalancesStore<AccountBalanceAmount[] | undefined>([usr.chain, usr.id, currentNode.url]);
+    const sub = store.subscribe(({data, error, loading}) => {
       if (data && !error && !loading) {
-        const found = (data || []).find((b: any) => b.asset_id === airdropAsset.id);
+        const found = (data || []).find((b) => b.asset_id === airdropAsset!.id);
         setUserBalanceRaw(found ? Number(found.amount) : 0);
       }
     });
@@ -732,17 +971,17 @@ export default function AirdropCalculate(props: any) {
   }, [usr, airdropAsset, currentNode]);
 
   // All user balances for the balances-only payout asset picker
-  const [userBalances, setUserBalances] = useState<any>(null);
+  const [userBalances, setUserBalances] = useState<UserBalance[] | null>(null);
   useEffect(() => {
     if (!usr || !usr.id || !currentNode) {
       setUserBalances(null);
       return;
     }
-    const store = createUserBalancesStore([usr.chain, usr.id, currentNode.url]);
-    const sub = store.subscribe(({data, error, loading}: any) => {
+    const store = createUserBalancesStore<AccountBalanceAmount[] | undefined>([usr.chain, usr.id, currentNode.url]);
+    const sub = store.subscribe(({data, error, loading}) => {
       if (data && !error && !loading) {
         const list = assets || [];
-        setUserBalances((data || []).filter((b: any) => list.find((x: any) => x.id === b.asset_id)));
+        setUserBalances((data || []).filter((b) => list.find((x) => x.id === b.asset_id)));
       }
     });
     return () => sub();
@@ -761,7 +1000,7 @@ export default function AirdropCalculate(props: any) {
   const userBalance =
     userBalanceRaw != null ? humanReadableFloat(userBalanceRaw, amountPrecision) : null;
 
-  const sanitizeAmount = (val: any) => {
+  const sanitizeAmount = (val: string) => {
     let s = val.replace(/[^0-9.]/g, "");
     const firstDot = s.indexOf(".");
     if (firstDot !== -1) {
@@ -776,7 +1015,7 @@ export default function AirdropCalculate(props: any) {
     return s;
   };
 
-  const handleAmountChange = (e: any) => {
+  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     let s = sanitizeAmount(e.target.value);
     if (userBalance != null && s !== "") {
       const num = parseFloat(s);
@@ -810,9 +1049,9 @@ export default function AirdropCalculate(props: any) {
   const debouncedAmountNum = parseFloat(debouncedAmount);
 
   // ----- algorithm selection -----
-  const [selected, setSelected] = useState<any>({});
-  const toggleAlgo = (key: any) =>
-    setSelected((prev: any) => ({ ...prev, [key]: !prev[key] }));
+  const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const toggleAlgo = (key: string) =>
+    setSelected((prev) => ({ ...prev, [key]: !prev[key] }));
   const selectedKeys = useMemo(
     () => ALGOS.filter((a) => selected[a.key]).map((a) => a.key),
     [selected],
@@ -828,13 +1067,12 @@ export default function AirdropCalculate(props: any) {
   const [blockNumber, setBlockNumber] = useState("1");
   const [deduplicate, setDeduplicate] = useState("Yes");
 
-  const [currentBlockNum, setCurrentBlockNum] = useState<any>(null);
+  const [currentBlockNum, setCurrentBlockNum] = useState<number | null>(null);
   const [fetchingBlock, setFetchingBlock] = useState(false);
 
   const fetchLatestBlockNum = async () => {
     const res = await getCurrentBlock(chain, currentNode ? currentNode.url : null);
-    const num =
-      res && ((res as any).blockNumber ?? (res as any).block?.block_num ?? (res as any).block_num);
+    const num = res && ((res as unknown as BlockNumberFields).blockNumber ?? (res as unknown as BlockNumberFields).block?.block_num ?? (res as unknown as BlockNumberFields).block_num);
     if (num != null) {
       const n = Number(num);
       setCurrentBlockNum(n);
@@ -848,7 +1086,7 @@ export default function AirdropCalculate(props: any) {
     try {
       const n = await fetchLatestBlockNum();
       if (n != null) setBlockNumber(String(n));
-    } catch (error: any) {
+    } catch (error) {
       console.log({ useLatestBlockError: error });
     } finally {
       setFetchingBlock(false);
@@ -863,7 +1101,7 @@ export default function AirdropCalculate(props: any) {
       if (!max) return;
       const r = Math.floor(Math.random() * max) + 1;
       setBlockNumber(String(r));
-    } catch (error: any) {
+    } catch (error) {
       console.log({ randomBlockError: error });
     } finally {
       setFetchingBlock(false);
@@ -873,17 +1111,17 @@ export default function AirdropCalculate(props: any) {
   // ----- execute step (merged from AirdropPerform) -----
   const [showExecute, setShowExecute] = useState(false);
   const [executeBatchSize, setExecuteBatchSize] = useState(0);
-  const [broadcastBatches, setBroadcastBatches] = useState<any[]>([]);
-  const [executeDialogBatch, setExecuteDialogBatch] = useState<any>(null);
-  const [broadcastingBatch, setBroadcastingBatch] = useState<any>(null);
+  const [broadcastBatches, setBroadcastBatches] = useState<number[]>([]);
+  const [executeDialogBatch, setExecuteDialogBatch] = useState<number | null>(null);
+  const [broadcastingBatch, setBroadcastingBatch] = useState<number | null>(null);
 
   // ----- chain params for batch sizing -----
-  const [chainParams, setChainParams] = useState({
+  const [chainParams, setChainParams] = useState<ChainParams>({
     maxBytes: 2_000_000,
     transferFeeSat: 20,
     pricePerKbyteSat: 10,
   });
-  const [byteModel, setByteModel] = useState<any>(null);
+  const [byteModel, setByteModel] = useState<ByteModel | null>(null);
   useEffect(() => {
     let active = true;
     estimateTransferByteModel().then((model) => {
@@ -900,8 +1138,8 @@ export default function AirdropCalculate(props: any) {
   useEffect(() => {
     const offlineFee = getTransferFeeSat(globalParams);
     if (!currentNode) return;
-    const store = createChainParametersStore([chain, currentNode.url]);
-    const sub = store.subscribe(({data, error, loading}: any) => {
+    const store = createChainParametersStore<ChainParams | undefined>([chain, currentNode.url]);
+    const sub = store.subscribe(({data, error, loading}) => {
       if (data && !error && !loading) {
         setChainParams({
           maxBytes: data.maxBytes || 2_000_000,
@@ -915,12 +1153,12 @@ export default function AirdropCalculate(props: any) {
 
   // ----- run -----
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<any>(null);
-  const [runError, setRunError] = useState<any>(null);
+  const [result, setResult] = useState<WinnerRow[] | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
   // Capture the inputs of the last run so the winner-detail dialog can
   // reconstruct geometry / maths for a clicked row.
-  const [lastRun, setLastRun] = useState({ filteredSignature: "", opts: {} });
-  const [selectedWinner, setSelectedWinner] = useState<any>(null);
+  const [lastRun, setLastRun] = useState<{ filteredSignature: string; opts: AlgoOptions }>({ filteredSignature: "", opts: {} });
+  const [selectedWinner, setSelectedWinner] = useState<WinnerRow | null>(null);
   // Visual-only filter for the candidate list (step 3).  Does NOT affect who
   // proceeds to the built transactions — "all" always proceeds.
   const [resultFilter, setResultFilter] = useState("all");
@@ -928,7 +1166,7 @@ export default function AirdropCalculate(props: any) {
   // Algorithms that actually contributed candidates, in selection order.
   const resultFilterAlgos = useMemo(() => {
     if (!result || !result.length) return [];
-    const present = new Set();
+    const present = new Set<string>();
     for (const w of result) {
       if (w.tickets) for (const tk of w.tickets) present.add(tk.algo);
     }
@@ -942,7 +1180,7 @@ export default function AirdropCalculate(props: any) {
     if (!result) return result;
     if (resultFilter === "all") return result;
     return result.filter(
-      (w: any) => w.tickets && w.tickets.some((tk: any) => tk.algo === resultFilter),
+      (w) => w.tickets && w.tickets.some((tk) => tk.algo === resultFilter),
     );
   }, [result, resultFilter]);
 
@@ -959,7 +1197,7 @@ export default function AirdropCalculate(props: any) {
   const leaderboardById = useMemo(
     () =>
       leaderboard
-        ? Object.fromEntries(leaderboard.map((l: any) => [l.id, l.amount]))
+        ? Object.fromEntries(leaderboard.map((l): [string, number] => [l.id, l.amount]))
         : {},
     [leaderboard],
   );
@@ -967,10 +1205,10 @@ export default function AirdropCalculate(props: any) {
   // Sortable results table. Sorting is applied to the full (filtered) result
   // *before* paging, so every page reflects the chosen order. sortKey === null
   // keeps the algorithms' native order.
-  const [sortKey, setSortKey] = useState<any>(null); // "account" | "qty" | "amount" | "weight"
+  const [sortKey, setSortKey] = useState<SortKey | null>(null); // "account" | "qty" | "amount" | "weight"
   const [sortDir, setSortDir] = useState("asc");
 
-  const toggleSort = (key: any) => {
+  const toggleSort = (key: SortKey) => {
     if (sortKey === key) {
       setSortDir((d) => (d === "asc" ? "desc" : "asc"));
     } else {
@@ -982,7 +1220,7 @@ export default function AirdropCalculate(props: any) {
   const sortedResult = useMemo(() => {
     if (!displayResult || !sortKey) return displayResult;
     const dir = sortDir === "asc" ? 1 : -1;
-    const getVal = (w: any) => {
+    const getVal = (w: WinnerRow): string | number => {
       switch (sortKey) {
         case "account":
           return (w.name || w.id || "").toString().toLowerCase();
@@ -997,8 +1235,8 @@ export default function AirdropCalculate(props: any) {
       }
     };
     return [...displayResult].sort((a, b) => {
-      const va = getVal(a);
-      const vb = getVal(b);
+      const va = getVal(a) as number;
+      const vb = getVal(b) as number;
       if (va < vb) return -1 * dir;
       if (va > vb) return 1 * dir;
       return 0;
@@ -1010,12 +1248,12 @@ export default function AirdropCalculate(props: any) {
   const basisShares = useMemo(
     () =>
       displayResult
-        ? displayResult.map((w: any) => winnerShare(w, airdropBasis, leaderboardById))
+        ? displayResult.map((w) => winnerShare(w, airdropBasis, leaderboardById))
         : [],
     [displayResult, airdropBasis, leaderboardById],
   );
   const totalShares = useMemo(
-    () => basisShares.reduce((s: any, x: any) => s + Math.max(0, x), 0),
+    () => basisShares.reduce((s, x) => s + Math.max(0, x), 0),
     [basisShares],
   );
 
@@ -1062,7 +1300,7 @@ export default function AirdropCalculate(props: any) {
       try {
         // "everyone" against the full account space = all accounts.
         if (freebieSelected) {
-          const all = [];
+          const all: WinnerRow[] = [];
           for (let i = 1; i <= maxAccountId; i++) {
             const id = `1.2.${i}`;
             if (usr && usr.id === id) continue;
@@ -1089,9 +1327,9 @@ export default function AirdropCalculate(props: any) {
         );
         setLastRun({ filteredSignature, opts: allOpts });
         setResult(summary);
-      } catch (error: any) {
+      } catch (error) {
         console.log({ runError: error });
-        setRunError(String(error && error.message ? error.message : error));
+        setRunError(String(error && (error as Error).message ? (error as Error).message : error));
       } finally {
         setRunning(false);
       }
@@ -1135,9 +1373,9 @@ export default function AirdropCalculate(props: any) {
       );
       setLastRun({ filteredSignature, opts });
       setResult(summary);
-    } catch (error: any) {
+    } catch (error) {
       console.log({ runError: error });
-      setRunError(String(error && error.message ? error.message : error));
+      setRunError(String(error && (error as Error).message ? (error as Error).message : error));
     } finally {
       setRunning(false);
     }
@@ -1148,15 +1386,21 @@ export default function AirdropCalculate(props: any) {
 
   // Split a total amount equally across all winning accounts, keeping the
   // satoshi remainder on the first recipient.
-  const buildAirdropRecipients = (rows: any, totalHuman: any, precision: any, basis: any, leaderboardById: any) => {
+  const buildAirdropRecipients = (
+    rows: WinnerRow[],
+    totalHuman: string,
+    precision: number,
+    basis: string,
+    leaderboardById: Record<string, number>,
+  ): AirdropRecipient[] => {
     const n = rows.length;
     const totalSat = Math.round((Number(totalHuman) || 0) * 10 ** precision);
     if (n === 0 || totalSat <= 0) return [];
     // Distribute the exact total (satoshis) across winners proportional to their
     // basis shares; apportion() keeps the parts summing exactly to totalSat.
-    const shares = rows.map((row: any) => winnerShare(row, basis, leaderboardById));
+    const shares = rows.map((row) => winnerShare(row, basis, leaderboardById));
     const sats = apportion(totalSat, shares);
-    return rows.map((row: any, i: any) => ({
+    return rows.map((row, i) => ({
       account: row.id,
       humanAmount: sats[i] / 10 ** precision,
       satoshis: sats[i],
@@ -1195,7 +1439,7 @@ export default function AirdropCalculate(props: any) {
   // Batches are only computed when "Generate airdrop transaction details" is
   // clicked (handleSave), so changing the batch size does not trigger an
   // expensive re-slice of the whole recipient list.
-  const [executeBatches, setExecuteBatches] = useState<any[]>([]);
+  const [executeBatches, setExecuteBatches] = useState<AirdropRecipient[][]>([]);
 
   // Reset the broadcast batches whenever the winner list changes.
   useEffect(() => {
@@ -1223,7 +1467,7 @@ export default function AirdropCalculate(props: any) {
       ? Math.round((broadcastBatches.length / executeBatches.length) * 100)
       : 0;
 
-  const toggleBroadcast = (index: any) => {
+  const toggleBroadcast = (index: number) => {
     setBroadcastBatches((prev) => {
       const next = prev.includes(index)
         ? prev.filter((x) => x !== index)
@@ -1236,7 +1480,7 @@ export default function AirdropCalculate(props: any) {
   const summaryTotals = useMemo(() => {
     const recipients = executeRecipients.length;
     const amount = executeRecipients.reduce(
-      (acc: any, r: any) => acc + humanReadableFloat(r.satoshis || 0, airdropAsset?.precision || 0),
+      (acc, r) => acc + humanReadableFloat(r.satoshis || 0, airdropAsset?.precision || 0),
       0,
     );
     const fee = executeBatchMetrics.reduce((acc, m) => acc + (m?.fee || 0), 0);
@@ -1245,7 +1489,7 @@ export default function AirdropCalculate(props: any) {
   const totalAmount = summaryTotals.amount;
   const totalFee = summaryTotals.fee;
 
-  const POOL_METRIC_KEY = {
+  const POOL_METRIC_KEY: Record<string, string> = {
     manual: "weight",
     tickets: "locked",
     callorders: "collateral",
@@ -1260,8 +1504,8 @@ export default function AirdropCalculate(props: any) {
   const BATCH_ROW_HEIGHT = 120;
 
   // Memoized rowProps for virtualized lists
-  const poolRowLabel = t("AirdropCalculate:preview." + ((POOL_METRIC_KEY as any)[poolSource] || "weight"));
-  const poolRowProps = useMemo(() => ({ items: leaderboard, label: poolRowLabel }), [leaderboard, poolRowLabel]);
+  const poolRowLabel = t("AirdropCalculate:preview." + (POOL_METRIC_KEY[poolSource] || "weight"));
+  const poolRowProps = useMemo(() => ({ items: leaderboard as LeaderboardEntry[], label: poolRowLabel }), [leaderboard, poolRowLabel]);
   const callOrderRowProps = useMemo(() => ({ items: rawCallOrders, assets, callOrderAssetId, callOrderCollateralPrecision, callOrderDebtPrecision, callOrderFeedPrice, callOrderWeightBy }), [rawCallOrders, assets, callOrderAssetId, callOrderCollateralPrecision, callOrderDebtPrecision, callOrderFeedPrice, callOrderWeightBy]);
   const winnerRowProps = useMemo(() => ({ items: resultsPageItems, leaderboardById, basis: airdropBasis, amountReady, amountPrecision, totalShares, debouncedAmountNum, onSelect: setSelectedWinner }), [resultsPageItems, leaderboardById, airdropBasis, amountReady, amountPrecision, totalShares, debouncedAmountNum]);
   const algoRowProps = useMemo(() => ({ items: ALGOS, selected, toggleAlgo, t }), [selected]);
@@ -1651,7 +1895,7 @@ export default function AirdropCalculate(props: any) {
                     setCallOrderWeightBy(v);
                     // Rebuild leaderboard with new weight field
                     const entries = Object.entries(
-                      rawCallOrders.reduce((acc, co) => {
+                      rawCallOrders.reduce((acc: Record<string, number>, co) => {
                         if (!co || !co.id) return acc;
                         const weightField = v === "debt" ? "debt" : "collateral";
                         acc[co.id] = (acc[co.id] || 0) + (co[weightField] || 0);
@@ -1933,7 +2177,7 @@ export default function AirdropCalculate(props: any) {
                 {userBalance != null && (
                   <p className="text-xs text-muted-foreground mt-1">
                     {t("AirdropCalculate:amount.balance", {
-                      amount: humanReadableFloat(userBalanceRaw, amountPrecision).toLocaleString(undefined, {
+                      amount: humanReadableFloat(userBalanceRaw as number, amountPrecision).toLocaleString(undefined, {
                         maximumFractionDigits: amountPrecision,
                       }),
                       symbol: airdropAsset?.symbol || "",
@@ -2228,7 +2472,7 @@ export default function AirdropCalculate(props: any) {
               username={usr ? usr.username : ""}
               usrChain={usr ? usr.chain : "bitshares"}
               userID={usr ? usr.id : ""}
-              dismissCallback={(open: any) => {
+              dismissCallback={(open: boolean) => {
                 if (!open) {
                   setBroadcastingBatch(null);
                   setExecuteDialogBatch(null);

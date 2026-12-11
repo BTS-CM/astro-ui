@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content';
+import type { ComponentProps } from "react";
 
 import Layout from '../layouts/Layout.astro';
 import CustomPoolTrackerComponent from '../components/CustomPoolTracker.tsx';
@@ -32,8 +33,8 @@ const marketSearchTEST = testMarketData.map(collection => collection.data);
 			client:only="react"
 			_assetsBTS={btsAssets}
 			_assetsTEST={testAssets}
-			_poolsBTS={poolsBTS}
-			_poolsTEST={poolsTEST}
+			_poolsBTS={poolsBTS as unknown as ComponentProps<typeof CustomPoolTrackerComponent>["_poolsBTS"]}
+			_poolsTEST={poolsTEST as unknown as ComponentProps<typeof CustomPoolTrackerComponent>["_poolsTEST"]}
 			_marketSearchBTS={marketSearchBTS}
 			_marketSearchTEST={marketSearchTEST}
 		/>

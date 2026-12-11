@@ -1,4 +1,5 @@
 import React from "react";
+import type { RowComponentProps } from "react-window";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -7,6 +8,28 @@ import {
 import { Avatar } from "@/components/Avatar.tsx";
 
 // @lat: [[ui-components#Asset creation forms]]
+/** An account entry shown in an authority row. */
+interface AuthorityRowItem {
+  id: string;
+  name?: string;
+  [key: string]: unknown;
+}
+
+/** Row props shared by the three memoized authority row components. */
+interface AuthorityRowProps {
+  items: AuthorityRowItem[];
+  onRemove: (id: string) => void;
+}
+
+/**
+ * The `List` row contract. The memoized exports return `ReactNode` in React 19
+ * types, while react-window expects `ReactElement | null`; the cast below is
+ * type-only and leaves the memoized component untouched at runtime.
+ */
+type AuthorityRowComponent = (
+  props: RowComponentProps<AuthorityRowProps>
+) => React.ReactElement | null;
+
 const AVATAR_COLORS = [
   "#92A1C6",
   "#146A7C",
@@ -15,7 +38,8 @@ const AVATAR_COLORS = [
   "#C20D90",
 ];
 
-export const FeeSharingWhitelistRow = React.memo(({ index, style, items, onRemove }: any) => {
+export const FeeSharingWhitelistRow: AuthorityRowComponent = React.memo(
+  ({ index, style, items, onRemove }: RowComponentProps<AuthorityRowProps>) => {
   const res = items[index];
   if (!res) return null;
 
@@ -52,9 +76,10 @@ export const FeeSharingWhitelistRow = React.memo(({ index, style, items, onRemov
       </Card>
     </div>
   );
-});
+}) as unknown as AuthorityRowComponent;
 
-export const WhitelistAuthorityRow = React.memo(({ index, style, items, onRemove }: any) => {
+export const WhitelistAuthorityRow: AuthorityRowComponent = React.memo(
+  ({ index, style, items, onRemove }: RowComponentProps<AuthorityRowProps>) => {
   const res = items[index];
   if (!res) return null;
 
@@ -91,9 +116,10 @@ export const WhitelistAuthorityRow = React.memo(({ index, style, items, onRemove
       </Card>
     </div>
   );
-});
+}) as unknown as AuthorityRowComponent;
 
-export const BlacklistAuthorityRow = React.memo(({ index, style, items, onRemove }: any) => {
+export const BlacklistAuthorityRow: AuthorityRowComponent = React.memo(
+  ({ index, style, items, onRemove }: RowComponentProps<AuthorityRowProps>) => {
   const res = items[index];
   if (!res) return null;
 
@@ -132,4 +158,4 @@ export const BlacklistAuthorityRow = React.memo(({ index, style, items, onRemove
       </Card>
     </div>
   );
-});
+}) as unknown as AuthorityRowComponent;

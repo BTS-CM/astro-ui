@@ -1,4 +1,5 @@
 import { app, Menu } from "electron";
+import type { BrowserWindow, MenuItemConstructorOptions } from "electron";
 
 // @lat: [[app-shell#Application menu]]
 /**
@@ -7,10 +8,10 @@ import { app, Menu } from "electron";
  * (keys match the `menu_*` entries in each locale's PageTitles.json).
  */
 export function initApplicationMenu(
-  mainWindow: any,
+  mainWindow: BrowserWindow,
   labels: Record<string, string> = {}
 ): void {
-  const template = [
+  const template: MenuItemConstructorOptions[] = [
     {
       label: labels.menu_view || "View",
       submenu: [
@@ -25,6 +26,6 @@ export function initApplicationMenu(
       ],
     },
   ];
-  const menu = Menu.buildFromTemplate(template as any);
+  const menu = Menu.buildFromTemplate(template);
   Menu.setApplicationMenu(menu);
 }

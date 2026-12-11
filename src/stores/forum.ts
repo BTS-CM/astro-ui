@@ -43,7 +43,7 @@ type StoredWatchedForumTopics = {
 };
 
 // @lat: [[stores#Forum state]]
-function codec<T>(fallback: T) {
+function codec<T, F>(fallback: F) {
   return {
     encode(value: T) {
       return JSON.stringify(value);
@@ -53,7 +53,7 @@ function codec<T>(fallback: T) {
         return JSON.parse(value) as T;
       } catch (e) {
         console.log(e);
-        return fallback;
+        return fallback as unknown as T;
       }
     },
   };
@@ -77,19 +77,19 @@ const EMPTY_WATCHED: StoredWatchedForumTopics = {
 const $hiddenForumTopics = persistentMap<StoredHiddenForumTopics>(
   "hiddenForumTopics",
   EMPTY_HIDDEN,
-  codec(EMPTY_HIDDEN) as any
+  codec<HiddenForumTopic[], StoredHiddenForumTopics>(EMPTY_HIDDEN)
 );
 
 const $viewedForumTopics = persistentMap<StoredViewedForumTopics>(
   "viewedForumTopics",
   EMPTY_VIEWED,
-  codec(EMPTY_VIEWED) as any
+  codec<ViewedForumTopic[], StoredViewedForumTopics>(EMPTY_VIEWED)
 );
 
 const $watchedForumTopics = persistentMap<StoredWatchedForumTopics>(
   "watchedForumTopics",
   EMPTY_WATCHED,
-  codec(EMPTY_WATCHED) as any
+  codec<WatchedForumTopic[], StoredWatchedForumTopics>(EMPTY_WATCHED)
 );
 
 // @lat: [[stores#Forum state]]

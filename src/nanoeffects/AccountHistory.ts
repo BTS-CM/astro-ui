@@ -16,26 +16,26 @@ import { nanoquery } from "@nanostores/query";
  * @returns Resposne containing account history
  */
 async function getAccountHistory(
-  chain: String,
-  accountID: String,
-  from?: Number,
-  size?: Number,
-  from_date?: String,
-  to_date?: String,
-  sort_by?: String,
-  type?: String,
-  agg_field?: String
-) {
-  return new Promise(async (resolve, reject) => {
-    if (!(window as any).electron) {
+  chain: string,
+  accountID: string,
+  from?: number,
+  size?: number,
+  from_date?: string,
+  to_date?: string,
+  sort_by?: string,
+  type?: string,
+  agg_field?: string
+): Promise<unknown> {
+  return new Promise<unknown>(async (resolve, reject) => {
+    if (!window.electron) {
       console.log("No electron window found");
       reject(new Error("No electron window found"));
       return;
     }
 
-    let historyJSON;
+    let historyJSON: unknown;
     try {
-      historyJSON = await (window as any).electron.fetchAccountHistory({
+      historyJSON = await window.electron.fetchAccountHistory({
         chain,
         accountID,
         from,
@@ -64,7 +64,7 @@ const [createAccountHistoryStore] = nanoquery({
     const chain = args[0] as string;
     const accountID = args[1] as string;
 
-    let response: any;
+    let response: unknown;
     try {
       response = await getAccountHistory(chain, accountID);
     } catch (error) {

@@ -1,19 +1,21 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ObjectId } from "@/types/chain";
+import type { ChainApi, ChainConfigMap } from "./src/common";
 
 // @lat: [[data-layer#Account and user data]]
 function getAccountReferences(
   chain: string,
   accountID: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<ObjectId[]> {
+  return new Promise<ObjectId[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -28,11 +30,11 @@ function getAccountReferences(
       return;
     }
 
-    let accountReferences;
+    let accountReferences: ObjectId[] | undefined;
     try {
       accountReferences = await currentAPI
         .db_api()
-        .exec("get_account_references", [accountID]);
+        .exec<ObjectId[]>("get_account_references", [accountID]);
     } catch (error) {
       console.log({ error });
       currentAPI.close();
@@ -56,7 +58,7 @@ const [createAccountReferenceStore] = nanoquery({
     const account_id = args[1] as string;
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: ObjectId[] | undefined;
     try {
       response = await getAccountReferences(chain, account_id, specificNode);
     } catch (error) {

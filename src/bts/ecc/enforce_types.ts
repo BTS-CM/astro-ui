@@ -1,5 +1,5 @@
 // @lat: [[bts-ecc#Type guards and barrel]]
-export default function enforce(type: string, value: any): void {
+export default function enforce(type: string, value: unknown): void {
     // Copied from https://github.com/bitcoinjs/bitcoinjs-lib
     switch (type) {
         case "Array": {
@@ -33,17 +33,17 @@ export default function enforce(type: string, value: any): void {
         }
 
         default: {
-            if (getName(value.constructor) === getName(type)) return;
+            if (getName((value as object).constructor) === getName(type)) return;
         }
     }
 
     throw new TypeError(
-        "Expected " + (getName(type) || type) + ", got " + value
+        "Expected " + (getName(type) || type) + ", got " + (value as string)
     );
 }
 
 // @lat: [[bts-ecc#Type guards and barrel]]
-function getName(fn: any): string | null {
+function getName(fn: { toString(): string }): string | null {
     // Why not fn.name: https://kangax.github.io/compat-table/es6/#function_name_property
     var match = fn.toString().match(/function (.*?)\(/);
     return match ? match[1] : null;

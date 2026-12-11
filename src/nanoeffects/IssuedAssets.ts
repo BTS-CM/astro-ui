@@ -1,6 +1,10 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Asset } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
 
 const MAXIMUM_ISSUED_ASSETS = 1000; // Arbitrary number..
 const BTS_LIMIT = 50;
@@ -14,17 +18,17 @@ async function fetchingIssuedAssets(
   chain: string,
   accountID: string,
   specificNode?: string | null,
-  existingAPI?: any
-) {
-  return new Promise(async (resolve, reject) => {
+  existingAPI?: BtsApi | null
+): Promise<Asset[]> {
+  return new Promise<Asset[]>(async (resolve, reject) => {
     const node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
     const maximumQuerySize = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
     const maximumIterations =
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -44,11 +48,11 @@ async function fetchingIssuedAssets(
       return;
     }
 
-    let issuedAssets: any[] = [];
+    let issuedAssets: Asset[] = [];
     try {
       issuedAssets = await currentAPI
         .db_api()
-        .exec("get_assets_by_issuer", [accountID, "1.3.0", maximumQuerySize]);
+        .exec<Asset[]>("get_assets_by_issuer", [accountID, "1.3.0", maximumQuerySize]);
     } catch (error) {
       console.log({ error });
       currentAPI.close();
@@ -63,7 +67,7 @@ async function fetchingIssuedAssets(
 
     if (issuedAssets.length === maximumQuerySize) {
       for (let i = 1; i < maximumIterations; i++) {
-        let nextPage;
+        let nextPage: Asset[] | undefined;
         try {
           // Compute a start id one higher than the last fetched id's numeric suffix.
           // The DB API treats the start id as inclusive, so passing the last id
@@ -82,7 +86,7 @@ async function fetchingIssuedAssets(
 
           nextPage = await currentAPI
             .db_api()
-            .exec("get_assets_by_issuer", [
+            .exec<Asset[]>("get_assets_by_issuer", [
               accountID,
               startId,
               maximumQuerySize,
@@ -110,7 +114,7 @@ async function fetchingIssuedAssets(
     // Defense in depth: drop any duplicate ids (e.g. from inclusive-cursor
     // overlap) so the UI never renders the same asset twice.
     issuedAssets = [
-      ...new Map(issuedAssets.map((asset: any) => [asset.id, asset])).values(),
+      ...new Map(issuedAssets.map((asset): [string, Asset] => [asset.id, asset])).values(),
     ];
 
     if (!existingAPI) {
@@ -127,7 +131,7 @@ const [createIssuedAssetsStore] = nanoquery({
     const userID = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: Asset[] | undefined;
     try {
       response = await fetchingIssuedAssets(chain, userID, specificNode);
     } catch (error) {

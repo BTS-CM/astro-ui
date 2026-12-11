@@ -20,6 +20,17 @@ import {
   Wallet,
 } from "lucide-react";
 
+import type { TFunction } from "i18next";
+import type {
+  Asset,
+  AssetAmount,
+  AssetBitassetData,
+  AssetDynamicData,
+} from "@/types/chain";
+import type { OrderBook, OrderBookRow, Ticker } from "@/nanoeffects/src/common";
+import type { MarketTradeHistoryResult } from "@/nanoeffects/MarketTradeHistory";
+import type { LiveMarketData } from "@/nanoeffects/DexLiveOrderBook";
+import type { SparklinePoint } from "./Market/Sparkline.tsx";
 import { trimPrice, isInvertedMarket } from "@/lib/common";
 import { createMarketTradeHistoryStore } from "@/nanoeffects/MarketTradeHistory.ts";
 import { createMarketOrderStore } from "@/nanoeffects/MarketOrderBook.ts";
@@ -41,8 +52,53 @@ import ExternalLink from "./common/ExternalLink.tsx";
 import { getTimeSince } from "@/lib/common";
 import { cn } from "@/lib/utils";
 
+interface SummaryRowProps {
+  icon: React.ReactNode;
+  label: React.ReactNode;
+  value: React.ReactNode;
+  color?: string;
+}
+
+/** Chain props forwarded verbatim to {@link TrollboxFooter}. */
+type TrollboxChainProps = Pick<
+  React.ComponentProps<typeof TrollboxFooter>,
+  | "_assetsBTS"
+  | "_assetsTEST"
+  | "_marketSearchBTS"
+  | "_marketSearchTEST"
+  | "_poolsBTS"
+  | "_poolsTEST"
+  | "_feeScheduleBTS"
+  | "_feeScheduleTEST"
+>;
+
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+interface MarketProps extends TrollboxChainProps {
+  usr: CurrentUser;
+  assetA: string;
+  assetB: string;
+  assetAData: Asset | null;
+  assetADetails: AssetDynamicData | null;
+  assetABitassetData: AssetBitassetData | null;
+  assetBData: Asset | null;
+  assetBDetails: AssetDynamicData | null;
+  assetBBitassetData: AssetBitassetData | null;
+  limitOrderFee: number;
+  setAssetA: (asset: string) => void;
+  setAssetB: (asset: string) => void;
+  balances: React.ComponentProps<typeof AssetDropDown>["balances"];
+  _globalParamsBTS?: TrollboxChainProps["_feeScheduleBTS"];
+  _globalParamsTEST?: TrollboxChainProps["_feeScheduleTEST"];
+}
+
 // @lat: [[ui-components#Trading and market components]]
-function SummaryRow({ icon, label, value, color = "text-foreground/85" }: any) {
+function SummaryRow({ icon, label, value, color = "text-foreground/85" }: SummaryRowProps) {
   return (
     <div className="flex items-center justify-between gap-2 rounded-md border border-border/40 bg-white/[0.015] px-2.5 py-1.5">
       <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -57,7 +113,7 @@ function SummaryRow({ icon, label, value, color = "text-foreground/85" }: any) {
 }
 
 // @lat: [[ui-components#Trading and market components]]
-export default function Market(properties: any & { chain?: any; bids?: any; asks?: any; balances?: any; accountLimitOrders?: any; marketHistory?: any; usrTrades?: any; ticker?: any; percent_change?: any; lowest_ask?: any; highest_bid?: any; length?: any; map?: any; base?: any; amount?: any; type?: any; filter?: any; latest?: any; base_volume?: any; quote_volume?: any }) {
+export default function Market(properties: MarketProps) {
   const {
     usr,
     assetA,
@@ -94,17 +150,23 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
   }, [_marketSearchBTS, _marketSearchTEST, usr]);
   // End of init
 
-  const [buyOrders, setBuyOrders] = useState<any>(null);
-  const [sellOrders, setSellOrders] = useState<any>(null);
+  const [buyOrders, setBuyOrders] = useState<OrderBookRow[] | null>(null);
+  const [sellOrders, setSellOrders] = useState<OrderBookRow[] | null>(null);
 
-  const [previousBuyOrders, setPreviousBuyOrders] = useState<any[]>([]);
-  const [previousSellOrders, setPreviousSellOrders] = useState<any[]>([]);
+  const [previousBuyOrders, setPreviousBuyOrders] = useState<OrderBookRow[]>([]);
+  const [previousSellOrders, setPreviousSellOrders] = useState<OrderBookRow[]>([]);
 
-  const [usrBalances, setUsrBalances] = useState<any>(null);
-  const [usrLimitOrders, setUsrLimitOrders] = useState<any>(null);
-  const [publicMarketHistory, setPublicMarketHistory] = useState<any>(null);
-  const [usrHistory, setUsrHistory] = useState<any>(null);
-  const [tickerData, setTickerData] = useState<any>(null);
+  const [usrBalances, setUsrBalances] = useState<AssetAmount[] | null>(null);
+  const [usrLimitOrders, setUsrLimitOrders] = useState<
+    LiveMarketData["accountLimitOrders"] | null
+  >(null);
+  const [publicMarketHistory, setPublicMarketHistory] = useState<
+    LiveMarketData["marketHistory"] | null
+  >(null);
+  const [usrHistory, setUsrHistory] = useState<
+    LiveMarketData["usrTrades"] | null
+  >(null);
+  const [tickerData, setTickerData] = useState<Ticker | null>(null);
 
   const [marketItr, setMarketItr] = useState(0);
   const [orderBookItr, setOrderBookItr] = useState(0);
@@ -157,20 +219,22 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
   }
 
   const marketOrdersStore = useMemo(() => {
-    return createMarketOrderStore([usr.chain, assetA, assetB, 50]);
+    return createMarketOrderStore<OrderBook>([usr.chain, assetA, assetB, 50]);
   }, [usr, assetA, assetB, orderBookItr]);
 
   const {
     data: marketOrdersData,
     loading: marketOrdersLoading,
     error: marketOrdersError,
-  } = useStore(marketOrdersStore) as any;
+  } = useStore(marketOrdersStore);
 
   // Live DEX subscription (pilot, 500ms batch like bitshares-ui)
   // Mirrors MarketOrderBook.ts polling swap: poll uses get_order_book(base=assetB, quote=assetA) via fetcher inversion.
   // We use asset ids directly for live subscription (more reliable than symbols).
   // Pass currentNodeUrl for both mainnet/testnet node switching (nodes page)
-  const dexNodeUrl = (currentNodeUrl as any)?.chain === usr.chain ? currentNodeUrl : null;
+  // Pre-existing bug: `$currentNodeUrl` is a string, so `.chain` is always
+  // undefined and this branch never matches.
+  const dexNodeUrl = (currentNodeUrl as unknown as { chain?: string })?.chain === usr.chain ? currentNodeUrl : null;
   const {
     bids: liveBids,
     asks: liveAsks,
@@ -246,7 +310,7 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
   const marketHistoryStore = useMemo(() => {
     const aId = assetAData?.id ?? assetA ?? "1.3.0";
     const bId = assetBData?.id ?? assetB ?? "1.3.0";
-    return createMarketTradeHistoryStore([
+    return createMarketTradeHistoryStore<MarketTradeHistoryResult>([
       usr.chain,
       aId,
       bId,
@@ -258,7 +322,7 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
     data: marketHistoryData,
     loading: marketHistoryLoading,
     error: marketHistoryError,
-  } = useStore(marketHistoryStore) as any;
+  } = useStore(marketHistoryStore);
 
   useEffect(() => {
     // Live subscription provides ticker/balances/limit-orders on every market push.
@@ -266,7 +330,7 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
     // its history plugin enabled (liveHistoryAvailable); otherwise fall back to
     // the polling store below so users on restricted nodes still see trade history.
     if (isLiveSubscribed && liveTicker) {
-      setTickerData(liveTicker);
+      setTickerData(liveTicker as Ticker);
     }
     if (isLiveSubscribed && liveBalances) {
       setUsrBalances(liveBalances);
@@ -284,17 +348,17 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
     if (marketHistoryData && !marketHistoryLoading && !marketHistoryError) {
       // polling store fills any slice the live subscription doesn't cover
       // (history-disabled nodes, or before first live push)
-      setUsrBalances((prev: any) => prev ?? marketHistoryData.balances);
-      setUsrLimitOrders((prev: any) => prev ?? marketHistoryData.accountLimitOrders);
-      setPublicMarketHistory((prev: any) => {
+      setUsrBalances((prev) => prev ?? marketHistoryData.balances);
+      setUsrLimitOrders((prev) => prev ?? marketHistoryData.accountLimitOrders);
+      setPublicMarketHistory((prev) => {
         const liveStale = isLiveSubscribed && !liveHistoryAvailable;
         return liveStale || prev === null ? marketHistoryData.marketHistory : (prev ?? marketHistoryData.marketHistory);
       });
-      setUsrHistory((prev: any) => {
+      setUsrHistory((prev) => {
         const liveStale = isLiveSubscribed && !liveHistoryAvailable;
         return liveStale || prev === null ? marketHistoryData.usrTrades : (prev ?? marketHistoryData.usrTrades);
       });
-      setTickerData((prev: any) => prev ?? marketHistoryData.ticker);
+      setTickerData((prev) => prev ?? marketHistoryData.ticker);
     } else if (!isLiveSubscribed) {
       setUsrBalances(null);
       setUsrLimitOrders(null);
@@ -337,10 +401,10 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
 
   const sparklineData = useMemo(() => {
     if (!publicMarketHistory || publicMarketHistory.length < 2) return [];
-    const withTime = publicMarketHistory.map((t: any) => ({ t, ts: new Date(t.date).getTime() || 0 }));
-    withTime.sort((a: any, b: any) => a.ts - b.ts);
+    const withTime = publicMarketHistory.map((t) => ({ t, ts: new Date(t.date).getTime() || 0 }));
+    withTime.sort((a, b) => a.ts - b.ts);
     const recent = withTime.slice(-40);
-    return recent.map(({ t }: any) => ({
+    return recent.map(({ t }) => ({
       value: Number.parseFloat(t.price) || 0,
       label: getTimeSince(t.date),
     }));
@@ -449,21 +513,21 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
     // My open orders
     if (usrLimitOrders && usrLimitOrders.length) {
       const buyOrdersFiltered = usrLimitOrders.filter(
-        (order: any) => order.sell_price.quote.asset_id === assetBData?.id
+        (order) => order.sell_price.quote.asset_id === assetBData?.id
       );
       const sellOrdersFiltered = usrLimitOrders.filter(
-        (order: any) => order.sell_price.quote.asset_id === assetAData?.id
+        (order) => order.sell_price.quote.asset_id === assetAData?.id
       );
 
       stats.myOpenBuyOrders = buyOrdersFiltered.length;
       stats.myOpenSellOrders = sellOrdersFiltered.length;
 
       stats.myBuyOrderValue = buyOrdersFiltered.reduce(
-        (acc: any, order: any) => acc + parseFloat(order.for_sale || 0),
+        (acc, order) => acc + parseFloat(order.for_sale as string || 0 as unknown as string),
         0
       );
       stats.mySellOrderValue = sellOrdersFiltered.reduce(
-        (acc: any, order: any) => acc + parseFloat(order.for_sale || 0),
+        (acc, order) => acc + parseFloat(order.for_sale as string || 0 as unknown as string),
         0
       );
     }
@@ -471,12 +535,12 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
     // My completed trades
     if (usrHistory && usrHistory.length && assetAData && assetBData) {
       const myBuyTrades = usrHistory.filter(
-        (x: any) =>
+        (x) =>
           x.op[1].pays.asset_id === assetBData.id &&
           x.op[1].receives.asset_id === assetAData.id
       );
       const mySellTrades = usrHistory.filter(
-        (x: any) =>
+        (x) =>
           x.op[1].pays.asset_id === assetAData.id &&
           x.op[1].receives.asset_id === assetBData.id
       );
@@ -485,11 +549,13 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
       stats.myCompletedSellTrades = mySellTrades.length;
 
       stats.myBuyTradeVolume = myBuyTrades.reduce(
-        (acc: any, trade: any) => acc + parseFloat(trade.op[1].receives.amount || 0),
+        (acc, trade) =>
+          acc + parseFloat(trade.op[1].receives.amount as string || 0 as unknown as string),
         0
       );
       stats.mySellTradeVolume = mySellTrades.reduce(
-        (acc: any, trade: any) => acc + parseFloat(trade.op[1].receives.amount || 0),
+        (acc, trade) =>
+          acc + parseFloat(trade.op[1].receives.amount as string || 0 as unknown as string),
         0
       );
     }
@@ -744,7 +810,7 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
           />
 
           {/* User Activity Stats */}
-          {(usrLimitOrders?.length > 0 || usrHistory?.length > 0) && (
+          {(usrLimitOrders?.length! > 0 || usrHistory?.length! > 0) && (
             <>
               <div className="pt-2 mt-2 border-t border-border/40">
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground mb-2">
@@ -943,7 +1009,7 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
                       ...new URLSearchParams(window.location.search),
                       price: 0,
                       amount: 0,
-                    } as any).toString()}`
+                    } as unknown as Record<string, string>).toString()}`
                   );
                 }}
                 className={cn(
@@ -969,7 +1035,7 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
                     `${window.location.pathname}?${new URLSearchParams({
                       ...new URLSearchParams(window.location.search),
                       price: 0,
-                    } as any).toString()}`
+                    } as unknown as Record<string, string>).toString()}`
                   );
                 }}
                 className={cn(
@@ -989,14 +1055,18 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
               usr={usr}
               thisAssetA={assetA}
               thisAssetB={assetB}
-              assetAData={assetAData}
-              assetBData={assetBData}
+              assetAData={assetAData!}
+              assetBData={assetBData!}
               buyOrders={buyOrders}
               sellOrders={sellOrders}
-              usrBalances={usrBalances}
+              usrBalances={
+                usrBalances as React.ComponentProps<
+                  typeof LimitOrderCard
+                >["usrBalances"]
+              }
               orderType={activeLimitCard}
               key={activeLimitCard}
-              marketSearch={marketSearch}
+              marketSearch={marketSearch!}
               fee={limitOrderFee}
               invertedMarket={invertedMarket}
             />
@@ -1076,10 +1146,10 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
             {assetADetails ? (
               <MarketAssetCard
                 asset={assetA}
-                assetData={assetAData}
+                assetData={assetAData!}
                 assetDetails={assetADetails}
                 bitassetData={assetABitassetData}
-                marketSearch={marketSearch}
+                marketSearch={marketSearch!}
                 chain={usr.chain}
                 usrBalances={usrBalances}
                 type={activeLimitCard === "buy" ? "buy" : "sell"}
@@ -1113,10 +1183,10 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
             {assetBDetails ? (
               <MarketAssetCard
                 asset={assetB}
-                assetData={assetBData}
+                assetData={assetBData!}
                 assetDetails={assetBDetails}
                 bitassetData={assetBBitassetData}
-                marketSearch={marketSearch}
+                marketSearch={marketSearch!}
                 chain={usr.chain}
                 usrBalances={usrBalances}
                 type={activeLimitCard === "sell" ? "buy" : "sell"}
@@ -1180,14 +1250,22 @@ export default function Market(properties: any & { chain?: any; bids?: any; asks
         {assetA && assetB ? (
           <MarketSummaryTabs
             activeLimitCard={activeLimitCard}
-            assetAData={assetAData}
-            assetBData={assetBData}
+            assetAData={assetAData!}
+            assetBData={assetBData!}
             usr={usr}
             marketItr={marketItr}
             setMarketItr={setMarketItr}
-            usrLimitOrders={usrLimitOrders}
+            usrLimitOrders={
+              usrLimitOrders as React.ComponentProps<
+                typeof MarketSummaryTabs
+              >["usrLimitOrders"]
+            }
             publicMarketHistory={publicMarketHistory}
-            usrHistory={usrHistory}
+            usrHistory={
+              usrHistory as React.ComponentProps<
+                typeof MarketSummaryTabs
+              >["usrHistory"]
+            }
             _resetMarketData={_resetMarketData}
           />
         ) : null}

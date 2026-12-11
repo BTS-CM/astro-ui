@@ -6,6 +6,17 @@ import React, {
   memo,
   useSyncExternalStore,
 } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { FetcherValue } from "@nanostores/query";
+import type {
+  ChainObject,
+  Int64,
+  LimitOrder,
+  Price,
+  Timestamp,
+} from "@/types/chain";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -52,8 +63,11 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+// react-window v2 types are stricter than the v1-style usage here: the old
+// v1 `height`/`width` props are no longer part of `ListProps`.
+const ListAny = List as unknown as <RowProps extends object>(
+  props: ListProps<RowProps> & { height?: number; width?: number | string }
+) => ReactElement | null;
 
 import {
   ArrowLeftRight,
@@ -84,8 +98,48 @@ import { cn } from "@/lib/utils";
 
 const TIME_TICK_MS = 30_000;
 
+/** Asset summary passed from the page's content collections. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+}
+
+/** An open limit order: polled `limit_order_object` or a live ChainStore push. */
+interface OpenOrder extends ChainObject {
+  expiration: Timestamp;
+  sell_price: Price;
+}
+
+/** react-window v2 row contract, including `ariaAttributes`. */
+type RowComponent<RowProps extends object> = (
+  props: RowComponentProps<RowProps>
+) => ReactElement | null;
+
+/** Current user as stored in `$currentUser`. */
+interface CurrentUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+/** Value shape of the `$blockList` persistent map. */
+interface BlocklistState {
+  users: string[];
+  timestamp: number;
+}
+
+type ExpiryStatus = "healthy" | "soon" | "imminent" | "expired";
+
+interface TimeRemaining {
+  text: string;
+  status: ExpiryStatus;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function formatTimeRemaining(expiration: any, now: any) {
+function formatTimeRemaining(expiration: Timestamp | number | Date, now: number): TimeRemaining {
   const expirationDate = new Date(expiration);
   const timeDiff = expirationDate.getTime() - new Date(now).getTime();
   if (timeDiff <= 0) {
@@ -94,18 +148,27 @@ function formatTimeRemaining(expiration: any, now: any) {
   const minutes = Math.floor((timeDiff / 1000 / 60) % 60);
   const hours = Math.floor((timeDiff / 1000 / 60 / 60) % 24);
   const days = Math.floor(timeDiff / 1000 / 60 / 60 / 24);
-  let status = "healthy";
+  let status: ExpiryStatus = "healthy";
   if (days < 1) status = "imminent";
   else if (days <= 7) status = "soon";
   return { text: `${days}d ${hours}h ${minutes}m`, status };
 }
 
+type ActionAccent = "default" | "destructive";
+
+interface ActionIconLinkProps {
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  accent?: ActionAccent;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function ActionIconLink({ href, icon: Icon, label, accent = "default" }: any) {
-  const palette: any = ({
+function ActionIconLink({ href, icon: Icon, label, accent = "default" }: ActionIconLinkProps) {
+  const palette: string = ({
     default: "text-muted-foreground hover:text-foreground/80 hover:bg-accent/60",
     destructive: "text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]",
-  } as any)[accent];
+  } as Record<ActionAccent, string>)[accent];
   return (
     <TooltipProvider delayDuration={300}>
       <Tooltip>
@@ -126,6 +189,16 @@ function ActionIconLink({ href, icon: Icon, label, accent = "default" }: any) {
   );
 }
 
+type LabelAccent = "outline" | "destructive";
+
+interface ActionLabelLinkProps {
+  href?: string;
+  icon: ComponentType<{ className?: string }>;
+  children: ReactNode;
+  accent?: LabelAccent;
+  onClick?: () => void;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
 function ActionLabelLink({
   href,
@@ -133,12 +206,12 @@ function ActionLabelLink({
   children,
   accent = "outline",
   onClick,
-}: any) {
-  const palette: any = ({
+}: ActionLabelLinkProps) {
+  const palette: string = ({
     outline:
       "border border-border text-muted-foreground hover:bg-accent/60 hover:text-foreground/80",
     destructive: "bg-[hsl(var(--accent-danger))] text-[hsl(var(--accent-danger-gradFg))] hover:bg-[hsl(var(--accent-danger))]",
-  } as any)[accent];
+  } as Record<LabelAccent, string>)[accent];
   const className = `inline-flex h-7 items-center justify-center gap-1.5 px-3 rounded-full text-sm font-medium transition-colors ${palette}`;
   if (onClick && !href) {
     return (
@@ -160,8 +233,15 @@ function ActionLabelLink({
   );
 }
 
+interface OrderJsonDialogProps {
+  order: OpenOrder;
+  orderId: string;
+  t: TFunction;
+  children: ReactNode;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
-function OrderJsonDialog({ order, orderId, t, children }: any) {
+function OrderJsonDialog({ order, orderId, t, children }: OrderJsonDialogProps) {
   const orderJSON = JSON.stringify(order, null, 2);
   return (
     <Dialog>
@@ -213,7 +293,19 @@ const expiryDot = {
   expired: "bg-muted-foreground/40",
 };
 
-const OpenOrdersRow = memo(function OpenOrdersRow({ index, style, sortedOpenOrders, assets, now, showDialog, orderID, setOrderID, setShowDialog, t, usr }: any) {
+interface OpenOrdersRowProps {
+  sortedOpenOrders: OpenOrder[] | undefined;
+  assets: AssetSummary[];
+  now: number;
+  showDialog: boolean;
+  orderID: string | undefined;
+  setOrderID: (id: string | undefined) => void;
+  setShowDialog: (show: boolean) => void;
+  t: TFunction;
+  usr: CurrentUser;
+}
+
+const OpenOrdersRow = memo(function OpenOrdersRow({ index, style, sortedOpenOrders, assets, now, showDialog, orderID, setOrderID, setShowDialog, t, usr }: RowComponentProps<OpenOrdersRowProps>) {
   const order = sortedOpenOrders?.[index];
   if (!order) return null;
 
@@ -225,15 +317,15 @@ const OpenOrdersRow = memo(function OpenOrdersRow({ index, style, sortedOpenOrde
   const expiration = order.expiration;
 
   const sellAsset =
-    assets.find((asset: any) => asset.id === sellPriceBaseAssetId) || null;
+    assets.find((asset) => asset.id === sellPriceBaseAssetId) || null;
   const buyAsset =
-    assets.find((asset: any) => asset.id === sellPriceQuoteAssetId) || null;
+    assets.find((asset) => asset.id === sellPriceQuoteAssetId) || null;
 
   const readableBaseAmount = sellAsset
-    ? humanReadableFloat(sellPriceBaseAmount, sellAsset.precision)
+    ? humanReadableFloat(sellPriceBaseAmount as number, sellAsset.precision)
     : sellPriceBaseAmount;
   const readableQuoteAmount = buyAsset
-    ? humanReadableFloat(sellPriceQuoteAmount, buyAsset.precision)
+    ? humanReadableFloat(sellPriceQuoteAmount as number, buyAsset.precision)
     : sellPriceQuoteAmount;
 
   let priceDisplay = "-";
@@ -425,23 +517,30 @@ const OpenOrdersRow = memo(function OpenOrdersRow({ index, style, sortedOpenOrde
   );
 });
 
+interface PortfolioOpenOrdersProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _poolsBTS?: unknown;
+  _poolsTEST?: unknown;
+}
+
 // @lat: [[ui-components#Account and wallet components]]
 export default function PortfolioOpenOrders({
   _assetsBTS,
   _assetsTEST,
   _poolsBTS,
   _poolsTEST,
-}: any) {
+}: PortfolioOpenOrdersProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as CurrentUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as BlocklistState
   );
 
   const _chain = useMemo(
@@ -452,7 +551,7 @@ export default function PortfolioOpenOrders({
   const assets = useMemo(() => {
     if (!_chain || (!_assetsBTS && !_assetsTEST)) return [];
     if (_chain !== "bitshares") return _assetsTEST;
-    const relevantAssets = _assetsBTS.filter((asset: any) => {
+    const relevantAssets = _assetsBTS.filter((asset) => {
       return !blocklist.users.includes(
         toHex(sha256(utf8ToBytes(asset.issuer)))
       );
@@ -463,9 +562,9 @@ export default function PortfolioOpenOrders({
   useInitCache(_chain ?? "bitshares", []);
 
   const [openOrderCounter, setOpenOrderCounter] = useState(0);
-  const [openOrders, setOpenOrders] = useState<any>();
+  const [openOrders, setOpenOrders] = useState<OpenOrder[] | undefined>();
   const [openOrdersLoading, setOpenOrdersLoading] = useState(false);
-  const [orderID, setOrderID] = useState<any>();
+  const [orderID, setOrderID] = useState<string | undefined>();
   const [showDialog, setShowDialog] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [rowHeight, setRowHeight] = useState(92);
@@ -488,7 +587,7 @@ export default function PortfolioOpenOrders({
     return () => window.removeEventListener("resize", update);
   }, []);
 
-  const liveOrdersRef = useRef<any>(null);
+  const liveOrdersRef = useRef<ChainObject[] | null>(null);
 
   useEffect(() => {
     if (!usr || !usr.id) return undefined;
@@ -496,18 +595,18 @@ export default function PortfolioOpenOrders({
       usr.chain,
       usr.id,
     ]);
-    const unsubscribe = limitOrdersStore.subscribe(({data, error, loading}: any) => {
+    const unsubscribe = limitOrdersStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
       setOpenOrdersLoading(Boolean(loading));
       if (loading) return;
       if (Array.isArray(data) && !error) {
         // prefer live subscription when it is active; poll store fills
         // gaps (e.g. >100 orders where get_full_accounts truncates)
         // Empty array is valid: user simply has no open orders.
-        setOpenOrders((prev: any) =>
+        setOpenOrders((prev) =>
           liveOrdersRef.current && liveOrdersRef.current.length ? prev : data
         );
       } else if (error) {
-        setOpenOrders((prev: any) =>
+        setOpenOrders((prev) =>
           liveOrdersRef.current && liveOrdersRef.current.length ? prev : []
         );
       }
@@ -539,7 +638,7 @@ export default function PortfolioOpenOrders({
   useEffect(() => {
     liveOrdersRef.current = liveOrders.orders;
     if (liveOrders.orders) {
-      setOpenOrders(liveOrders.orders);
+      setOpenOrders(liveOrders.orders as OpenOrder[]);
       setOpenOrdersLoading(false);
     }
   }, [liveOrders.orders]);
@@ -606,7 +705,7 @@ export default function PortfolioOpenOrders({
             <div className="flex items-center gap-2 shrink-0">
               {hasOrders ? (
                 <span className="inline-flex items-center rounded-full border border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.1)] px-2 py-0.5 font-mono tabular-nums text-[11px] text-[hsl(var(--accent-1-fg))]">
-                  {sortedOpenOrders.length}
+                  {sortedOpenOrders!.length}
                 </span>
               ) : null}
               <Button
@@ -685,9 +784,9 @@ export default function PortfolioOpenOrders({
                   </Select>
                 </div>
                 <div className="w-full h-[600px] -mx-2 pt-2">
-                  <ListAny
-                    rowComponent={OpenOrdersRow}
-                    rowCount={sortedOpenOrders.length}
+                  <ListAny<OpenOrdersRowProps>
+                    rowComponent={OpenOrdersRow as unknown as RowComponent<OpenOrdersRowProps>}
+                    rowCount={sortedOpenOrders!.length}
                     rowHeight={rowHeight}
                     height={600}
                     width="100%"

@@ -7,27 +7,124 @@ import Apis from "../ws/ApiInstances";
 import * as hash from "../ecc/hash.ts";
 import Signature from "../ecc/signature.ts";
 import PublicKey from "../ecc/PublicKey.ts";
+import type PrivateKey from "../ecc/PrivateKey.ts";
 
 import * as ops from "../serializer/operations.ts";
+import type SerializerImpl from "../serializer/serializer.ts";
 import ChainTypes from "./ChainTypes.ts";
 
 
 
-var head_block_time_string: any, committee_min_review: any;
+var head_block_time_string: string | undefined, committee_min_review: number | undefined;
+
+/**
+ * Operation payload: JSON matching the operation's serializer format.
+ * The wire format is dynamic, so unknown fields stay `unknown`; the fields
+ * this builder touches are declared.
+ */
+interface OperationData extends Record<string, unknown> {
+  finalize?: () => void;
+  proposed_ops?: ProposedOp[];
+  expiration_time?: number;
+  review_period_seconds?: number;
+  fee?: { amount?: number | string; asset_id?: string | number };
+  memo?: { message?: string };
+  amount?: { asset_id?: string | number };
+}
+
+interface ProposedOp {
+  op: OperationTuple;
+}
+
+type OperationTuple = [number, OperationData];
+
+type ApiInstance = ReturnType<typeof Apis.instance>;
+
+interface WalletLike {
+  wallet: { wallet_object: { get(key: string): unknown } };
+  getPubkeys_having_PrivateKey(...args: unknown[]): string[];
+  getPrivateKey(pubkey_string: string): PrivateKey;
+}
+
+interface TransactionInput {
+  expiration: number;
+  ref_block_num: number;
+  ref_block_prefix: number;
+  signatures: Buffer[];
+  operations: OperationTuple[];
+}
+
+interface DynamicGlobalProps {
+  time: string;
+  head_block_number: number;
+  head_block_id: string;
+  [key: string]: unknown;
+}
+
+interface GlobalProps {
+  parameters: { committee_proposal_review_period: number };
+  [key: string]: unknown;
+}
+
+/** JSON-RPC error payload; extra fields are attached before logging. */
+interface RpcError {
+  message?: string;
+  digest?: string;
+  transaction?: string;
+  [key: string]: unknown;
+}
+
+/** A fee as returned by `get_required_fees`. */
+interface FeeObject {
+  amount: number | string;
+  asset_id: string;
+}
+
+/**
+ * One fee entry from the RPC: the fee itself, or (for proposal operations)
+ * a fee with extra numeric indices carrying the proposal fees.
+ */
+type FeeResult = FeeObject & {
+  length?: number;
+  [index: number]: FeeObject | FeeObject[];
+};
+
+/** A 2.x.x object (e.g. dynamic asset data with its fee pool). */
+interface DynamicObject {
+  id: string;
+  fee_pool?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * RPC fee payload: dynamic JSON whose exact shape is probed at runtime.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type FeeRpcPayload = any;
+
+/** Per-asset fee accumulator used while assigning final fees. */
+interface FeeMapEntry {
+  total: number;
+  ops: number[];
+  propIdx?: number[];
+}
 
 // @lat: [[bts-chain#TransactionBuilder]]
 class TransactionBuilder {
   expiration: number;
   ref_block_num: number;
   ref_block_prefix: number;
-  operations: any[];
-  signatures: any[];
-  signer_private_keys: any[];
-  tr_buffer?: Buffer;
-  signed?: boolean;
-  _broadcast: (apiInstance: any, was_broadcast_callback?: any) => any;
+  operations: OperationTuple[];
+  signatures: Buffer[];
+  signer_private_keys: [PrivateKey, PublicKey][];
+  declare tr_buffer?: Buffer;
+  declare signed?: boolean;
+  _broadcast: (
+    apiInstance: ApiInstance,
+    was_broadcast_callback?: () => void
+  ) => Promise<unknown>;
 
-  constructor(tx: any = null) {
+  constructor(tx: TransactionInput | null = null) {
     this.signer_private_keys = [];
 
     if (tx) {
@@ -55,7 +152,7 @@ class TransactionBuilder {
         @arg {string} name - like "transfer"
         @arg {object} operation - JSON matchching the operation's format
     */
-  add_type_operation(name: string, operation: any): void {
+  add_type_operation(name: string, operation: OperationData): void {
     this.add_operation(this.get_type_operation(name, operation));
     return;
   }
@@ -70,11 +167,11 @@ class TransactionBuilder {
         @arg {boolean} [broadcast = false]
     */
   process_transaction(
-    cwallet: any,
-    apiInstance: any,
-    signer_pubkeys: any = null,
+    cwallet: WalletLike,
+    apiInstance: ApiInstance,
+    signer_pubkeys: string[] | null = null,
     broadcast = false
-  ): any {
+  ): Promise<unknown> {
     let wallet_object = cwallet.wallet.wallet_object;
     if (apiInstance.chain_id !== wallet_object.get("chain_id"))
       return Promise.reject(
@@ -85,7 +182,7 @@ class TransactionBuilder {
       );
 
     return this.set_required_fees().then(() => {
-      var signer_pubkeys_added: Record<string, any> = {};
+      var signer_pubkeys_added: Record<string, true> = {};
       if (signer_pubkeys) {
         // Balance claims are by address, only the private
         // key holder can know about these additional
@@ -121,9 +218,9 @@ class TransactionBuilder {
   }
 
   /** Typically this is called automatically just prior to signing.  Once finalized this transaction can not be changed. */
-  finalize(apiInstance?: any): Promise<any> {
+  finalize(apiInstance?: ApiInstance): Promise<unknown> {
     if (!apiInstance) apiInstance = Apis.instance();
-    return new Promise<any>((resolve, reject) => {
+    return new Promise<unknown>((resolve, reject) => {
       if (this.tr_buffer) {
         throw new Error("already finalized");
       }
@@ -136,7 +233,7 @@ class TransactionBuilder {
             op[1].finalize();
           }
         }
-        this.tr_buffer = ops.transaction.toBuffer(this);
+        this.tr_buffer = ops.transaction.toBuffer(this as unknown as Record<string, unknown>);
       };
 
       // check if api call is necessary at all
@@ -145,10 +242,10 @@ class TransactionBuilder {
         resolve(undefined);
       } else {
         resolve(
-          apiInstance
+          apiInstance!
             .db_api()
-            .exec("get_objects", [["2.1.0"]])
-            .then((response: any) => {
+            .exec<DynamicGlobalProps[]>("get_objects", [["2.1.0"]])
+            .then((response) => {
               head_block_time_string = response[0].time;
               if (this.expiration === 0) {
                 this.expiration = base_expiration_sec() + ChainConfig.expire_in_secs;
@@ -179,7 +276,7 @@ class TransactionBuilder {
         Typically one will use {@link this.add_type_operation} instead.
         @arg {array} operation - [operation_id, operation]
     */
-  add_operation(operation: any[]): void {
+  add_operation(operation: OperationTuple): void {
     if (this.tr_buffer) {
       throw new Error("already finalized");
     }
@@ -191,13 +288,13 @@ class TransactionBuilder {
     return;
   }
 
-  get_type_operation(name: string, operation: any): any[] {
+  get_type_operation(name: string, operation: OperationData): OperationTuple {
     if (this.tr_buffer) {
       throw new Error("already finalized");
     }
     assert(name, "name");
     assert(operation, "operation");
-    var _type = (ops as any)[name];
+    var _type = (ops as unknown as Record<string, SerializerImpl | undefined>)[name];
     assert(_type, `Unknown operation ${name}`);
     var operation_id = ChainTypes.operations[_type.operation_name];
     if (operation_id === undefined) {
@@ -213,9 +310,9 @@ class TransactionBuilder {
        */
       let requiresReview = false,
         extraReview = 0;
-      operation.proposed_ops.forEach((op: any) => {
+      operation.proposed_ops!.forEach((op) => {
         const COMMITTE_ACCOUNT = 0;
-        let key: any;
+        let key: string | undefined;
 
         switch (op.op[0]) {
           case 0: // transfer
@@ -256,7 +353,7 @@ class TransactionBuilder {
             extraReview = 60 * 60 * 24 * 13; // Make the review period 2 weeks total
             break;
         }
-        if (key in op.op[1] && op.op[1][key] === COMMITTE_ACCOUNT) {
+        if (key! in op.op[1] && op.op[1][key!] === COMMITTE_ACCOUNT) {
           requiresReview = true;
         }
       });
@@ -265,7 +362,7 @@ class TransactionBuilder {
       if (requiresReview) {
         operation.review_period_seconds =
           extraReview +
-          Math.max(committee_min_review, 24 * 60 * 60 || ChainConfig.review_in_secs_committee);
+          Math.max(committee_min_review as number, 24 * 60 * 60 || ChainConfig.review_in_secs_committee);
         /*
          * Expiration time must be at least equal to
          * now + review_period_seconds, so we add one hour to make sure
@@ -274,16 +371,16 @@ class TransactionBuilder {
       }
     }
     var operation_instance = _type.fromObject(operation);
-    return [operation_id, operation_instance];
+    return [operation_id, operation_instance as OperationData];
   }
 
   /* optional: fetch the current head block */
 
-  update_head_block(apiInstance?: any): Promise<any> {
+  update_head_block(apiInstance?: ApiInstance): Promise<void> {
     if (!apiInstance) apiInstance = Apis.instance();
     return Promise.all([
-      apiInstance.db_api().exec("get_objects", [["2.0.0"]]),
-      apiInstance.db_api().exec("get_objects", [["2.1.0"]]),
+      apiInstance.db_api().exec<GlobalProps[]>("get_objects", [["2.0.0"]]),
+      apiInstance.db_api().exec<DynamicGlobalProps[]>("get_objects", [["2.1.0"]]),
     ]).then(function (res) {
       let [g, r] = res;
       head_block_time_string = r[0].time;
@@ -300,7 +397,7 @@ class TransactionBuilder {
   }
 
   /* Wraps this transaction in a proposal_create transaction */
-  propose(proposal_create_options: any): this {
+  propose(proposal_create_options: OperationData): this {
     if (this.tr_buffer) {
       throw new Error("already finalized");
     }
@@ -340,10 +437,10 @@ class TransactionBuilder {
 
   /** optional: the fees can be obtained from the witness node */
   set_required_fees(
-    asset_id?: any,
-    removeDuplicates?: any,
-    apiInstance?: any
-  ): any {
+    asset_id?: string,
+    removeDuplicates?: boolean,
+    apiInstance?: ApiInstance
+  ): Promise<void> {
     if (!apiInstance) apiInstance = Apis.instance();
     if (this.tr_buffer) {
       throw new Error("already finalized");
@@ -352,18 +449,24 @@ class TransactionBuilder {
       throw new Error("add operations first");
     }
 
-    function isProposal(op: any): boolean {
+    function isProposal(op: OperationTuple | OperationData): boolean {
       return op[0] === 22;
     }
 
-    let operations: any[] = [];
-    let proposed_ops: any[] = [];
-    let feeAssets: any[] = [];
-    let proposalFeeAssets: any[] = [];
-    let potentialDuplicates: Record<string, any> = {};
-    function getDuplicateOriginalIndex(op: any, index: number): any {
+    let operations: OperationData[] = [];
+    let proposed_ops: ProposedOp[] = [];
+    let feeAssets: string[] = [];
+    let proposalFeeAssets: string[] = [];
+    let potentialDuplicates: Record<
+      string,
+      { original: number; duplicates: number[] }
+    > = {};
+    function getDuplicateOriginalIndex(
+      op: OperationData,
+      index: number
+    ): number | undefined {
       let key = getOperationKey(op);
-      let duplicate = potentialDuplicates[key];
+      let duplicate = potentialDuplicates[key!];
       if (!!duplicate) {
         if (duplicate.original === index) return index;
         else if (duplicate.duplicates.indexOf(index) !== -1) {
@@ -371,12 +474,14 @@ class TransactionBuilder {
         }
       }
     }
-    function getOperationKey(op: any): any {
-      let key: any = null;
+    function getOperationKey(op: OperationData): string | null {
+      let key: string | null = null;
       switch (op[0]) {
         case 0: // transfer
-          let memoDummy = new Array(op[1].memo.message.length + 1).join("a");
-          key = `${op[0]}_${op[1].amount.asset_id}_${memoDummy}`;
+          let memoDummy = new Array(
+            (op[1] as OperationData).memo!.message!.length + 1
+          ).join("a");
+          key = `${op[0]}_${(op[1] as OperationData).amount!.asset_id}_${memoDummy}`;
           break;
         default:
       }
@@ -384,7 +489,7 @@ class TransactionBuilder {
     }
     for (let i = 0, op; i < this.operations.length; i++) {
       op = this.operations[i];
-      let opObject = ops.operation.toObject(op);
+      let opObject: OperationData = ops.operation.toObject(op) as OperationData;
       let isDuplicate = false;
       if (removeDuplicates) {
         let key = getOperationKey(opObject);
@@ -406,24 +511,36 @@ class TransactionBuilder {
        * proposals that will most likely fail due to empty fee pools
        */
       if (isProposal(op)) {
-        op[1].proposed_ops.forEach((proposal: any) => {
+        op[1].proposed_ops!.forEach((proposal) => {
           proposed_ops.push(proposal);
-          if (proposalFeeAssets.indexOf(proposal.op[1].fee.asset_id) === -1)
-            proposalFeeAssets.push("1.3." + proposal.op[1].fee.asset_id);
+          if (
+            proposalFeeAssets.indexOf(
+              (proposal.op[1] as OperationData).fee!.asset_id as string
+            ) === -1
+          )
+            proposalFeeAssets.push(
+              "1.3." + ((proposal.op[1] as OperationData).fee!.asset_id as string)
+            );
         });
       }
       if (!isDuplicate) {
         operations.push(opObject);
-        if (feeAssets.indexOf(operations[i][1].fee.asset_id) === -1) {
-          feeAssets.push(operations[i][1].fee.asset_id);
+        if (
+          feeAssets.indexOf(
+            (operations[i][1] as OperationData).fee!.asset_id as string
+          ) === -1
+        ) {
+          feeAssets.push(
+            (operations[i][1] as OperationData).fee!.asset_id as string
+          );
         }
       }
     }
 
     if (!asset_id) {
-      let op1_fee = operations[0][1].fee;
+      let op1_fee = (operations[0][1] as OperationData).fee;
       if (op1_fee && op1_fee.asset_id !== null) {
-        asset_id = op1_fee.asset_id;
+        asset_id = op1_fee.asset_id as string;
       } else {
         asset_id = "1.3.0";
       }
@@ -438,13 +555,13 @@ class TransactionBuilder {
         if (feeAssets.indexOf(id) === -1) feeAssets.push(id);
       });
     }
-    let promises: any[] = [];
+    let promises: Promise<unknown>[] = [];
     promises.push(
       Promise.all(
         feeAssets.map((id) => {
           return apiInstance.db_api().exec("get_required_fees", [operations, id]);
         })
-      ).catch((err: any) => {
+      ).catch((err: RpcError) => {
         console.error("get_required_fees API error: ", err.message);
       })
     );
@@ -466,7 +583,13 @@ class TransactionBuilder {
        * allFees and coreFees are arrays containg fee amounts grouped by
        * asset and for each operation in operations
        */
-      let [allFees, coreFees, dynamicObjects] = results;
+      // RPC fee payloads are dynamic JSON: per-asset fee sets, per-operation
+      // fees and 2.x.x dynamic objects. Their exact shape is probed below.
+      let [allFees, coreFees, dynamicObjects] = results as [
+        FeeRpcPayload,
+        FeeRpcPayload,
+        FeeRpcPayload
+      ];
       /*
        * If one of the desired fee assets has an invalid core exchange rate
        * get_required_signatures will fail and the result for all assets
@@ -484,10 +607,10 @@ class TransactionBuilder {
       }
 
       /* Create a map of fees and proposal fees by asset id */
-      let feesByAsset: Record<string, any> = {};
-      let proposalFeesByAsset: Record<string, any> = {};
-      allFees.forEach((feeSet: any) => {
-        let filteredFeeSet = feeSet.map((f: any) => {
+      let feesByAsset: Record<string, FeeObject[]> = {};
+      let proposalFeesByAsset: Record<string, FeeObject[]> = {};
+      allFees.forEach((feeSet: FeeResult[]) => {
+        let filteredFeeSet = feeSet.map((f: FeeResult) => {
           if (Array.isArray(f)) {
             // This operation includes a proposal
             proposalFeesByAsset[f[1][0].asset_id] = f[1];
@@ -501,40 +624,46 @@ class TransactionBuilder {
       }, {});
 
       /* Create a map of fee pools by asset id*/
-      let feePoolMap = !!dynamicObjects
-        ? dynamicObjects.reduce((map: Record<string, any>, object: any) => {
-            map[object.id.replace(/^2\./, "1.")] = object;
-            return map;
-          }, {})
+      let feePoolMap: Record<string, DynamicObject> = !!dynamicObjects
+        ? dynamicObjects.reduce(
+            (map: Record<string, DynamicObject>, object: DynamicObject) => {
+              map[object.id.replace(/^2\./, "1.")] = object;
+              return map;
+            },
+            {}
+          )
         : {};
 
-      let feeMap: Record<string, any> = {};
-      let proposalFeeMap: Record<string, any> = {};
+      let feeMap: Record<string, FeeMapEntry> = {};
+      let proposalFeeMap: Record<string, Record<string, FeeMapEntry>> = {};
       function updateFeeMap(
-        map: any,
-        asset_id: any,
+        map: Record<string, FeeMapEntry>,
+        asset_id: string,
         opIndex: number,
-        core_fees: any
-      ): any {
+        core_fees: FeeResult
+      ): Record<string, FeeMapEntry> {
         if (!map[asset_id]) map[asset_id] = { total: 0, ops: [] };
         if (map[asset_id].propIdx) map[asset_id].propIdx.push(opIndex);
         else map[asset_id].ops.push(opIndex);
 
         if (asset_id !== "1.3.0") {
-          map[asset_id].total += core_fees.length ? core_fees[opIndex].amount : core_fees.amount;
+          map[asset_id].total += core_fees.length
+            ? ((core_fees[opIndex] as FeeObject).amount as number)
+            : (core_fees.amount as number);
         }
         return map;
       }
 
       for (let i = 0; i < operations.length; i++) {
         let op = operations[i];
-        let feeAssetId = op[1].fee.asset_id;
+        let feeAssetId = (op[1] as OperationData).fee!.asset_id as string;
 
         if (isProposal(op)) {
           feeMap = updateFeeMap(feeMap, feeAssetId, i, coreFees[i][0]);
 
-          op[1].proposed_ops.forEach((prop: any, y: number) => {
-            let propFeeAsset = prop.op[1].fee.asset_id;
+          (op[1] as OperationData).proposed_ops!.forEach((prop, y) => {
+            let propFeeAsset = (prop.op[1] as OperationData).fee!
+              .asset_id as string;
             if (!proposalFeeMap[i]) proposalFeeMap[i] = {};
             if (!proposalFeeMap[i][propFeeAsset])
               proposalFeeMap[i][propFeeAsset] = {
@@ -543,7 +672,12 @@ class TransactionBuilder {
                 propIdx: [],
               };
 
-            proposalFeeMap[i] = updateFeeMap(proposalFeeMap[i], propFeeAsset, y, coreFees[i][1]);
+            proposalFeeMap[i] = updateFeeMap(
+              proposalFeeMap[i],
+              propFeeAsset,
+              y,
+              coreFees[i][1]
+            );
           });
         } else {
           feeMap = updateFeeMap(feeMap, feeAssetId, i, coreFees[i]);
@@ -551,17 +685,21 @@ class TransactionBuilder {
       }
 
       /* Check fee pool balances for regular ops */
-      function checkPoolBalance(feeMap: any): any[] {
+      function checkPoolBalance(
+        feeMap: Record<string, FeeMapEntry>
+      ): (FeeObject | undefined)[] {
         if (!Object.keys(feeMap).length) return [];
-        let final_fees: any[] = [];
+        let final_fees: (FeeObject | undefined)[] = [];
         for (let asset in feeMap) {
-          let feePoolBalance = feePoolMap[asset] ? parseInt(feePoolMap[asset].fee_pool, 10) : 0;
+          let feePoolBalance = feePoolMap[asset]
+            ? parseInt(feePoolMap[asset].fee_pool as string, 10)
+            : 0;
           /* Fee pool balance insufficient, default to core*/
           if (feeMap[asset].total > feePoolBalance) {
             feeMap[asset].ops.forEach((opIndex: number) => {
               if (coreFees[opIndex].length === 2 && "propIdx" in feeMap[asset]) {
                 /* Proposal op */
-                feeMap[asset].propIdx.forEach((prop_idx: number) => {
+                feeMap[asset].propIdx!.forEach((prop_idx: number) => {
                   final_fees[prop_idx] = coreFees[opIndex][1][prop_idx];
                 });
               } else if (coreFees[opIndex].length === 2) {
@@ -574,7 +712,7 @@ class TransactionBuilder {
           } else {
             feeMap[asset].ops.forEach((opIndex: number) => {
               if (coreFees[opIndex].length === 2 && "propIdx" in feeMap[asset]) {
-                feeMap[asset].propIdx.forEach((prop_idx: number) => {
+                feeMap[asset].propIdx!.forEach((prop_idx: number) => {
                   final_fees[prop_idx] = proposalFeesByAsset[asset][prop_idx];
                 });
               } else {
@@ -588,23 +726,26 @@ class TransactionBuilder {
 
       let finalFees = checkPoolBalance(feeMap);
 
-      let finalProposalFees: Record<string, any> = {};
+      let finalProposalFees: Record<string, (FeeObject | undefined)[]> = {};
       for (let key in proposalFeeMap) {
         finalProposalFees[key] = checkPoolBalance(proposalFeeMap[key]);
       }
 
-      let set_fee = (operation: any, opIndex: number) => {
+      let set_fee = (operation: OperationData, opIndex: number) => {
         if (
           !operation.fee ||
           operation.fee.amount === 0 ||
-          (operation.fee.amount.toString && operation.fee.amount.toString() === "0") // Long
+          (operation.fee.amount!.toString &&
+            operation.fee.amount!.toString() === "0") // Long
         ) {
           if (removeDuplicates) {
-            let op = ops.operation.toObject(this.operations[opIndex]);
+            let op = ops.operation.toObject(
+              this.operations[opIndex]
+            ) as OperationData;
             let originalIndex = getDuplicateOriginalIndex(op, opIndex);
-            if (originalIndex >= 0) {
+            if (originalIndex! >= 0) {
               // it's a duplicate
-              operation.fee = finalFees[originalIndex];
+              operation.fee = finalFees[originalIndex!];
             } else {
               operation.fee = finalFees[opIndex];
             }
@@ -613,7 +754,7 @@ class TransactionBuilder {
           }
         }
         if (operation.proposed_ops) {
-          let result: any[] = [];
+          let result: FeeObject[] = [];
           /*
            * Loop over proposed_ops and assign fee asset ids as
            * determined by the fee pool balance check. If the balance
@@ -621,8 +762,10 @@ class TransactionBuilder {
            * "1.3.0"
            */
           for (let y = 0; y < operation.proposed_ops.length; y++) {
-            operation.proposed_ops[y].op[1].fee.asset_id = finalProposalFees[opIndex][y].asset_id;
-            operation.proposed_ops[y].op[1].fee.amount = finalProposalFees[opIndex][y].amount;
+            operation.proposed_ops[y].op[1].fee!.asset_id =
+              finalProposalFees[opIndex][y]!.asset_id;
+            operation.proposed_ops[y].op[1].fee!.amount =
+              finalProposalFees[opIndex][y]!.amount;
           }
 
           return result;
@@ -635,8 +778,10 @@ class TransactionBuilder {
     });
   }
 
-  get_potential_signatures(apiInstance?: any): Promise<any> {
-    var tr_object = ops.signed_transaction.toObject(this);
+  get_potential_signatures(
+    apiInstance?: ApiInstance
+  ): Promise<{ pubkeys: unknown; addys: unknown }> {
+    var tr_object = ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
     return Promise.all([
       apiInstance!.db_api().exec("get_potential_signatures", [tr_object]),
       apiInstance!.db_api().exec("get_potential_address_signatures", [tr_object]),
@@ -645,37 +790,43 @@ class TransactionBuilder {
     });
   }
 
-  get_required_signatures(available_keys: any[], apiInstance?: any): Promise<any> {
+  get_required_signatures(
+    available_keys: string[],
+    apiInstance?: ApiInstance
+  ): Promise<string[]> {
     if (!available_keys.length) {
       return Promise.resolve([]);
     }
-    var tr_object = ops.signed_transaction.toObject(this);
+    var tr_object = ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
     return apiInstance!
       .db_api()
       .exec("get_required_signatures", [tr_object, available_keys])
-      .then(function (required_public_keys: any) {
+      .then(function (required_public_keys: string[]) {
         return required_public_keys;
       });
   }
 
-  add_signer(private_key: any, public_key: any = private_key.toPublicKey()): void {
+  add_signer(
+    private_key: PrivateKey,
+    public_key: PublicKey | string = private_key.toPublicKey()
+  ): void {
     assert(private_key.d, "required PrivateKey object");
 
     if (this.signed) {
       throw new Error("already signed");
     }
-    if (!public_key.Q) {
-      public_key = PublicKey.fromPublicKeyString(public_key);
+    if (!(public_key as PublicKey).Q) {
+      public_key = PublicKey.fromPublicKeyString(public_key as string) as PublicKey;
     }
     // prevent duplicates
     let spHex = private_key.toHex();
     for (let sp of this.signer_private_keys) {
       if (sp[0].toHex() === spHex) return;
     }
-    this.signer_private_keys.push([private_key, public_key]);
+    this.signer_private_keys.push([private_key, public_key as PublicKey]);
   }
 
-  sign(chain_id?: string, apiInstance?: any): void {
+  sign(chain_id?: string, apiInstance?: ApiInstance): void {
     if (!this.tr_buffer) {
       throw new Error("not finalized");
     }
@@ -690,7 +841,10 @@ class TransactionBuilder {
     for (var i = 0; 0 < end ? i < end : i > end; 0 < end ? i++ : i++) {
       var [private_key, public_key] = this.signer_private_keys[i];
       var sig = Signature.signBuffer(
-        Buffer.concat([Buffer.from(chain_id || apiInstance!.chain_id, "hex"), this.tr_buffer]),
+        Buffer.concat([
+          Buffer.from((chain_id || apiInstance!.chain_id) as string, "hex"),
+          this.tr_buffer,
+        ]),
         private_key,
         public_key
       );
@@ -701,15 +855,15 @@ class TransactionBuilder {
     return;
   }
 
-  serialize(): any {
-    return ops.signed_transaction.toObject(this);
+  serialize(): Record<string, unknown> {
+    return ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
   }
 
-  toObject(): any {
-    return ops.signed_transaction.toObject(this);
+  toObject(): Record<string, unknown> {
+    return ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
   }
 
-  broadcast(was_broadcast_callback?: any): any {
+  broadcast(was_broadcast_callback?: () => void): Promise<unknown> {
     if (this.tr_buffer) {
       // @ts-expect-error pre-existing: apiInstance is not in scope (see future_plans/latent-bugs.md #5)
       return this._broadcast(apiInstance, was_broadcast_callback);
@@ -737,7 +891,11 @@ var base_expiration_sec = () => {
 };
 
 // @lat: [[bts-chain#TransactionBuilder]]
-function _broadcast(this: any, apiInstance: any, was_broadcast_callback?: any): Promise<any> {
+function _broadcast(
+  this: TransactionBuilder,
+  apiInstance: ApiInstance,
+  was_broadcast_callback?: () => void
+): Promise<unknown> {
   return new Promise((resolve, reject) => {
     if (!this.signed) {
       this.sign();
@@ -752,11 +910,11 @@ function _broadcast(this: any, apiInstance: any, was_broadcast_callback?: any): 
       throw new Error("no operations");
     }
 
-    var tr_object = ops.signed_transaction.toObject(this);
+    var tr_object = ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
     apiInstance
       .network_api()
       .exec("broadcast_transaction_with_callback", [
-        function (res: any) {
+        function (res: unknown) {
           return resolve(res);
         },
         tr_object,
@@ -767,14 +925,14 @@ function _broadcast(this: any, apiInstance: any, was_broadcast_callback?: any): 
         }
         return;
       })
-      .catch((error: any) => {
+      .catch((error: RpcError) => {
         // console.log may be redundant for network errors, other errors could occur
         var message = error.message;
         if (!message) {
           message = "Unknown error";
         }
-        error.digest = hash.sha256(this.tr_buffer).toString("hex");
-        error.transaction = this.tr_buffer.toString("hex");
+        error.digest = hash.sha256(this.tr_buffer!).toString("hex");
+        error.transaction = this.tr_buffer!.toString("hex");
         console.log(error);
         reject(new Error(message + "\n" + JSON.stringify(error)));
         return;

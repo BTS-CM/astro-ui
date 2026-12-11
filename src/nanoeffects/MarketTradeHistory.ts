@@ -1,6 +1,38 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { AssetAmount, LimitOrder } from "@/types/chain";
+import type { ChainApi, ChainConfigMap, Ticker } from "./src/common";
+
+/** One row of `get_trade_history` (core's `market_trade`). */
+export interface MarketTradeRow {
+  sequence: number;
+  date: string;
+  price: string;
+  amount: string;
+  value: string;
+  type: string;
+  side1_account_id?: string;
+  side2_account_id?: string;
+}
+
+/** A `fill_order` operation-history entry (`get_account_history_operations`). */
+export interface AccountOperationRow {
+  op: [number, { pays: AssetAmount; receives: AssetAmount }];
+  [key: string]: unknown;
+}
+
+/** `[accountId, { limit_orders }]` tuple from `get_full_accounts`. */
+type FullAccountTuple = [string, { limit_orders?: LimitOrder[] }];
+
+/** Reshaped payload of {@link getMarketTradeHistory}. */
+export interface MarketTradeHistoryResult {
+  balances: AssetAmount[];
+  marketHistory: Array<Pick<MarketTradeRow, "date" | "price" | "amount" | "value" | "type">>;
+  accountLimitOrders: Array<Pick<LimitOrder, "id" | "expiration" | "for_sale" | "sell_price">>;
+  usrTrades: AccountOperationRow[];
+  ticker: Ticker;
+}
 
 // @lat: [[data-layer#Market and DEX data]]
 function getTicker(
@@ -8,13 +40,13 @@ function getTicker(
   base: string,
   quote: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<Ticker> {
+  return new Promise<Ticker>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -32,7 +64,7 @@ function getTicker(
     try {
       const _ticker = await currentAPI
         .db_api()
-        .exec("get_ticker", [base, quote]);
+        .exec<Ticker>("get_ticker", [base, quote]);
       resolve(_ticker);
     } catch (error) {
       console.log({ error });
@@ -53,13 +85,13 @@ function getMultipleTickers(
   chain: string,
   tradingPairs: string[],
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<Record<string, Ticker>> {
+  return new Promise<Record<string, Ticker>>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -74,14 +106,14 @@ function getMultipleTickers(
       return;
     }
 
-    let marketTickers: Record<string, any> = {};
+    let marketTickers: Record<string, Ticker> = {};
     for (let i = 0; i < tradingPairs.length; i++) {
       const pair = tradingPairs[i];
-      let _result;
+      let _result!: Ticker;
       try {
         _result = await currentAPI
           .db_api()
-          .exec("get_ticker", [pair.split("_")[0], pair.split("_")[1]]);
+          .exec<Ticker>("get_ticker", [pair.split("_")[0], pair.split("_")[1]]);
       } catch (error) {
         console.log({ error });
         currentAPI.close();
@@ -104,13 +136,13 @@ function getMarketTradeHistory(
   quote: string,
   accountID: string,
   specificNode?: string | null
-) {
-  return new Promise(async (resolve, reject) => {
+): Promise<MarketTradeHistoryResult> {
+  return new Promise<MarketTradeHistoryResult>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: ChainApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -135,21 +167,21 @@ function getMarketTradeHistory(
         await Promise.all([
           currentAPI
             .db_api()
-            .exec("get_account_balances", [accountID, [base, quote]]),
+            .exec<AssetAmount[]>("get_account_balances", [accountID, [base, quote]]),
           currentAPI
             .db_api()
-            .exec("get_trade_history", [base, quote, now, oneMonthAgo, 50]),
-          currentAPI.db_api().exec("get_full_accounts", [[accountID], false]),
+            .exec<MarketTradeRow[]>("get_trade_history", [base, quote, now, oneMonthAgo, 50]),
+          currentAPI.db_api().exec<FullAccountTuple[]>("get_full_accounts", [[accountID], false]),
           currentAPI
             .history_api()
-            .exec("get_account_history_operations", [
+            .exec<AccountOperationRow[]>("get_account_history_operations", [
               accountID,
               4,
               "1.11.0",
               "1.11.0",
               50,
             ]),
-          currentAPI.db_api().exec("get_ticker", [base, quote]),
+          currentAPI.db_api().exec<Ticker>("get_ticker", [base, quote]),
         ]);
 
       const accountLimitOrders = fullAccount[0][1].limit_orders;
@@ -158,7 +190,7 @@ function getMarketTradeHistory(
         balances: balances ?? [], // qty held quote & base assets
         marketHistory:
           marketHistory && marketHistory.length
-            ? marketHistory.map((x: any) => {
+            ? marketHistory.map((x) => {
                 return {
                   date: x.date,
                   price: x.price,
@@ -171,7 +203,7 @@ function getMarketTradeHistory(
         accountLimitOrders:
           accountLimitOrders && accountLimitOrders.length
             ? accountLimitOrders
-                .filter((x: any) => {
+                .filter((x) => {
                   if (
                     [base, quote].includes(x.sell_price.base.asset_id) &&
                     [base, quote].includes(x.sell_price.quote.asset_id)
@@ -179,7 +211,7 @@ function getMarketTradeHistory(
                     return true;
                   }
                 })
-                .map((x: any) => {
+                .map((x) => {
                   return {
                     id: x.id,
                     expiration: x.expiration,
@@ -190,7 +222,7 @@ function getMarketTradeHistory(
             : [],
         usrTrades:
           usrTrades && usrTrades.length
-            ? usrTrades.filter((x: any) => {
+            ? usrTrades.filter((x) => {
                 const payAsset = x.op[1].pays.asset_id;
                 const receiveAsset = x.op[1].receives.asset_id;
                 if (

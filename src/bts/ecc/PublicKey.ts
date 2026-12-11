@@ -10,7 +10,7 @@ import deepEqual from "deep-equal";
 import { sha256, sha512, ripemd160 } from "./hash.ts";
 import ChainConfig from "../ws/ChainConfig";
 import ByteBuffer from "../serializer/ByteBuffer.ts";
-import { CURVE_N } from "./ecdsa.ts";
+import { CURVE_N, type Secp256k1Point } from "./ecdsa.ts";
 
 import { Buffer } from "buffer";
 
@@ -18,10 +18,10 @@ const NULL_KEY_HEX = "0000000000000000000000000000000000000000000000000000000000
 
 // @lat: [[bts-ecc#Public keys]]
 class PublicKey {
-  Q: any;
+  Q: Secp256k1Point | null;
 
   /** @param {Point} public key */
-  constructor(Q: any) {
+  constructor(Q: Secp256k1Point | null) {
     this.Q = Q;
   }
 
@@ -42,12 +42,12 @@ class PublicKey {
     return Buffer.from(this.Q.toBytes(compressed));
   }
 
-  static fromPoint(point: any): PublicKey {
+  static fromPoint(point: Secp256k1Point): PublicKey {
     return new PublicKey(point);
   }
 
   toUncompressed(): PublicKey {
-    var buf = this.Q.toBytes(false);
+    var buf = this.Q!.toBytes(false);
     var point = secp256k1.Point.fromHex(Buffer.from(buf).toString("hex"));
     return PublicKey.fromPoint(point);
   }
@@ -101,7 +101,7 @@ class PublicKey {
     public_key: string,
     address_prefix: string = ChainConfig.address_prefix
   ): PublicKey {
-    if ((public_key as any).Q === null)
+    if ((public_key as unknown as { Q?: unknown }).Q === null)
       public_key = address_prefix + "1111111111111111111111111111111114T1Anm"; // null key
     var prefix = public_key.slice(0, address_prefix.length);
     assert.equal(
@@ -156,7 +156,7 @@ class PublicKey {
     if (c >= CURVE_N) throw new Error("Child offset went out of bounds, try again");
 
     let cG = secp256k1.Point.BASE.multiply(c);
-    let Qprime = this.Q.add(cG);
+    let Qprime = this.Q!.add(cG);
 
     if (Qprime.equals(secp256k1.Point.ZERO))
       throw new Error("Child offset derived to an invalid key, try again");
@@ -168,7 +168,7 @@ class PublicKey {
 
   toByteBuffer() {
     var b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
-    (this as any).appendByteBuffer(b);
+    (this as unknown as { appendByteBuffer(b: ByteBuffer): void }).appendByteBuffer(b);
     return b.copy(0, b.offset);
   }
 
@@ -181,7 +181,7 @@ class PublicKey {
   }
 
   static fromPublicKeyStringHex(hex: string): PublicKey | null {
-    return PublicKey.fromPublicKeyString(Buffer.from(hex, "hex") as any);
+    return PublicKey.fromPublicKeyString(Buffer.from(hex, "hex") as unknown as string);
   }
 
   /* </HEX> */

@@ -1,22 +1,31 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainObject, ObjectId, Price } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+
+/** A collateral bid object (core `collateral_bid_object`, id `2.17.x`). */
+export interface CollateralBid extends ChainObject {
+  bidder: ObjectId;
+  inv_swan_price: Price;
+}
 
 // @lat: [[data-layer#DeFi data]]
 function getCollateralBids(
   chain: string,
   assetID: string,
   specificNode?: string | null,
-  existingAPI?: any
+  existingAPI?: BtsApi
 ) {
-  return new Promise(async (resolve, reject) => {
-    let currentAPI;
+  return new Promise<CollateralBid[]>(async (resolve, reject) => {
+    let currentAPI: BtsApi;
     if (existingAPI) {
       currentAPI = existingAPI;
     } else {
       let node = specificNode
         ? specificNode
-        : (chains as any)[chain].nodeList[0].url;
+        : chains[chain as keyof typeof chains].nodeList[0].url;
       try {
         currentAPI = await Apis.instance(
           node,
@@ -34,7 +43,7 @@ function getCollateralBids(
 
     try {
       const [collateralBids] = await Promise.all([
-        currentAPI.db_api().exec("get_collateral_bids", [assetID, 100, 0]), // get first 100 active collateral bids
+        currentAPI.db_api().exec<CollateralBid[]>("get_collateral_bids", [assetID, 100, 0]), // get first 100 active collateral bids
       ]);
 
       currentAPI.close();
@@ -59,7 +68,7 @@ const [createCollateralBidStore] = nanoquery({
 
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: CollateralBid[] | undefined;
     try {
       response = await getCollateralBids(chain, assetID, specificNode);
     } catch (error) {

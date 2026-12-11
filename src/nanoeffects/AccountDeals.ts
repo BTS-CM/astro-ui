@@ -1,6 +1,10 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { CreditDeal } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
 
 import { fetchBorrowerDeals } from "./BorrowerDeals";
 import { fetchLenderDeals } from "./LenderDeals";
@@ -17,9 +21,9 @@ const [createAccountDealsStore] = nanoquery({
 
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = await Apis.instance(
         node,
@@ -33,7 +37,7 @@ const [createAccountDealsStore] = nanoquery({
       return;
     }
 
-    let borrowerDeals: any = [];
+    let borrowerDeals: CreditDeal[] = [];
     try {
       borrowerDeals = await fetchBorrowerDeals(
         chain,
@@ -46,7 +50,7 @@ const [createAccountDealsStore] = nanoquery({
       return;
     }
 
-    let lenderDeals: any = [];
+    let lenderDeals: CreditDeal[] = [];
     try {
       lenderDeals = await fetchLenderDeals(
         chain,

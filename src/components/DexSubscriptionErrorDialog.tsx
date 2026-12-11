@@ -9,8 +9,15 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 
+/** Props for {@link DexSubscriptionErrorDialog}. */
+interface DexSubscriptionErrorDialogProps {
+  open: boolean;
+  error?: { message?: string } | null;
+  onOpenChange: (open: boolean) => void;
+}
+
 // @lat: [[ui-components#Trading and market components]]
-export default function DexSubscriptionErrorDialog({ open, error, onOpenChange }: any) {
+export default function DexSubscriptionErrorDialog({ open, error, onOpenChange }: DexSubscriptionErrorDialogProps) {
   const handleRedirect = () => {
     window.location.href = "/nodes.html";
   };

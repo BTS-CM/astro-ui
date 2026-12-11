@@ -7,6 +7,15 @@ import { filterNodeDomain } from "@/lib/dexHash";
 import { chains } from "@/config/chains";
 
 // @lat: [[ui-components#Trading and market components]]
+interface DexLiveFooterCardProps {
+  lastFetchAt: number | null;
+  isSubscribed: boolean;
+  blockNumber: number | string | null;
+  nodeUrl: string | null;
+  warningThresholdSec?: number;
+  chain?: string;
+}
+
 export default function DexLiveFooterCard({
   lastFetchAt,
   isSubscribed,
@@ -14,10 +23,10 @@ export default function DexLiveFooterCard({
   nodeUrl,
   warningThresholdSec = 10,
   chain,
-}: any) {
+}: DexLiveFooterCardProps) {
   // Mainnet-only: never render on testnet (ChainStore set_subscribe_callback
   // is rejected there; data comes from nanoeffects polling instead).
-  if (chain && (chains as any)[chain]?.testnet) return null;
+  if (chain && (chains as Record<string, { testnet?: boolean }>)[chain]?.testnet) return null;
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   // Always show after first block/fetch - indicate Subscribed vs Disconnected;

@@ -30,7 +30,36 @@ import { $currentUser } from "@/stores/users.ts";
 import btsPools from "@/data/bitshares/pools.json";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createTopPoolSwapsStore } from "@/nanoeffects/TopPoolSwaps.ts";
+import { createTopPoolSwapsStore, type TopPoolSwap } from "@/nanoeffects/TopPoolSwaps.ts";
+
+/** One ranked pool row rendered in the table and the detail dialog. */
+interface TopPool {
+  id: string;
+  assetASymbol: string;
+  assetBSymbol: string;
+  assetAId?: string;
+  assetBId?: string;
+  count: number;
+}
+
+/** Entry of the mainnet pool catalog (`pools.json`). */
+interface PoolCatalogEntry {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+}
+
+/** Swappable asset symbols for one pool id. */
+interface PoolAssets {
+  assetA: string;
+  assetB: string;
+  assetAId: string;
+  assetBId: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopPools() {
@@ -38,7 +67,8 @@ export default function BlockchainTopPools() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const _chain = useMemo(
@@ -52,21 +82,23 @@ export default function BlockchainTopPools() {
   useInitCache(_chain ?? "bitshares", []);
 
   const [refreshCounter, setRefreshCounter] = useState(0);
-  const [pools, setPools] = useState<any[]>([]);
+  const [pools, setPools] = useState<TopPool[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const [selected, setSelected] = useState<any>(null);
+  const [selected, setSelected] = useState<TopPool | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
-  const openPool = (p: any) => {
+  const openPool = (p: TopPool) => {
     setSelected(p);
     setDialogOpen(true);
   };
 
   // Pool id -> swappable asset symbols (mainnet catalog only).
   const poolAssetsById = useMemo(() => {
-    const map = new Map();
-    for (const p of btsPools || []) {
+    const map = new Map<string, PoolAssets>();
+    for (const p of (btsPools as
+      | { id: string; asset_a_symbol: string; asset_b_symbol: string; asset_a_id: string; asset_b_id: string }[]
+      | undefined) || []) {
       if (p && p.id) {
         map.set(p.id, {
           assetA: p.asset_a_symbol,
@@ -81,12 +113,12 @@ export default function BlockchainTopPools() {
 
   useEffect(() => {
     if (isTestnet) return;
-    const store = createTopPoolSwapsStore([20, 30]);
-    const unsub = store.subscribe(({ data, error, loading }: any) => {
+    const store = createTopPoolSwapsStore<TopPoolSwap[]>([20, 30]);
+    const unsub = store.subscribe(({ data, error, loading }) => {
       setLoading(Boolean(loading));
       if (data && !error && !loading) {
         setPools(
-          (data || []).map((m: any) => {
+          (data || []).map((m) => {
             const assets = poolAssetsById.get(m.pool);
             return {
               id: m.pool,

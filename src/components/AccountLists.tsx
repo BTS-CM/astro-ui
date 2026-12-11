@@ -5,8 +5,64 @@ import React, {
   useMemo,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { ChainObject } from "@/types/chain";
+// react-window v2 dropped the v1-style `height`/`width` props and types rows
+// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
+// the prop type locally while keeping the runtime `List` untouched.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** Which authority list is being viewed. */
+type AccountListMode = "whitelist" | "blacklist";
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown } | null;
+  [key: string]: unknown;
+}
+
+/** Account object fields this page reads from the object store. */
+interface AccountDetails extends ChainObject {
+  whitelisted_accounts?: string[];
+  blacklisted_accounts?: string[];
+}
+
+/** Account chosen via `AccountSearch`. */
+interface ChosenAccount {
+  name: string;
+  id: string;
+}
+
+interface AccountListsProps {
+  _globalParamsBTS?: FeeScheduleEntry[];
+  _globalParamsTEST?: FeeScheduleEntry[];
+  whitelisted_accounts?: unknown;
+  blacklisted_accounts?: unknown;
+  name?: unknown;
+  id?: unknown;
+}
+
+interface AccountRowProps {
+  mode: AccountListMode;
+  whitelistedAccounts: string[];
+  blacklistedAccounts: string[];
+  usr: CurrentUser;
+  t: TFunction;
+}
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -67,15 +123,7 @@ import AccountSearch from "./AccountSearch.tsx";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
-const AccountRow = React.memo(function AccountRow({
-  index,
-  style,
-  mode,
-  whitelistedAccounts,
-  blacklistedAccounts,
-  usr,
-  t,
-}: any) {
+const AccountRow = React.memo(function AccountRow({ index, style, mode, whitelistedAccounts, blacklistedAccounts, usr, t }: RowComponentProps<AccountRowProps>) {
   const account =
     mode === "whitelist"
       ? whitelistedAccounts[index]
@@ -168,19 +216,20 @@ const AccountRow = React.memo(function AccountRow({
 });
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function AccountLists(properties: any & { whitelisted_accounts?: any; blacklisted_accounts?: any; name?: any; id?: any }) {
+export default function AccountLists(properties: AccountListsProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const { _globalParamsBTS, _globalParamsTEST } = properties;
 
   const [showDialog, setShowDialog] = useState(false);
-  const [targetUser, setTargetUser] = useState<any>();
+  const [targetUser, setTargetUser] = useState<ChosenAccount>();
 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
 
   const _chain = useMemo(() => {
@@ -202,24 +251,24 @@ export default function AccountLists(properties: any & { whitelisted_accounts?: 
   const [fee, setFee] = useState(0);
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 7); // operation: account_whitelist
+      const foundFee = globalParams.find((x) => x.id === 7); // operation: account_whitelist
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
   }, [globalParams]);
 
-  const [userDetails, setUserDetails] = useState<any>();
+  const [userDetails, setUserDetails] = useState<AccountDetails>();
   useEffect(() => {
     if (usr && usr.chain && currentNodeUrl) {
-      const userStore = createObjectStore([
+      const userStore = createObjectStore<ChainObject[]>([
         usr.chain,
         JSON.stringify([usr.id]),
-        currentNodeUrl || null as any,
+        currentNodeUrl || (null as unknown as string),
       ]);
-      userStore.subscribe(({data, error, loading}: any) => {
+      userStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           const foundUser = data[0];
-          setUserDetails(foundUser);
+          setUserDetails(foundUser as AccountDetails);
         }
       });
     }
@@ -249,22 +298,29 @@ export default function AccountLists(properties: any & { whitelisted_accounts?: 
     }
   }, [targetUser]);
 
-  const [mode, setMode] = useState("whitelist");
+  const [mode, setMode] = useState<AccountListMode>("whitelist");
 
-  const accountRowProps = useMemo(
+  const accountRowProps = useMemo<AccountRowProps>(
     () => ({ mode, whitelistedAccounts, blacklistedAccounts, usr, t }),
     [mode, whitelistedAccounts, blacklistedAccounts, usr, t]
   );
-  const whitelistRowProps = useMemo(
+  const whitelistRowProps = useMemo<AccountRowProps>(
     () => ({ mode: "whitelist", whitelistedAccounts, blacklistedAccounts, usr, t }),
     [whitelistedAccounts, blacklistedAccounts, usr, t]
   );
-  const blacklistRowProps = useMemo(
+  const blacklistRowProps = useMemo<AccountRowProps>(
     () => ({ mode: "blacklist", whitelistedAccounts, blacklistedAccounts, usr, t }),
     [whitelistedAccounts, blacklistedAccounts, usr, t]
   );
 
-  const tabs = [
+  const tabs: {
+    id: AccountListMode;
+    label: string;
+    activeLabel: string;
+    icon: React.ComponentType<{ className?: string }>;
+    count: number;
+    countLabel: string;
+  }[] = [
     {
       id: "whitelist",
       label: t("AccountLists:whitelist"),

@@ -197,3 +197,6 @@ dist
 /.tmp-fetch
 .lat-build
 .opencode
+/_REFERENCE_OLD_CODE
+/bitshares-core-develop
+/future_plans

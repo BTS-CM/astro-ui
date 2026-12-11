@@ -1,6 +1,7 @@
 import ByteBuffer from "./ByteBuffer.ts";
 
 import EC from "./error_with_cause.ts";
+import type { DebugOptions, Serializer as ValueSerializer } from "./types.ts";
 
 // Debug-only flag (mirrors bitsharesjs: an npm config switch, normally
 // unset/falsy). Defined here so the `if (HEX_DUMP)` checks in this file and
@@ -10,15 +11,17 @@ const HEX_DUMP =
   process.env &&
   process.env.npm_config__graphene_serializer_hex_dump;
 
+/** Field name -> codec table for one operation/struct. */
+export type SerializerTypeTable = Record<string, ValueSerializer>;
 
 // @lat: [[bts-serializer#Serializer core]]
 class Serializer {
   operation_name: string;
-  types: any;
-  keys!: string[];
+  types: SerializerTypeTable | undefined;
+  declare keys: string[];
   declare static printDebug: boolean;
 
-  constructor(operation_name: string, types?: any) {
+  constructor(operation_name: string, types?: SerializerTypeTable) {
     this.operation_name = operation_name;
     this.types = types;
     if (this.types) this.keys = Object.keys(this.types);
@@ -26,14 +29,14 @@ class Serializer {
     Serializer.printDebug = true;
   }
 
-  fromByteBuffer(b: ByteBuffer): any {
-    var object: any = {};
-    var field: any = null;
+  fromByteBuffer(b: ByteBuffer): Record<string, unknown> {
+    var object: Record<string, unknown> = {};
+    var field: string | null = null;
     try {
       var iterable = this.keys;
-      for (var i = 0, field; i < iterable.length; i++) {
+      for (var i = 0, field: string | null; i < iterable.length; i++) {
         field = iterable[i];
-        var type = this.types[field];
+        var type = this.types![field];
         try {
           /*
           if (HEX_DUMP) {
@@ -65,34 +68,39 @@ class Serializer {
     return object;
   }
 
-  appendByteBuffer(b: ByteBuffer, object: any): void {
-    var field: any = null;
+  appendByteBuffer(
+    b: ByteBuffer,
+    object: Record<string, unknown>
+  ): void {
+    var field: string | null = null;
     try {
       var iterable = this.keys;
-      for (var i = 0, field; i < iterable.length; i++) {
+      for (var i = 0, field: string | null; i < iterable.length; i++) {
         field = iterable[i];
-        var type = this.types[field];
+        var type = this.types![field];
         type.appendByteBuffer(b, object[field]);
       }
     } catch (error) {
       try {
-        EC.throw(this.operation_name + "." + field + " = " + JSON.stringify(object[field]), error);
+        EC.throw(this.operation_name + "." + field + " = " + JSON.stringify(object[field as string]), error);
       } catch (e) {
         // circular ref
-        EC.throw(this.operation_name + "." + field + " = " + object[field], error);
+        EC.throw(this.operation_name + "." + field + " = " + (object[field as string] as string), error);
       }
     }
     return;
   }
 
-  fromObject(serialized_object: any): any {
-    var result: any = {};
-    var field: any = null;
+  fromObject(
+    serialized_object: Record<string, unknown>
+  ): Record<string, unknown> {
+    var result: Record<string, unknown> = {};
+    var field: string | null = null;
     try {
       var iterable = this.keys;
-      for (var i = 0, field; i < iterable.length; i++) {
+      for (var i = 0, field: string | null; i < iterable.length; i++) {
         field = iterable[i];
-        var type = this.types[field];
+        var type = this.types![field];
         var value = serialized_object[field];
         var object = type.fromObject(value);
         result[field] = object;
@@ -109,16 +117,16 @@ class Serializer {
         @arg {boolean} [debug.annotate = false] - add user-friendly information
     */
   toObject(
-    serialized_object: any = {},
-    debug: any = { use_default: false, annotate: false }
-  ): any {
-    var result: any = {};
-    var field = null;
+    serialized_object: Record<string, unknown> = {},
+    debug: DebugOptions = { use_default: false, annotate: false }
+  ): Record<string, unknown> {
+    var result: Record<string, unknown> = {};
+    var field: string | null = null;
     try {
       if (!this.types) return result;
 
       var iterable = this.keys;
-      for (var i = 0, field; i < iterable.length; i++) {
+      for (var i = 0, field: string | null; i < iterable.length; i++) {
         field = iterable[i];
         var type = this.types[field];
         var object = type.toObject(
@@ -148,9 +156,12 @@ class Serializer {
   }
 
   /** Sort by the first element in a operation */
-  compare(a: any, b: any): number {
+  compare(
+    a: Record<string, unknown>,
+    b: Record<string, unknown>
+  ): number {
     let first_key = this.keys[0];
-    let first_type = this.types[first_key];
+    let first_type = this.types![first_key];
 
     let valA = a[first_key];
     let valB = b[first_key];
@@ -165,35 +176,35 @@ class Serializer {
       encoding = "hex";
     }
 
-    let strA = valA.toString(encoding);
-    let strB = valB.toString(encoding);
+    let strA = (valA as Buffer).toString(encoding);
+    let strB = (valB as Buffer).toString(encoding);
     return strA > strB ? 1 : strA < strB ? -1 : 0;
   }
 
   // <helper_functions>
 
-  fromHex(hex: string): any {
+  fromHex(hex: string): Record<string, unknown> {
     var b = ByteBuffer.fromHex(hex, ByteBuffer.LITTLE_ENDIAN);
     return this.fromByteBuffer(b);
   }
 
-  fromBuffer(buffer: Buffer): any {
+  fromBuffer(buffer: Buffer): Record<string, unknown> {
     var b = ByteBuffer.fromBinary(buffer.toString("binary"), ByteBuffer.LITTLE_ENDIAN);
     return this.fromByteBuffer(b);
   }
 
-  toHex(object: any): string {
+  toHex(object: Record<string, unknown>): string {
     var b = this.toByteBuffer(object);
     return b.toHex();
   }
 
-  toByteBuffer(object: any): ByteBuffer {
+  toByteBuffer(object: Record<string, unknown>): ByteBuffer {
     var b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
     this.appendByteBuffer(b, object);
     return b.copy(0, b.offset);
   }
 
-  toBuffer(object: any): Buffer {
+  toBuffer(object: Record<string, unknown>): Buffer {
     return Buffer.from(this.toByteBuffer(object).toBinary(), "binary");
   }
 }

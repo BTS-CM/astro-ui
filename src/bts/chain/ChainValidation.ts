@@ -12,7 +12,7 @@
 const id_regex = /\b\d+\.\d+\.(\d+)\b/;
 
 const chainValidation = {
-  is_account_name(value: any, allow_too_short = false): boolean {
+  is_account_name(value: string, allow_too_short = false): boolean {
     if (chainValidation.is_empty(value)) {
       return false;
     }
@@ -41,18 +41,18 @@ const chainValidation = {
     return true;
   },
 
-  is_object_id(obj_id: any): boolean {
+  is_object_id(obj_id: unknown): obj_id is string {
     if ("string" != typeof obj_id) return false;
 
     const match = id_regex.exec(obj_id);
     return match !== null && obj_id.split(".").length === 3;
   },
 
-  is_empty(value: any): boolean {
-    return value == null || value.length === 0;
+  is_empty(value: unknown): boolean {
+    return value == null || (value as { length?: number }).length === 0;
   },
 
-  is_account_name_error(value: any, allow_too_short = false): string | null {
+  is_account_name_error(value: string, allow_too_short = false): string | null {
     let suffix = "Account name should ";
     if (chainValidation.is_empty(value)) {
       return suffix + "not be empty.";
@@ -89,21 +89,21 @@ const chainValidation = {
     return null;
   },
 
-  is_cheap_name(account_name: any): boolean {
+  is_cheap_name(account_name: string): boolean {
     return /[0-9-]/.test(account_name) || !/[aeiouy]/.test(account_name);
   },
 
-  is_empty_user_input(value: any): boolean {
+  is_empty_user_input(value: unknown): boolean {
     if (chainValidation.is_empty(value)) {
       return true;
     }
-    if ((value + "").trim() === "") {
+    if (((value as string) + "").trim() === "") {
       return true;
     }
     return false;
   },
 
-  required(value: any, field_name = ""): any {
+  required<T>(value: T, field_name = ""): T {
     if (chainValidation.is_empty(value)) {
       throw new Error("value required for " + field_name + ": " + value);
     }
@@ -111,7 +111,7 @@ const chainValidation = {
   },
 
   /** @see is_valid_symbol graphene/libraries/chain/protocol/asset_ops.cpp */
-  is_valid_symbol_error(value: any): string | null {
+  is_valid_symbol_error(value: string): string | null {
     const suffix = "Asset name should ";
     if (chainValidation.is_empty(value)) {
       return suffix + "not be empty.";

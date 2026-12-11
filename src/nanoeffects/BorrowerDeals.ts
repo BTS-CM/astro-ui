@@ -1,6 +1,10 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { CreditDeal } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
 
 const MAXIMUM_DEALS = 1000;
 const BTS_LIMIT = 50;
@@ -14,14 +18,14 @@ function fetchBorrowerDeals(
   chain: string,
   account_name_or_id: string,
   specificNode?: string | null,
-  existingAPI?: any
-) {
-  return new Promise(async (resolve, reject) => {
+  existingAPI?: BtsApi | null
+): Promise<CreditDeal[]> {
+  return new Promise<CreditDeal[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -42,11 +46,11 @@ function fetchBorrowerDeals(
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
     const limit = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
 
-    let borrowerDeals: any[] = [];
+    let borrowerDeals: CreditDeal[] = [];
     try {
       borrowerDeals = await currentAPI
         .db_api()
-        .exec("get_credit_deals_by_borrower", [account_name_or_id, limit]);
+        .exec<CreditDeal[]>("get_credit_deals_by_borrower", [account_name_or_id, limit]);
     } catch (error) {
       console.log({ error });
       if (!existingAPI) {
@@ -63,7 +67,7 @@ function fetchBorrowerDeals(
 
     if (borrowerDeals.length === limit) {
       for (let i = 1; i < iterations; i++) {
-        let nextPage;
+        let nextPage: CreditDeal[] | undefined;
         try {
           // The DB API treats the start id as inclusive, so start one higher
           // than the last fetched id to avoid duplicating the boundary row.
@@ -81,7 +85,7 @@ function fetchBorrowerDeals(
 
           nextPage = await currentAPI
             .db_api()
-            .exec("get_credit_deals_by_borrower", [
+            .exec<CreditDeal[]>("get_credit_deals_by_borrower", [
               account_name_or_id,
               limit,
               startId,
@@ -108,7 +112,7 @@ function fetchBorrowerDeals(
 
     // Defense in depth: drop any duplicate ids from inclusive-cursor overlap.
     borrowerDeals = [
-      ...new Map(borrowerDeals.map((deal: any) => [deal.id, deal])).values(),
+      ...new Map(borrowerDeals.map((deal): [string, CreditDeal] => [deal.id, deal])).values(),
     ];
 
     if (!existingAPI) {
@@ -128,7 +132,7 @@ const [createBorrowerDealsStore] = nanoquery({
     const account_id = args[1] as string;
     let specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: CreditDeal[] | undefined;
     try {
       response = await fetchBorrowerDeals(chain, account_id, specificNode);
     } catch (error) {

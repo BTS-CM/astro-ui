@@ -5,8 +5,49 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { HiddenForumTopic } from "@/stores/forum.ts";
+
+// react-window v2 dropped the v1-style `height`/`width` props and types rows
+// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
+// the prop type locally while keeping the runtime `List` untouched.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** A blocked account entry as persisted by the blocklist store. */
+interface BlockedUserEntry {
+  name: string;
+  id: string;
+}
+
+/** Account chosen in the add-user dialog (from `AccountSearch`). */
+interface ChosenAccount {
+  name: string;
+  id: string;
+}
+
+interface BlockedUserRowProps {
+  chainUserBlockList: BlockedUserEntry[];
+  _chain: string;
+  t: TFunction;
+}
+
+interface HiddenTopicRowProps {
+  chainHiddenTopics: HiddenForumTopic[];
+  _chain: string;
+  t: TFunction;
+}
 
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -65,7 +106,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import AccountSearch from "@/components/AccountSearch.tsx";
 
 // @lat: [[ui-components#Settings and theming components]]
-function RemoveButton({ onClick, label }: any) {
+function RemoveButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <TooltipProvider delayDuration={300}>
       <Tooltip>
@@ -89,13 +130,7 @@ function RemoveButton({ onClick, label }: any) {
   );
 }
 
-const BlockedUserRow = React.memo(function BlockedUserRow({
-  index,
-  style,
-  chainUserBlockList,
-  _chain,
-  t,
-}: any) {
+const BlockedUserRow = React.memo(function BlockedUserRow({ index, style, chainUserBlockList, _chain, t }: RowComponentProps<BlockedUserRowProps>) {
   const item = chainUserBlockList[index];
   if (!item) return null;
   return (
@@ -127,13 +162,7 @@ const BlockedUserRow = React.memo(function BlockedUserRow({
   );
 });
 
-const HiddenTopicRow = React.memo(function HiddenTopicRow({
-  index,
-  style,
-  chainHiddenTopics,
-  _chain,
-  t,
-}: any) {
+const HiddenTopicRow = React.memo(function HiddenTopicRow({ index, style, chainHiddenTopics, _chain, t }: RowComponentProps<HiddenTopicRowProps>) {
   const item = chainHiddenTopics[index];
   if (!item) return null;
   return (
@@ -175,19 +204,22 @@ export default function BlockedUsers() {
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not the store value.
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const userBlockList = useSyncExternalStore(
     $userBlockList.subscribe,
     $userBlockList.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not the store value.
+    () => true as unknown as ReturnType<typeof $userBlockList.get>
   );
 
   const currentUser = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not the store value.
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const _chain = useMemo(() => {
@@ -210,7 +242,8 @@ export default function BlockedUsers() {
   const hiddenForumTopics = useSyncExternalStore(
     $hiddenForumTopics.subscribe,
     $hiddenForumTopics.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not the store value.
+    () => true as unknown as ReturnType<typeof $hiddenForumTopics.get>
   );
 
   const chainHiddenTopics = useMemo(() => {
@@ -219,7 +252,7 @@ export default function BlockedUsers() {
   }, [hiddenForumTopics, _chain]);
 
   const [addDialogOpen, setAddDialogOpen] = useState(false);
-  const [selectedUser, setSelectedUser] = useState<any>();
+  const [selectedUser, setSelectedUser] = useState<ChosenAccount>();
 
   useEffect(() => {
     if (!selectedUser) return;

@@ -42,6 +42,12 @@ Three layers feed the UI: live chain data, build-time snapshots and local persis
 
 Transaction construction flows the other way: components build operation JSON, then [[bts-chain#TransactionBuilder]] (or a Beet deep link from [[lib#Deep links]]) serializes, fees and signs it before broadcast.
 
+## Chain domain types
+
+[[src/types/chain.ts]] is the shared vocabulary for BitShares JSON objects passed between the chain layer, data layer and UI.
+
+It models objects as an id plus open fields (`ChainObject`), with `Int64` for 64-bit values that arrive as decimal strings over JSON-RPC, and declares the commonly used shapes: accounts and authorities, assets with their dynamic and bitasset data, limit/call/settle orders, liquidity pools, proposals, HTLCs, vesting balances, workers, witnesses, committee members, credit offers/deals, global properties and transaction envelopes. Field names mirror the C++ core structs in `bitshares-core-develop`. Component- or feature-specific shapes stay local to their file and extend these base types.
+
 ## Chains and node selection
 
 Two networks are supported, `bitshares` (mainnet) and `bitshares_testnet`, both defined in [[src/config/chains.ts]].

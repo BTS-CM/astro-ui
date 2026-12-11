@@ -1,5 +1,27 @@
 import { nanoquery } from "@nanostores/query";
 import { esSearch } from "@/nanoeffects/src/esquery.ts";
+import type { Int64 } from "@/types/chain";
+
+/** One Elasticsearch hit from the balances index. */
+interface BalanceHit {
+  _source?: {
+    owner_?: string;
+    balance?: Int64;
+  };
+}
+
+/** Subset of the Elasticsearch response used here. */
+interface EsBalanceResponse {
+  hits?: {
+    hits?: BalanceHit[];
+  };
+}
+
+/** One ranked holder of an asset. */
+export interface TopAssetHolder {
+  id: string;
+  balance: number;
+}
 
 /**
  * Top holders of a given asset, ranked by on-chain balance.
@@ -26,7 +48,10 @@ const ES_BALANCES_INDEX = "objects-balance";
  *   Array of `{ id, balance }` objects sorted by balance descending.
  *   Empty array on error or if `assetId` is falsy.
  */
-async function getTopAssetHolders(assetId: string, limit: number = 20) {
+async function getTopAssetHolders(
+  assetId: string,
+  limit: number = 20
+): Promise<TopAssetHolder[]> {
   if (!assetId) return [];
   const body = {
     query: {
@@ -36,15 +61,15 @@ async function getTopAssetHolders(assetId: string, limit: number = 20) {
     size: limit,
     sort: [{ balance: { order: "desc" } }],
   };
-  const json = await esSearch(ES_BALANCES_INDEX, body);
+  const json: EsBalanceResponse = await esSearch(ES_BALANCES_INDEX, body);
   const hits = json?.hits?.hits;
   if (!Array.isArray(hits)) return [];
   return hits
-    .map((h: any) => ({
+    .map((h) => ({
       id: h._source?.owner_ ?? "",
       balance: Number(h._source?.balance ?? 0),
     }))
-    .filter((x: any) => x.id);
+    .filter((x) => x.id);
 }
 
 /**

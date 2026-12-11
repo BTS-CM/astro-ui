@@ -11,37 +11,42 @@ import { key } from "../ecc/key.ts";
 
 import { get, set } from "./state";
 
-var _keyCachePriv: Record<string, any> = {};
-var _keyCachePub: Record<string, any> = {};
+var _keyCachePriv: Record<string, PrivateKey> = {};
+var _keyCachePub: Record<string, string> = {};
+
+type StoredRoleKeys = { priv: PrivateKey; pub: string };
 
 // @lat: [[bts-chain#AccountLogin]]
 class AccountLogin {
-  get: (key: any) => any;
-  set: (key: any, value: any) => any;
-  subs: Record<any, any>;
+  get: <T = unknown>(key: string) => T;
+  set: (key: string, value: unknown) => unknown;
+  subs: Record<string, unknown>;
 
   constructor() {
-    let state = { loggedIn: false, roles: ["active", "owner", "memo"] };
+    let state: Record<string, unknown> = {
+      loggedIn: false,
+      roles: ["active", "owner", "memo"],
+    };
     this.get = get(state);
     this.set = set(state);
 
     this.subs = {};
   }
 
-  addSubscription(cb: any): void {
-    this.subs[cb] = cb;
+  addSubscription(cb: unknown): void {
+    this.subs[cb as string] = cb;
   }
 
-  setRoles(roles: any): void {
+  setRoles(roles: string[]): void {
     this.set("roles", roles);
   }
 
   generateKeys(
     accountName: string,
     password: string,
-    roles?: any,
+    roles?: string[],
     prefix?: string
-  ): { privKeys: Record<string, any>; pubKeys: Record<string, any> } {
+  ): { privKeys: Record<string, PrivateKey>; pubKeys: Record<string, string> } {
     var start = new Date().getTime();
     if (!accountName || !password) {
       throw new Error("Account name or password required");
@@ -50,10 +55,10 @@ class AccountLogin {
       throw new Error("Password must have at least 12 characters");
     }
 
-    let privKeys: Record<string, any> = {};
-    let pubKeys: Record<string, any> = {};
+    let privKeys: Record<string, PrivateKey> = {};
+    let pubKeys: Record<string, string> = {};
 
-    (roles || this.get("roles")).forEach((role: any) => {
+    (roles || this.get<string[]>("roles")).forEach((role) => {
       let seed = accountName + role + password;
       let pkey = _keyCachePriv[seed]
         ? _keyCachePriv[seed]
@@ -78,7 +83,7 @@ class AccountLogin {
   }: {
     accountName: string;
     password: string;
-    auths: any;
+    auths: Record<string, unknown[][]>;
   }): boolean {
     if (!accountName || !password || !auths) {
       throw new Error("checkKeys: Missing inputs");
@@ -89,7 +94,7 @@ class AccountLogin {
       let { privKeys, pubKeys } = this.generateKeys(accountName, password, [
         role,
       ]);
-      auths[role].forEach((k: any) => {
+      auths[role].forEach((k) => {
         if (k[0] === pubKeys[role]) {
           hasKey = true;
           this.set(role, { priv: privKeys[role], pub: pubKeys[role] });
@@ -106,11 +111,13 @@ class AccountLogin {
     return hasKey;
   }
 
-  signTransaction(tr: any): void {
+  signTransaction(tr: {
+    add_signer: (priv: PrivateKey, pub: string) => void;
+  }): void {
     let hasKey = false;
 
-    this.get("roles").forEach((role: any) => {
-      let myKey = this.get(role);
+    this.get<string[]>("roles").forEach((role) => {
+      let myKey = this.get<StoredRoleKeys | undefined>(role);
       if (myKey) {
         hasKey = true;
         console.log("adding signer:", myKey.pub);

@@ -50,15 +50,97 @@ import DeepLinkDialog from "@/components/common/DeepLinkDialog.tsx";
 import AccountSearch from "@/components/AccountSearch.tsx";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 import BlindAccounts from "@/components/BlindAccounts.tsx";
-import { $blindAccounts } from "@/stores/blindAccounts.ts";
+import {
+  $blindAccounts,
+  type StoredBlindAccount,
+} from "@/stores/blindAccounts.ts";
 import {
   blockchainFloat,
   humanReadableFloat,
   assetAmountRegex,
   getFlagBooleans,
 } from "@/lib/common.ts";
-import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import {
+  createUserBalancesStore,
+  type AccountBalanceAmount,
+} from "@/nanoeffects/UserBalances.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
+
+type Translator = ReturnType<typeof useTranslation>["t"];
+type User = ReturnType<typeof $currentUser.get>;
+
+/** `1.3.x` asset from the collections or resolved live. */
+interface BlindAsset {
+  id: string;
+  symbol?: string;
+  precision: number;
+  options?: { flags?: number };
+}
+
+/** Compressed market-search row (id, symbol, issuer name, precision). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** `[id, weight]` pair of an authority. */
+type AuthPair = [string, string | number];
+
+interface OwnerState {
+  weight_threshold: string;
+  account_auths: AuthPair[];
+  key_auths: AuthPair[];
+}
+
+interface SerializedOwner {
+  weight_threshold: number;
+  account_auths: [string, number][];
+  key_auths: [string, number][];
+  address_auths: never[];
+}
+
+interface BlindOutput {
+  commitment: string;
+  range_proof: string;
+  owner: OwnerState;
+}
+
+interface BlindInput {
+  commitment: string;
+  owner: OwnerState;
+}
+
+interface SerializedOutput {
+  commitment: string;
+  range_proof: string;
+  owner: SerializedOwner;
+}
+
+interface SerializedInput {
+  commitment: string;
+  owner: SerializedOwner;
+}
+
+interface BlindTransfersProps {
+  _assetsBTS?: BlindAsset[];
+  _assetsTEST?: BlindAsset[];
+  _marketSearchBTS?: MarketSearchAsset[];
+  _marketSearchTEST?: MarketSearchAsset[];
+  op?: unknown;
+  trx?: unknown;
+}
+
+interface BroadcastPayload {
+  trx: Record<string, unknown>;
+  op: string;
+}
+
+interface ChosenAccount {
+  id: string;
+  name?: string;
+}
 
 const CARD_SHELL =
   "relative overflow-hidden rounded-2xl border border-border bg-card/60 backdrop-blur-xl shadow-[0_8px_30px_-12px_rgba(0,0,0,0.6),inset_0_1px_0_0_rgba(255,255,255,0.04)]";
@@ -76,7 +158,13 @@ const HEX_MONO = "font-mono text-xs";
 // A field label that reveals a descriptive tooltip on hover. Used so that
 // unclear cryptographic fields (blinding factor, commitment, range proof)
 // carry an inline explanation of what to enter.
-function LabelWithInfo({ label, info, className }: any) {
+interface LabelWithInfoProps {
+  label: React.ReactNode;
+  info: React.ReactNode;
+  className?: string;
+}
+
+function LabelWithInfo({ label, info, className }: LabelWithInfoProps) {
   return (
     <TooltipProvider delayDuration={150}>
       <Tooltip>
@@ -102,7 +190,7 @@ function LabelWithInfo({ label, info, className }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function newOwner() {
+function newOwner(): OwnerState {
   return {
     weight_threshold: "1",
     account_auths: [],
@@ -111,20 +199,20 @@ function newOwner() {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function serializeOwner(owner: any) {
+function serializeOwner(owner: OwnerState): SerializedOwner {
   return {
     weight_threshold: Number(owner.weight_threshold) || 1,
-    account_auths: (owner.account_auths || []).map(([id, w]: any) => [
+    account_auths: (owner.account_auths || []).map<[string, number]>(([id, w]) => [
       id,
       Number(w) || 1,
     ]),
-    key_auths: (owner.key_auths || []).map(([k, w]: any) => [k, Number(w) || 1]),
+    key_auths: (owner.key_auths || []).map<[string, number]>(([k, w]) => [k, Number(w) || 1]),
     address_auths: [],
   };
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function newOutput() {
+function newOutput(): BlindOutput {
   return {
     commitment: "",
     range_proof: "",
@@ -133,7 +221,7 @@ function newOutput() {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function serializeOutput(o: any) {
+function serializeOutput(o: BlindOutput): SerializedOutput {
   return {
     commitment: o.commitment,
     range_proof: o.range_proof,
@@ -142,12 +230,12 @@ function serializeOutput(o: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function newInput() {
+function newInput(): BlindInput {
   return { commitment: "", owner: newOwner() };
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function serializeInput(i: any) {
+function serializeInput(i: BlindInput): SerializedInput {
   return { commitment: i.commitment, owner: serializeOwner(i.owner) };
 }
 
@@ -163,12 +251,12 @@ export default function BlindTransfers({
   _assetsTEST,
   _marketSearchBTS,
   _marketSearchTEST,
-}: any & { op?: any; trx?: any }) {
+}: BlindTransfersProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as User
   );
   useStore($blockList);
 
@@ -179,18 +267,18 @@ export default function BlindTransfers({
 
   useInitCache(_chain ?? "bitshares", []);
 
-  const assets = useMemo(() => {
+  const assets = useMemo((): BlindAsset[] => {
     if (_chain !== "bitshares") return _assetsTEST || [];
     return _assetsBTS || [];
   }, [_assetsBTS, _assetsTEST, _chain]);
 
-  const marketSearch = useMemo(() => {
+  const marketSearch = useMemo((): MarketSearchAsset[] => {
     if (_chain !== "bitshares") return _marketSearchTEST || [];
     return _marketSearchBTS || [];
   }, [_marketSearchBTS, _marketSearchTEST, _chain]);
 
   const [activeTab, setActiveTab] = useState("to_blind");
-  const [broadcast, setBroadcast] = useState<any>(null);
+  const [broadcast, setBroadcast] = useState<BroadcastPayload | null>(null);
 
   return (
     <div className="container mx-auto mt-5 mb-5 max-w-5xl text-foreground">
@@ -259,7 +347,7 @@ export default function BlindTransfers({
             chain={_chain}
             assets={assets}
             marketSearch={marketSearch}
-            onSubmit={(trx: any) =>
+            onSubmit={(trx) =>
               setBroadcast({ trx, op: "transfer_to_blind" })
             }
           />
@@ -269,7 +357,7 @@ export default function BlindTransfers({
             t={t}
             usr={usr}
             chain={_chain}
-            onSubmit={(trx: any) => setBroadcast({ trx, op: "blind_transfer" })}
+            onSubmit={(trx) => setBroadcast({ trx, op: "blind_transfer" })}
           />
         ) : null}
         {activeTab === "from_blind" ? (
@@ -279,7 +367,7 @@ export default function BlindTransfers({
             chain={_chain}
             assets={assets}
             marketSearch={marketSearch}
-            onSubmit={(trx: any) =>
+            onSubmit={(trx) =>
               setBroadcast({ trx, op: "transfer_from_blind" })
             }
           />
@@ -292,7 +380,7 @@ export default function BlindTransfers({
           username={usr.username}
           usrChain={usr.chain}
           userID={usr.id}
-          dismissCallback={(open: any) => {
+          dismissCallback={(open: boolean) => {
             if (!open) setBroadcast(null);
           }}
           key={`blind-${broadcast.op}-${usr.id}`}
@@ -305,7 +393,14 @@ export default function BlindTransfers({
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function SectionCard({ icon: Icon, title, description, children }: any) {
+interface SectionCardProps {
+  icon: React.ComponentType<{ className?: string }>;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  children?: React.ReactNode;
+}
+
+function SectionCard({ icon: Icon, title, description, children }: SectionCardProps) {
   return (
     <div className={CARD_SHELL}>
       <span className={GRADIENT_HAIRLINE} />
@@ -328,22 +423,26 @@ function SectionCard({ icon: Icon, title, description, children }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function useUserBalances(usr: any & { filter?: any }, assets: any, chain: any) {
+interface FilterableUser extends User {
+  filter?: unknown;
+}
+
+function useUserBalances(usr: FilterableUser, assets: BlindAsset[], chain: string) {
   const currentNodeUrl = useStore($currentNodeUrl);
-  const [balances, setBalances] = useState<any>();
+  const [balances, setBalances] = useState<AccountBalanceAmount[]>();
 
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && currentNodeUrl && assets && assets.length) {
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl || "",
         ]);
-        userBalancesStore.subscribe(({ data, error, loading }: any) => {
+        userBalancesStore.subscribe(({ data, error, loading }) => {
           if (data && !error && !loading) {
-            const filteredData = data.filter((balance: any) =>
-              assets.find((x: any) => x.id === balance.asset_id)
+            const filteredData = data.filter((balance) =>
+              assets.find((x) => x.id === balance.asset_id)
             );
             setBalances(filteredData);
           }
@@ -357,12 +456,25 @@ function useUserBalances(usr: any & { filter?: any }, assets: any, chain: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function useBlindAccounts(chain: any) {
+function useBlindAccounts(chain: string) {
   const stored = useStore($blindAccounts);
   return useMemo(() => (stored && stored[chain]) || [], [stored, chain]);
 }
 
 // @lat: [[ui-components#Account and wallet components]]
+interface AmountAssetFieldProps {
+  t: Translator;
+  amount: string;
+  setAmount: (amount: string) => void;
+  selectedSymbol: string;
+  setSelectedSymbol: (symbol: string) => void;
+  assets: BlindAsset[];
+  marketSearch: MarketSearchAsset[];
+  balances?: AccountBalanceAmount[];
+  chain: string;
+  confidentialOnly?: boolean;
+}
+
 function AmountAssetField({
   t,
   amount,
@@ -374,20 +486,20 @@ function AmountAssetField({
   balances,
   chain,
   confidentialOnly = false,
-}: any) {
+}: AmountAssetFieldProps) {
   // For confidential operations the chain only permits assets that have not
   // disabled confidential use, are not transfer-restricted and are not
   // white-listed (see transfer_to_blind_evaluator::do_evaluate).
   const eligibleAssets = useMemo(() => {
     if (!confidentialOnly || !assets) return assets || [];
-    return (assets || []).filter((a: any) => {
+    return (assets || []).filter((a) => {
       const flags = getFlagBooleans(a?.options?.flags ?? 0);
       return !flags.disable_confidential && !flags.transfer_restricted && !flags.white_list;
     });
   }, [assets, confidentialOnly]);
 
   const asset = useMemo(
-    () => (eligibleAssets || []).find((a: any) => a.symbol === selectedSymbol),
+    () => (eligibleAssets || []).find((a) => a.symbol === selectedSymbol),
     [eligibleAssets, selectedSymbol]
   );
 
@@ -397,23 +509,23 @@ function AmountAssetField({
     if (!confidentialOnly || !marketSearch || !marketSearch.length) {
       return marketSearch || [];
     }
-    const eligibleIds = new Set(eligibleAssets.map((a: any) => a.id));
-    return marketSearch.filter((m: any) => eligibleIds.has(m.id));
+    const eligibleIds = new Set(eligibleAssets.map((a) => a.id));
+    return marketSearch.filter((m) => eligibleIds.has(m.id));
   }, [confidentialOnly, marketSearch, eligibleAssets]);
 
   const balance = useMemo(() => {
     if (!asset || !balances) return null;
-    const b = balances.find((x: any) => x.asset_id === asset.id);
-    return b ? humanReadableFloat(b.amount, asset.precision) : null;
+    const b = balances.find((x) => x.asset_id === asset.id);
+    return b ? humanReadableFloat(b.amount as unknown as number, asset.precision) : null;
   }, [asset, balances]);
 
   const regex = useMemo(() => assetAmountRegex(asset), [asset]);
 
-  const handleAmountChange = (e: any) => {
+  const handleAmountChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const input = e.target.value;
     if (regex.test(input)) {
       if (balance != null && Number(input) > Number(balance)) {
-        setAmount(balance);
+        setAmount(balance as unknown as string);
       } else {
         setAmount(input);
       }
@@ -434,7 +546,7 @@ function AmountAssetField({
           marketSearch={eligibleMarketSearch}
           type={null}
           chain={chain}
-          balances={balances}
+          balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
           initialMode="balances"
           balancesOnly
           triggerVariant="outline"
@@ -451,7 +563,7 @@ function AmountAssetField({
           {asset && balance != null ? (
             <button
               type="button"
-              onClick={() => setAmount(balance)}
+              onClick={() => setAmount(balance as unknown as string)}
               className="text-[10px] uppercase tracking-wider text-[hsl(var(--accent-1-fg))] hover:underline"
             >
               {t("BlindTransfers:max")} {balance} {asset?.symbol}
@@ -485,13 +597,21 @@ function AmountAssetField({
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
+interface OwnerBuilderProps {
+  t: Translator;
+  chain: string;
+  owner: OwnerState;
+  setOwner: (owner: OwnerState) => void;
+  blindAccounts: StoredBlindAccount[];
+}
+
+function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: OwnerBuilderProps) {
   const [showSearch, setShowSearch] = useState(false);
   const [showBlindPicker, setShowBlindPicker] = useState(false);
 
-  const update = (patch: any) => setOwner({ ...owner, ...patch });
+  const update = (patch: Partial<OwnerState>) => setOwner({ ...owner, ...patch });
 
-  const useBlindAccount = (publicKey: any) => {
+  const useBlindAccount = (publicKey: string) => {
     // A blind recipient is a single-key authority, matching the core
     // `authority(1, public_key_type(pub), 1)` used for blind_output.owner.
     update({
@@ -559,7 +679,7 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
         </div>
         {owner.account_auths.length ? (
           <div className="space-y-1.5">
-            {owner.account_auths.map(([id, weight]: any, idx: any) => (
+            {owner.account_auths.map(([id, weight], idx) => (
               <div
                 key={`${id}-${idx}`}
                 className="flex items-center gap-2 rounded-lg border border-border bg-card/60 px-2 py-1.5"
@@ -586,7 +706,7 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
                   onClick={() =>
                     update({
                       account_auths: owner.account_auths.filter(
-                        (_: any, i: any) => i !== idx
+                        (_, i) => i !== idx
                       ),
                     })
                   }
@@ -623,7 +743,7 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
             {t("BlindTransfers:addKey")}
           </Button>
         </div>
-        {owner.key_auths.map(([k, weight]: any, idx: any) => (
+        {owner.key_auths.map(([k, weight], idx) => (
           <div
             key={idx}
             className="flex items-center gap-2 rounded-lg border border-border bg-card/60 px-2 py-1.5"
@@ -656,7 +776,7 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
               className="h-7 w-7 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))]"
               onClick={() =>
                 update({
-                  key_auths: owner.key_auths.filter((_: any, i: any) => i !== idx),
+                  key_auths: owner.key_auths.filter((_, i) => i !== idx),
                 })
               }
             >
@@ -678,9 +798,9 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
             <AccountSearch
               chain={chain}
               excludedUsers={[]}
-              setChosenAccount={(acct: any) => {
+              setChosenAccount={(acct: ChosenAccount) => {
                 if (acct && acct.id) {
-                  if (!owner.account_auths.some(([id]: any) => id === acct.id)) {
+                  if (!owner.account_auths.some(([id]) => id === acct.id)) {
                     update({
                       account_auths: [...owner.account_auths, [acct.id, 1]],
                     });
@@ -703,7 +823,7 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2">
-              {blindAccounts.map((acc: any) => (
+              {blindAccounts.map((acc) => (
                 <button
                   key={acc.publicKey}
                   type="button"
@@ -727,8 +847,18 @@ function OwnerBuilder({ t, chain, owner, setOwner, blindAccounts }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function OutputEditor({ t, chain, output, setOutput, onRemove, index, removable }: any) {
-  const update = (patch: any) => setOutput({ ...output, ...patch });
+interface OutputEditorProps {
+  t: Translator;
+  chain: string;
+  output: BlindOutput;
+  setOutput: (output: BlindOutput) => void;
+  onRemove: () => void;
+  index: number;
+  removable: boolean;
+}
+
+function OutputEditor({ t, chain, output, setOutput, onRemove, index, removable }: OutputEditorProps) {
+  const update = (patch: Partial<BlindOutput>) => setOutput({ ...output, ...patch });
 
   const blindAccounts = useBlindAccounts(chain);
 
@@ -781,7 +911,7 @@ function OutputEditor({ t, chain, output, setOutput, onRemove, index, removable 
         t={t}
         chain={chain}
         owner={output.owner}
-        setOwner={(owner: any) => update({ owner })}
+        setOwner={(owner) => update({ owner })}
         blindAccounts={blindAccounts}
       />
     </div>
@@ -789,8 +919,18 @@ function OutputEditor({ t, chain, output, setOutput, onRemove, index, removable 
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function InputEditor({ t, chain, input, setInput, onRemove, index, removable }: any) {
-  const update = (patch: any) => setInput({ ...input, ...patch });
+interface InputEditorProps {
+  t: Translator;
+  chain: string;
+  input: BlindInput;
+  setInput: (input: BlindInput) => void;
+  onRemove: () => void;
+  index: number;
+  removable: boolean;
+}
+
+function InputEditor({ t, chain, input, setInput, onRemove, index, removable }: InputEditorProps) {
+  const update = (patch: Partial<BlindInput>) => setInput({ ...input, ...patch });
   const blindAccounts = useBlindAccounts(chain);
   return (
     <div className="rounded-xl border border-[hsl(var(--accent-warning)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-warning)/0.06)] to-transparent p-3 space-y-3">
@@ -826,7 +966,7 @@ function InputEditor({ t, chain, input, setInput, onRemove, index, removable }: 
         t={t}
         chain={chain}
         owner={input.owner}
-        setOwner={(owner: any) => update({ owner })}
+        setOwner={(owner) => update({ owner })}
         blindAccounts={blindAccounts}
       />
     </div>
@@ -834,16 +974,25 @@ function InputEditor({ t, chain, input, setInput, onRemove, index, removable }: 
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any) {
+interface ToBlindFormProps {
+  t: Translator;
+  usr: User;
+  chain: string;
+  assets: BlindAsset[];
+  marketSearch: MarketSearchAsset[];
+  onSubmit: (trx: Record<string, unknown>) => void;
+}
+
+function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: ToBlindFormProps) {
   const [amount, setAmount] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");
   const [blindingFactor, setBlindingFactor] = useState("");
-  const [outputs, setOutputs] = useState([newOutput()]);
+  const [outputs, setOutputs] = useState<BlindOutput[]>([newOutput()]);
 
   const balances = useUserBalances(usr, assets, chain);
 
   const asset = useMemo(
-    () => (assets || []).find((a: any) => a.symbol === selectedSymbol),
+    () => (assets || []).find((a) => a.symbol === selectedSymbol),
     [assets, selectedSymbol]
   );
 
@@ -852,10 +1001,10 @@ function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any) {
 
   const submit = () => {
     const trx = {
-      fee: { amount: 0, asset_id: asset.id },
+      fee: { amount: 0, asset_id: asset!.id },
       amount: {
-        amount: blockchainFloat(Number(amount), asset.precision).toFixed(0),
-        asset_id: asset.id,
+        amount: blockchainFloat(Number(amount), asset!.precision).toFixed(0),
+        asset_id: asset!.id,
       },
       from: usr.id,
       blinding_factor: blindingFactor,
@@ -920,7 +1069,7 @@ function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any) {
             chain={chain}
             output={o}
             removable={outputs.length > 1}
-            setOutput={(next: any) =>
+            setOutput={(next) =>
               setOutputs(outputs.map((x, i) => (i === idx ? next : x)))
             }
             onRemove={() => setOutputs(outputs.filter((_, i) => i !== idx))}
@@ -940,9 +1089,16 @@ function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function BlindTransferForm({ t, chain, onSubmit }: any) {
-  const [inputs, setInputs] = useState([newInput()]);
-  const [outputs, setOutputs] = useState([newOutput()]);
+interface BlindTransferFormProps {
+  t: Translator;
+  usr: User;
+  chain: string;
+  onSubmit: (trx: Record<string, unknown>) => void;
+}
+
+function BlindTransferForm({ t, chain, onSubmit }: BlindTransferFormProps) {
+  const [inputs, setInputs] = useState<BlindInput[]>([newInput()]);
+  const [outputs, setOutputs] = useState<BlindOutput[]>([newOutput()]);
 
   const submit = () => {
     const trx = {
@@ -983,7 +1139,7 @@ function BlindTransferForm({ t, chain, onSubmit }: any) {
             chain={chain}
             input={inp}
             removable={inputs.length > 1}
-            setInput={(next: any) =>
+            setInput={(next) =>
               setInputs(inputs.map((x, i) => (i === idx ? next : x)))
             }
             onRemove={() => setInputs(inputs.filter((_, i) => i !== idx))}
@@ -1015,7 +1171,7 @@ function BlindTransferForm({ t, chain, onSubmit }: any) {
             chain={chain}
             output={o}
             removable={outputs.length > 1}
-            setOutput={(next: any) =>
+            setOutput={(next) =>
               setOutputs(outputs.map((x, i) => (i === idx ? next : x)))
             }
             onRemove={() => setOutputs(outputs.filter((_, i) => i !== idx))}
@@ -1035,18 +1191,29 @@ function BlindTransferForm({ t, chain, onSubmit }: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function FromBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any & { id?: any; name?: any }) {
+interface FromBlindFormProps {
+  t: Translator;
+  usr: User;
+  chain: string;
+  assets: BlindAsset[];
+  marketSearch: MarketSearchAsset[];
+  onSubmit: (trx: Record<string, unknown>) => void;
+  id?: string;
+  name?: string;
+}
+
+function FromBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: FromBlindFormProps) {
   const [amount, setAmount] = useState("");
   const [selectedSymbol, setSelectedSymbol] = useState("");
-  const [toAccount, setToAccount] = useState<any>(null);
+  const [toAccount, setToAccount] = useState<ChosenAccount | null>(null);
   const [blindingFactor, setBlindingFactor] = useState("");
-  const [inputs, setInputs] = useState([newInput()]);
+  const [inputs, setInputs] = useState<BlindInput[]>([newInput()]);
   const [showSearch, setShowSearch] = useState(false);
 
   const balances = useUserBalances(usr, assets, chain);
 
   const asset = useMemo(
-    () => (assets || []).find((a: any) => a.symbol === selectedSymbol),
+    () => (assets || []).find((a) => a.symbol === selectedSymbol),
     [assets, selectedSymbol]
   );
 
@@ -1055,12 +1222,12 @@ function FromBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any & 
 
   const submit = () => {
     const trx = {
-      fee: { amount: 0, asset_id: asset.id },
+      fee: { amount: 0, asset_id: asset!.id },
       amount: {
-        amount: blockchainFloat(Number(amount), asset.precision).toFixed(0),
-        asset_id: asset.id,
+        amount: blockchainFloat(Number(amount), asset!.precision).toFixed(0),
+        asset_id: asset!.id,
       },
-      to: toAccount.id,
+      to: toAccount!.id,
       blinding_factor: blindingFactor,
       inputs: inputs.map(serializeInput),
     };
@@ -1149,7 +1316,7 @@ function FromBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any & 
             chain={chain}
             input={inp}
             removable={inputs.length > 1}
-            setInput={(next: any) =>
+            setInput={(next) =>
               setInputs(inputs.map((x, i) => (i === idx ? next : x)))
             }
             onRemove={() => setInputs(inputs.filter((_, i) => i !== idx))}
@@ -1177,7 +1344,7 @@ function FromBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: any & 
             <AccountSearch
               chain={chain}
               excludedUsers={[]}
-              setChosenAccount={(acct: any) => {
+              setChosenAccount={(acct: ChosenAccount) => {
                 if (acct && acct.id) setToAccount(acct);
                 setShowSearch(false);
               }}

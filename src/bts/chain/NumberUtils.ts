@@ -13,7 +13,7 @@ import assert from "assert";
 
 // @lat: [[bts-chain#Object model helpers]]
 const NumberUtils = {
-  toImpliedDecimal(number: any, precision: any): string {
+  toImpliedDecimal(number: string | number, precision: number): string {
     if (typeof number === "number") {
       assert(number <= 9007199254740991, "overflow");
       number = "" + number;
@@ -23,7 +23,7 @@ const NumberUtils = {
       typeof number === "string",
       "number should be an actual number or string: " + typeof number
     );
-    number = number.trim();
+    number = (number as string).trim();
     assert(
       /^[0-9]*\.?[0-9]*$/.test(number),
       "Invalid decimal number " + number

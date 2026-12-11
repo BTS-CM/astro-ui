@@ -1,6 +1,41 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { Int64 } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/**
+ * Raw `bucket_object` row from the market_history plugin. Fields are
+ * optional because the exact set depends on the core version; either the
+ * satoshi-style `*_base` / `*_quote` pairs or human-readable prices.
+ */
+export interface MarketHistoryBucket {
+  id?: string;
+  key: {
+    base: string;
+    quote: string;
+    seconds: number;
+    open: string;
+  };
+  high_base?: Int64;
+  high_quote?: Int64;
+  low_base?: Int64;
+  low_quote?: Int64;
+  open_base?: Int64;
+  open_quote?: Int64;
+  close_base?: Int64;
+  close_quote?: Int64;
+  base_volume?: Int64;
+  quote_volume?: Int64;
+  /** Already-human prices, when the node returns them that way. */
+  high?: Int64;
+  low?: Int64;
+  open?: Int64;
+  close?: Int64;
+  volume?: Int64;
+}
 
 export interface CandleDatum {
   time: number; // ms epoch
@@ -18,7 +53,7 @@ const BUCKET_COUNT = 200; // per window, matches bitshares-ui MarketsActions.js:
 
 // @lat: [[data-layer#Market and DEX data]]
 function nodeUrl(chain: string, specificNode?: string | null) {
-  return specificNode ? specificNode : (chains as any)[chain].nodeList[0].url;
+  return specificNode ? specificNode : chains[chain as ChainKey].nodeList[0].url;
 }
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -31,7 +66,7 @@ function isoSlice(date: Date): string {
 // Parse bitshares bucket object into OHLCV
 // bucket shape: { key:{open, close}, high_base, high_quote, low_base, low_quote, open_base, open_quote, close_base, close_quote, base_volume, quote_volume } OR similar
 // We normalise price = quote per base? bitshares-ui uses utils.get_asset_price with inversion; here we return raw ratio and let consumer invert.
-function parseBucket(bucket: any, basePrecision: number, quotePrecision: number, inverted: boolean): CandleDatum | null {
+function parseBucket(bucket: MarketHistoryBucket, basePrecision: number, quotePrecision: number, inverted: boolean): CandleDatum | null {
   if (!bucket || !bucket.key) return null;
   try {
     const openTime = new Date(bucket.key.open + "Z").getTime(); // bitshares returns without Z sometimes; ensure UTC
@@ -133,7 +168,7 @@ export async function getMarketHistoryBuckets(
   specificNode?: string | null
 ): Promise<number[]> {
   const node = nodeUrl(chain, specificNode);
-  let api;
+  let api: BtsApi;
   try {
     api = await Apis.instance(node, true, 4000, { enableDatabase: true, enableHistory: true }, () => {});
   } catch (e) {
@@ -141,7 +176,7 @@ export async function getMarketHistoryBuckets(
     return FALLBACK_BUCKETS;
   }
   try {
-    const result = await api.history_api().exec("get_market_history_buckets", []);
+    const result = await api.history_api().exec<number[]>("get_market_history_buckets", []);
     if (Array.isArray(result) && result.length) return result;
     return FALLBACK_BUCKETS;
   } catch (e) {
@@ -161,9 +196,9 @@ export async function getMarketHistory(
   startISO: string,
   endISO: string,
   specificNode?: string | null
-): Promise<any[]> {
+): Promise<MarketHistoryBucket[]> {
   const node = nodeUrl(chain, specificNode);
-  let api;
+  let api: BtsApi;
   try {
     api = await Apis.instance(node, true, 4000, { enableDatabase: true, enableHistory: true }, () => {});
   } catch (e) {
@@ -171,7 +206,7 @@ export async function getMarketHistory(
     throw e;
   }
   try {
-    const result = await api.history_api().exec("get_market_history", [base, quote, bucketSeconds, startISO, endISO]);
+    const result = await api.history_api().exec<MarketHistoryBucket[]>("get_market_history", [base, quote, bucketSeconds, startISO, endISO]);
     return Array.isArray(result) ? result : [];
   } finally {
     try { await api.close(); } catch {}
@@ -208,7 +243,7 @@ export async function getCandleHistory(
   // If bucketSeconds <=60, limit to single window to save load (optional)
   const useThreeWindows = bucketSeconds > 60;
 
-  let rawBuckets: any[] = [];
+  let rawBuckets: MarketHistoryBucket[] = [];
   try {
     if (useThreeWindows) {
       const [d1, d2, d3] = await Promise.all([

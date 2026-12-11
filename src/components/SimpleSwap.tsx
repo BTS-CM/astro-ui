@@ -65,11 +65,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type { Asset, AssetAmount, AssetDynamicData, ChainObject } from "@/types/chain";
 import { $blockList } from "@/stores/blocklist.ts";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createPoolAssetStore } from "@/nanoeffects/Assets.ts";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { useChainObjectsLive } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import TrollboxFooter from "./TrollboxFooter.tsx";
@@ -79,8 +81,68 @@ import MarketAssetCard from "./Market/MarketAssetCard.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import DepthChart from "./InstantTrade/DepthChart.tsx";
 
+/** Compressed market-search entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Fee-schedule entry (`fees` content collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: Record<string, number>;
+}
+
+/** Pool row from the pools content collection (plus display fields). */
+interface PoolEntry {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+  asset_a_precision?: number;
+  asset_b_precision?: number;
+  readable_balance_a?: string;
+  readable_balance_b?: string;
+  share_asset_details?: Asset;
+  [key: string]: unknown;
+}
+
+/** Payload resolved by `createPoolAssetStore` (mirrors the nanoeffect's shape). */
+interface PoolAssetResult {
+  foundPool: PoolEntry;
+  poolAsset: Asset | undefined;
+  assetA: ChainObject | undefined;
+  assetB: ChainObject | undefined;
+  assetADetails: ChainObject | undefined;
+  assetBDetails: ChainObject | undefined;
+  bitassetA?: ChainObject;
+  bitassetB?: ChainObject;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
+interface SimpleSwapProps {
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _assetsBTS: Asset[];
+  _assetsTEST: Asset[];
+  _poolsBTS: PoolEntry[];
+  _poolsTEST: PoolEntry[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function SimpleSwap(properties: any) {
+export default function SimpleSwap(properties: SimpleSwapProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const form = useForm({
     defaultValues: {
@@ -96,12 +158,13 @@ export default function SimpleSwap(properties: any) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $blockList.get>
   );
 
   const {
@@ -132,7 +195,7 @@ export default function SimpleSwap(properties: any) {
     const currentAssets = _chain === "bitshares" ? _assetsBTS : _assetsTEST;
     if (!currentAssets) return [];
 
-    const relevantAssets = currentAssets.filter((asset: any) => {
+    const relevantAssets = currentAssets.filter((asset) => {
       // Ensure asset.issuer exists before hashing
       return (
         asset.issuer &&
@@ -151,9 +214,9 @@ export default function SimpleSwap(properties: any) {
     const currentPools = _chain === "bitshares" ? _poolsBTS : _poolsTEST;
     if (!currentPools || !assets || assets.length === 0) return [];
 
-    const relevantPools = currentPools.filter((pool: any) => {
+    const relevantPools = currentPools.filter((pool) => {
       const poolShareAsset = assets.find(
-        (asset: any) => asset.id === pool.share_asset_id
+        (asset) => asset.id === pool.share_asset_id
       );
       if (!poolShareAsset || !poolShareAsset.issuer) return false; // Check issuer exists
       return !blocklist.users.includes(
@@ -178,11 +241,11 @@ export default function SimpleSwap(properties: any) {
     return [];
   }, [_globalParamsBTS, _globalParamsTEST, _chain]);
 
-  const [fee, setFee] = useState<any>();
+  const [fee, setFee] = useState<number>();
   useEffect(() => {
     if (globalParams && globalParams.length) {
       // Operation 63: liquidity_pool_exchange
-      const foundFee = globalParams.find((x: any) => x.id === 63);
+      const foundFee = globalParams.find((x) => x.id === 63);
       if (
         foundFee &&
         foundFee.data &&
@@ -195,8 +258,8 @@ export default function SimpleSwap(properties: any) {
   }, [globalParams]);
 
   // State for the symbols of selected assets
-  const [selectedAssetASymbol, setSelectedAssetASymbol] = useState<any>(); // Asset User wants to SELL
-  const [selectedAssetBSymbol, setSelectedAssetBSymbol] = useState<any>(); // Asset User wants to BUY
+  const [selectedAssetASymbol, setSelectedAssetASymbol] = useState<string>(); // Asset User wants to SELL
+  const [selectedAssetBSymbol, setSelectedAssetBSymbol] = useState<string>(); // Asset User wants to BUY
   // Controlled open state for dropdown menus so we can close them on selection
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const [receiveMenuOpen, setReceiveMenuOpen] = useState(false);
@@ -216,7 +279,7 @@ export default function SimpleSwap(properties: any) {
   // Memoized list of unique asset symbols available in pools
   const poolAssets = useMemo(() => {
     if (pools && pools.length) {
-      const allSymbols = pools.flatMap((pool: any) => [
+      const allSymbols = pools.flatMap((pool) => [
         pool.asset_a_symbol,
         pool.asset_b_symbol,
       ]);
@@ -229,7 +292,7 @@ export default function SimpleSwap(properties: any) {
   const possiblePools = useMemo(() => {
     if (selectedAssetASymbol && pools && pools.length) {
       return pools.filter(
-        (x: any) =>
+        (x) =>
           x.asset_a_symbol === selectedAssetASymbol ||
           x.asset_b_symbol === selectedAssetASymbol
       );
@@ -242,7 +305,7 @@ export default function SimpleSwap(properties: any) {
     if (possiblePools && possiblePools.length) {
       return [
         ...new Set(
-          possiblePools.map((x: any) =>
+          possiblePools.map((x) =>
             x.asset_a_symbol === selectedAssetASymbol
               ? x.asset_b_symbol
               : x.asset_a_symbol
@@ -254,13 +317,13 @@ export default function SimpleSwap(properties: any) {
   }, [possiblePools, selectedAssetASymbol]);
 
   // Memoized list of pools matching the selected pair (A and B)
-  const [finalPools, setFinalPools] = useState<any[]>([]);
+  const [finalPools, setFinalPools] = useState<PoolEntry[]>([]);
   useEffect(() => {
     if (!_chain || !pools || pools.length === 0) return;
 
     if (selectedAssetASymbol && selectedAssetBSymbol) {
       let relevantPools = pools.filter(
-        (x: any) =>
+        (x) =>
           (x.asset_a_symbol === selectedAssetASymbol &&
             x.asset_b_symbol === selectedAssetBSymbol) ||
           (x.asset_a_symbol === selectedAssetBSymbol &&
@@ -269,7 +332,7 @@ export default function SimpleSwap(properties: any) {
 
       if (relevantPools && relevantPools.length) {
         // If a pool is already selected and it's still valid, keep it. Otherwise, select the first one.
-        const currentPoolIsValid = relevantPools.some((p: any) => p.id === pool);
+        const currentPoolIsValid = relevantPools.some((p) => p.id === pool);
         if (!currentPoolIsValid) {
           setPool(relevantPools[0].id);
         }
@@ -316,7 +379,7 @@ export default function SimpleSwap(properties: any) {
         return;
       }
 
-      const foundPoolByURL = pools.find((p: any) => p.id === poolParameter);
+      const foundPoolByURL = pools.find((p) => p.id === poolParameter);
 
       if (!foundPoolByURL) {
         console.log("URL Pool parameter not found in available pools.");
@@ -338,16 +401,18 @@ export default function SimpleSwap(properties: any) {
   const [sellAmount, setSellAmount] = useState("1"); // Input for amount to sell
 
   // State variables to hold data for the *selected* pool and its assets
-  const [foundPool, setFoundPool] = useState<any>(); // The pool object matching the 'pool' ID state
-  const [assetA, setAssetA] = useState<any>(null); // Asset details for selectedAssetASymbol
-  const [assetB, setAssetB] = useState<any>(null); // Asset details for selectedAssetBSymbol
+  const [foundPool, setFoundPool] = useState<PoolEntry | null>(); // The pool object matching the 'pool' ID state
+  const [assetA, setAssetA] = useState<Asset | null>(null); // Asset details for selectedAssetASymbol
+  const [assetB, setAssetB] = useState<Asset | null>(null); // Asset details for selectedAssetBSymbol
 
-  const [assetADetails, setAssetADetails] = useState<any>(null); // Dynamic asset details for A
-  const [assetBDetails, setAssetBDetails] = useState<any>(null); // Dynamic asset details for B
-  const [poolShareDetails, setPoolShareDetails] = useState<any>(null); // Dynamic details for pool share asset
+  const [assetADetails, setAssetADetails] = useState<AssetDynamicData | null>(null); // Dynamic asset details for A
+  const [assetBDetails, setAssetBDetails] = useState<AssetDynamicData | null>(null); // Dynamic asset details for B
+  const [poolShareDetails, setPoolShareDetails] = useState<AssetDynamicData | null>(null); // Dynamic details for pool share asset
 
-  const [aBitassetData, setABitassetData] = useState<any>(null); // Bitasset data if A is MPA
-  const [bBitassetData, setBBitassetData] = useState<any>(null); // Bitasset data if B is MPA
+  // Bitasset data if A/B is an MPA (shape expected by MarketAssetCard)
+  type MarketBitassetData = React.ComponentProps<typeof MarketAssetCard>["bitassetData"];
+  const [aBitassetData, setABitassetData] = useState<MarketBitassetData>(null);
+  const [bBitassetData, setBBitassetData] = useState<MarketBitassetData>(null);
 
   // Effect to fetch detailed pool/asset data when the selected pool changes
   useEffect(() => {
@@ -365,7 +430,7 @@ export default function SimpleSwap(properties: any) {
         return;
       }
 
-      const poolStore = createPoolAssetStore([
+      const poolStore = createPoolAssetStore<PoolAssetResult>([ 
         usr.chain,
         JSON.stringify(pools), // Pass all pools for potential lookups within store
         JSON.stringify(assets), // Pass all assets for lookups
@@ -373,7 +438,7 @@ export default function SimpleSwap(properties: any) {
         currentNodeUrl || "",
       ]);
 
-      poolStore.subscribe(({data, error, loading}: any) => {
+      poolStore.subscribe(({data, error, loading}) => {
         if (error) {
           console.log({ error, location: "poolStore.subscribe" });
           // Consider resetting state on error
@@ -387,30 +452,30 @@ export default function SimpleSwap(properties: any) {
           const assetDataB = data.assetB; // Asset B from the pool's perspective
 
           setFoundPool(poolData);
-          setPoolShareDetails(data.poolAsset);
+          setPoolShareDetails(data.poolAsset as unknown as AssetDynamicData);
 
           // IMPORTANT: Align state (assetA, assetB) with user selection (selectedAssetASymbol, selectedAssetBSymbol)
           if (assetDataA && assetDataB && poolData) {
             if (assetDataA.symbol === selectedAssetASymbol) {
               // Pool's A matches user's Sell Asset
-              setAssetA(assetDataA);
-              setAssetB(assetDataB);
-              form.setValue("assetA", assetDataA.symbol);
-              form.setValue("assetB", assetDataB.symbol);
-              setAssetADetails(data.assetADetails);
-              setAssetBDetails(data.assetBDetails);
-              setABitassetData(data.bitassetA);
-              setBBitassetData(data.bitassetB);
+              setAssetA(assetDataA as Asset);
+              setAssetB(assetDataB as Asset);
+              form.setValue("assetA", assetDataA.symbol as string);
+              form.setValue("assetB", assetDataB.symbol as string);
+              setAssetADetails(data.assetADetails as unknown as AssetDynamicData);
+              setAssetBDetails(data.assetBDetails as unknown as AssetDynamicData);
+              setABitassetData(data.bitassetA as MarketBitassetData);
+              setBBitassetData(data.bitassetB as MarketBitassetData);
             } else if (assetDataB.symbol === selectedAssetASymbol) {
               // Pool's B matches user's Sell Asset (swap them for component state)
-              setAssetA(assetDataB); // assetA state now holds the Sell asset's data
-              setAssetB(assetDataA); // assetB state now holds the Buy asset's data
-              form.setValue("assetA", assetDataB.symbol);
-              form.setValue("assetB", assetDataA.symbol);
-              setAssetADetails(data.assetBDetails);
-              setAssetBDetails(data.assetADetails);
-              setABitassetData(data.bitassetB);
-              setBBitassetData(data.bitassetA);
+              setAssetA(assetDataB as Asset); // assetA state now holds the Sell asset's data
+              setAssetB(assetDataA as Asset); // assetB state now holds the Buy asset's data
+              form.setValue("assetA", assetDataB.symbol as string);
+              form.setValue("assetB", assetDataA.symbol as string);
+              setAssetADetails(data.assetBDetails as unknown as AssetDynamicData);
+              setAssetBDetails(data.assetADetails as unknown as AssetDynamicData);
+              setABitassetData(data.bitassetB as MarketBitassetData);
+              setBBitassetData(data.bitassetA as MarketBitassetData);
             } else {
               // This shouldn't happen if pool selection logic is correct, but handle defensively
               console.error("Mismatch between selected assets and pool assets");
@@ -443,7 +508,7 @@ export default function SimpleSwap(properties: any) {
   ]);
 
   // Live pool object subscription (balance_a/balance_b/taker_fee push per swap)
-  const foundPoolRef = useRef<any>(null);
+  const foundPoolRef = useRef<PoolEntry | null | undefined>(null);
   const livePool = useChainObjectsLive({
     chain: usr ? usr.chain : "",
     ids: pool ? [pool] : [],
@@ -453,7 +518,7 @@ export default function SimpleSwap(properties: any) {
   useEffect(() => {
     if (livePool.objects && pool && livePool.objects[pool]) {
       const live = livePool.objects[pool];
-      setFoundPool((prev: any) => {
+      setFoundPool((prev) => {
         foundPoolRef.current = prev;
         return prev ? { ...prev, ...live } : prev;
       });
@@ -461,22 +526,22 @@ export default function SimpleSwap(properties: any) {
   }, [livePool.objects, pool]);
 
   // Fetch user balances
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AssetAmount[]>();
   useEffect(() => {
     async function fetchUserBalances() {
       if (usr && usr.id && assets && assets.length > 0 && currentNodeUrl) {
         // Ensure assets are loaded
-        const userBalancesStore = createUserBalancesStore([
+        const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
           usr.chain,
           usr.id,
           currentNodeUrl,
         ]);
 
-        userBalancesStore.subscribe(({data, error, loading}: any) => {
+        userBalancesStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
             // Filter balances to only include assets known by the UI
-            const assetIds = new Set(assets.map((a: any) => a.id));
-            const filteredData = data.filter((balance: any) =>
+            const assetIds = new Set(assets.map((a) => a.id));
+            const filteredData = data.filter((balance) =>
               assetIds.has(balance.asset_id)
             );
             setUsrBalances(filteredData);
@@ -594,9 +659,9 @@ export default function SimpleSwap(properties: any) {
   // User's balance of the selected sell asset (for MAX button + display)
   const userSellBalance = useMemo(() => {
     if (!usrBalances || !assetA || !assetA.id) return null;
-    const balance = usrBalances.find((b: any) => b.asset_id === assetA.id);
+    const balance = usrBalances.find((b) => b.asset_id === assetA.id);
     if (!balance) return null;
-    return humanReadableFloat(balance.amount, assetA.precision);
+    return humanReadableFloat(balance.amount as number, assetA.precision);
   }, [usrBalances, assetA]);
 
   // Live exchange rate: 1 unit of assetA = X units of assetB
@@ -972,7 +1037,7 @@ export default function SimpleSwap(properties: any) {
                                             >
                                               <span className="flex items-center gap-2">
                                                   <Coins className="h-3.5 w-3.5 dark:text-[hsl(var(--accent-1-fg)/0.7)] text-[hsl(var(--accent-1-fg)/0.8)]" />
-                                                {assetSymbol as any}
+                                                {assetSymbol}
                                               </span>
                                               {selectedAssetASymbol ===
                                                 assetSymbol && (
@@ -1167,7 +1232,7 @@ export default function SimpleSwap(properties: any) {
                                               >
                                                 <span className="flex items-center gap-2">
                                                   <Coins className="h-3.5 w-3.5 dark:text-[hsl(var(--accent-2-fg)/0.7)] text-[hsl(var(--accent-2-fg)/0.8)]" />
-                                                  {assetSymbol as any}
+                                                  {assetSymbol}
                                                 </span>
                                                 {selectedAssetBSymbol ===
                                                   assetSymbol && (
@@ -1251,14 +1316,14 @@ export default function SimpleSwap(properties: any) {
                           let precB = 4;
                           if (assetA && assetB) {
                             if (p.asset_a_symbol === selectedAssetASymbol) {
-                              balA = p.balance_a;
+                              balA = p.balance_a as number;
                               precA = assetA.precision;
-                              balB = p.balance_b;
+                              balB = p.balance_b as number;
                               precB = assetB.precision;
                             } else {
-                              balA = p.balance_b;
+                              balA = p.balance_b as number;
                               precA = assetA.precision;
-                              balB = p.balance_a;
+                              balB = p.balance_a as number;
                               precB = assetB.precision;
                             }
                           }
@@ -1468,7 +1533,7 @@ export default function SimpleSwap(properties: any) {
                 bitassetData={bBitassetData}
                 marketSearch={marketSearch}
                 chain={usr?.chain ?? _chain}
-                usrBalances={usrBalances}
+                usrBalances={usrBalances as AssetAmount[] | null}
                 type="buy"
               />
             ) : (
@@ -1483,7 +1548,7 @@ export default function SimpleSwap(properties: any) {
                 bitassetData={aBitassetData}
                 marketSearch={marketSearch}
                 chain={usr?.chain ?? _chain}
-                usrBalances={usrBalances}
+                usrBalances={usrBalances as AssetAmount[] | null}
                 type="sell"
               />
             ) : (
@@ -1498,7 +1563,7 @@ export default function SimpleSwap(properties: any) {
                 bitassetData={null}
                 marketSearch={marketSearch}
                 chain={usr?.chain ?? _chain}
-                usrBalances={usrBalances}
+                usrBalances={usrBalances as AssetAmount[] | null}
                 type="pool"
               />
             ) : (
@@ -1583,11 +1648,11 @@ export default function SimpleSwap(properties: any) {
               account: usr.id,
               pool: pool,
               amount_to_sell: {
-                amount: blockchainFloat(sellAmount as any, assetA.precision),
+                amount: blockchainFloat(sellAmount as unknown as number, assetA.precision),
                 asset_id: assetA.id,
               },
               min_to_receive: {
-                amount: blockchainFloat(buyAmount as any, assetB.precision) as any,
+                amount: blockchainFloat(buyAmount as number, assetB.precision),
                 asset_id: assetB.id,
               },
               extensions: [],
@@ -1611,7 +1676,7 @@ export default function SimpleSwap(properties: any) {
 }
 
 // @lat: [[ui-components#DeFi components]]
-function AssetCardSkeleton({ title }: any) {
+function AssetCardSkeleton({ title }: { title: string }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   return (
     <div className="relative overflow-hidden rounded-2xl border border-border bg-card/60 backdrop-blur-xl p-4">
@@ -1662,8 +1727,16 @@ const ACTION_ACCENTS = {
 };
 
 // @lat: [[ui-components#DeFi components]]
-function ActionCard({ title, description, content, icon, accent = "emerald" }: any) {
-  const a = (ACTION_ACCENTS as any)[accent] || ACTION_ACCENTS.emerald;
+interface ActionCardProps {
+  title: string;
+  description: string;
+  content: string;
+  icon?: React.ReactNode;
+  accent?: keyof typeof ACTION_ACCENTS;
+}
+
+function ActionCard({ title, description, content, icon, accent = "emerald" }: ActionCardProps) {
+  const a = ACTION_ACCENTS[accent] || ACTION_ACCENTS.emerald;
   return (
     <div
       className={cn(

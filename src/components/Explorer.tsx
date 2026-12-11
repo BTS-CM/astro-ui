@@ -16,6 +16,7 @@ import {
   Loader2,
   AlertCircle,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -49,8 +50,20 @@ import {
 } from "@/nanoeffects/Explorer.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 
+/** Props for the raw-JSON result dialog. */
+interface JSONDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  subtitle: string;
+  jsonData: unknown;
+  favControl?: React.ReactNode;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+
 // @lat: [[ui-components#Blockchain overview components]]
-function JSONDialog({ open, onOpenChange, title, subtitle, jsonData, favControl }: any) {
+function JSONDialog({ open, onOpenChange, title, subtitle, jsonData, favControl }: JSONDialogProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const [copied, setCopied] = useState(false);
   const jsonString = useMemo(() => {
@@ -103,8 +116,17 @@ function JSONDialog({ open, onOpenChange, title, subtitle, jsonData, favControl 
   );
 }
 
+/** Props for one search card. */
+interface SectionCardProps {
+  icon: LucideIcon;
+  accent: string;
+  title: string;
+  description: string;
+  children: React.ReactNode;
+}
+
 // @lat: [[ui-components#Blockchain overview components]]
-function SectionCard({ icon: Icon, accent, title, description, children }: any) {
+function SectionCard({ icon: Icon, accent, title, description, children }: SectionCardProps) {
   return (
     <Card className="relative overflow-hidden border-border bg-card/60 backdrop-blur">
       <div aria-hidden="true" className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[hsl(var(--accent-${accent}))] to-[hsl(var(--accent-${accent}))]`} />
@@ -127,7 +149,12 @@ function SectionCard({ icon: Icon, accent, title, description, children }: any) 
 // @lat: [[ui-components#Blockchain overview components]]
 export default function Explorer() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const usr = useSyncExternalStore($currentUser.subscribe, $currentUser.get, () => true as any);
+  const usr = useSyncExternalStore(
+    $currentUser.subscribe,
+    $currentUser.get,
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
+  );
   const currentNode = useStore($currentNode);
   const favUsers = useStore($favouriteUsers);
   const favAssets = useStore($favouriteAssets);
@@ -143,22 +170,22 @@ export default function Explorer() {
   const [blockInput, setBlockInput] = useState("");
 
   // loading / error per section
-  const [loading, setLoading] = useState<any>({});
-  const [errors, setErrors] = useState<any>({});
+  const [loading, setLoading] = useState<Record<string, boolean>>({});
+  const [errors, setErrors] = useState<Record<string, string | null>>({});
 
   // dialog
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogTitle, setDialogTitle] = useState("");
   const [dialogSubtitle, setDialogSubtitle] = useState("");
-  const [dialogData, setDialogData] = useState<any>(null);
-  const [dialogFav, setDialogFav] = useState<any>(null);
+  const [dialogData, setDialogData] = useState<unknown>(null);
+  const [dialogFav, setDialogFav] = useState<React.ReactNode>(null);
 
-  const setSectionLoading = (key: any, val: any) =>
-    setLoading((p: any) => ({ ...p, [key]: val }));
-  const setSectionError = (key: any, msg: any) =>
-    setErrors((p: any) => ({ ...p, [key]: msg || null }));
+  const setSectionLoading = (key: string, val: boolean) =>
+    setLoading((p) => ({ ...p, [key]: val }));
+  const setSectionError = (key: string, msg: string | null) =>
+    setErrors((p) => ({ ...p, [key]: msg || null }));
 
-  const openDialog = (title: any, subtitle: any, data: any, favEl?: any) => {
+  const openDialog = (title: string, subtitle: string, data: unknown, favEl?: React.ReactNode) => {
     setDialogTitle(title);
     setDialogSubtitle(subtitle || "");
     setDialogData(data);
@@ -166,11 +193,11 @@ export default function Explorer() {
     setDialogOpen(true);
   };
 
-  const isFavUser = (id: any) => {
+  const isFavUser = (id: string) => {
     const list = favUsers ? favUsers[chain] || [] : [];
     return !!list.find((u) => u.id === id);
   };
-  const isFavAsset = (id: any) => {
+  const isFavAsset = (id: string) => {
     const list = favAssets ? favAssets[chain] || [] : [];
     return !!list.find((a) => a.id === id);
   };
@@ -207,7 +234,7 @@ export default function Explorer() {
         fav
       );
     } catch (e) {
-      setSectionError("account", (e as any)?.message || String(e));
+      setSectionError("account", (e as { message?: string })?.message || String(e));
     } finally {
       setSectionLoading("account", false);
     }
@@ -240,7 +267,7 @@ export default function Explorer() {
       );
       openDialog(t("Explorer:asset.dialogTitle", { symbol: result.asset.symbol, id: result.asset.id }), t("Explorer:asset.dialogSubtitle", { chain }), result, fav);
     } catch (e) {
-      setSectionError("asset", (e as any)?.message || String(e));
+      setSectionError("asset", (e as { message?: string })?.message || String(e));
     } finally {
       setSectionLoading("asset", false);
     }
@@ -258,7 +285,7 @@ export default function Explorer() {
       const result = await fetchObjectById(chain, trimmed, currentNode ? currentNode.url : null);
       openDialog(t("Explorer:object.dialogTitle", { id: trimmed }), t("Explorer:object.dialogSubtitle", { chain }), result);
     } catch (e) {
-      setSectionError("object", (e as any)?.message || String(e));
+      setSectionError("object", (e as { message?: string })?.message || String(e));
     } finally {
       setSectionLoading("object", false);
     }
@@ -280,7 +307,7 @@ export default function Explorer() {
       const result = await fetchTransactionByHash(chain, trimmed, currentNode ? currentNode.url : null);
       openDialog(t("Explorer:tx.dialogTitle", { hash: `${trimmed.slice(0, 12)}…` }), t("Explorer:tx.dialogSubtitle", { chain }), result);
     } catch (e) {
-      setSectionError("tx", (e as any)?.message || String(e));
+      setSectionError("tx", (e as { message?: string })?.message || String(e));
     } finally {
       setSectionLoading("tx", false);
     }
@@ -299,13 +326,13 @@ export default function Explorer() {
       const result = await fetchBlockByNumber(chain, num, currentNode ? currentNode.url : null);
       openDialog(t("Explorer:block.dialogTitle", { num }), t("Explorer:block.dialogSubtitle", { chain }), result);
     } catch (e) {
-      setSectionError("block", (e as any)?.message || String(e));
+      setSectionError("block", (e as { message?: string })?.message || String(e));
     } finally {
       setSectionLoading("block", false);
     }
   };
 
-  const renderError = (key: any) =>
+  const renderError = (key: string) =>
     errors[key] ? (
       <div className="mt-2 flex items-center gap-2 text-xs text-destructive">
         <AlertCircle className="h-3.5 w-3.5" /> <span>{errors[key]}</span>

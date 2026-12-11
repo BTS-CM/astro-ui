@@ -1,7 +1,14 @@
 import React from "react";
 
+interface SummaryRowProps {
+  icon?: React.ComponentType<{ className?: string }> | null;
+  label?: React.ReactNode;
+  value?: React.ReactNode;
+  mono?: boolean;
+}
+
 // @lat: [[ui-components#Asset creation forms]]
-export default function SummaryRow({ icon: Icon, label, value, mono }: any) {
+export default function SummaryRow({ icon: Icon, label, value, mono }: SummaryRowProps) {
   return (
     <div className="flex items-start gap-3 py-2">
       {Icon && (

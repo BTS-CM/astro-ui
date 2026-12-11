@@ -1,20 +1,35 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { CallOrder, Int64, ObjectId } from "@/types/chain";
+
+type BtsApi = ReturnType<typeof Apis.instance>;
+type ChainKey = keyof typeof chains;
+
+/** Flattened margin position exposed to the UI. */
+export interface UserCallOrder {
+  id: ObjectId;
+  debt_asset: ObjectId;
+  collateral_asset: ObjectId;
+  borrower: ObjectId;
+  collateral: Int64;
+  debt: Int64;
+  target_collateral_ratio: number;
+}
 
 // @lat: [[data-layer#DeFi data]]
 async function getUserCallOrders(
   chain: string,
   accountID: string,
   specificNode?: string | null,
-  existingAPI?: any
-) {
-  return new Promise(async (resolve, reject) => {
+  existingAPI?: BtsApi | null
+): Promise<UserCallOrder[]> {
+  return new Promise<UserCallOrder[]>(async (resolve, reject) => {
     const node = specificNode
       ? specificNode
-      : (chains as any)[chain].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0].url;
 
-    let currentAPI;
+    let currentAPI: BtsApi;
     try {
       currentAPI = existingAPI
         ? existingAPI
@@ -30,11 +45,11 @@ async function getUserCallOrders(
       return;
     }
 
-    let marginPositions: any[];
+    let marginPositions: CallOrder[];
     try {
       marginPositions = await currentAPI
         .db_api()
-        .exec("get_margin_positions", [accountID]);
+        .exec<CallOrder[]>("get_margin_positions", [accountID]);
     } catch (error) {
       console.log({ error });
       if (!existingAPI) {
@@ -52,8 +67,8 @@ async function getUserCallOrders(
     }
 
     const positions = marginPositions
-      .filter((o: any) => o && o.borrower && o.call_price)
-      .map((o: any) => ({
+      .filter((o) => o && o.borrower && o.call_price)
+      .map((o) => ({
         id: o.id,
         debt_asset: o.call_price.quote.asset_id,
         collateral_asset: o.call_price.base.asset_id,
@@ -75,7 +90,7 @@ const [createUserCallOrdersStore] = nanoquery({
     const accountID = args[1] as string;
     const specificNode = args[2] ? (args[2] as string) : null;
 
-    let response;
+    let response: UserCallOrder[] | undefined;
     try {
       response = await getUserCallOrders(chain, accountID, specificNode);
     } catch (error) {

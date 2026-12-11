@@ -1,12 +1,76 @@
 import { humanReadableFloat, getFlagBooleans as getCommonFlagBooleans, permission_flags as canonicalFlags } from "@/lib/common";
+import type { Asset, Int64, ObjectId } from "@/types/chain";
+
+/** A fetched account, as resolved by the caller for operation display. */
+interface AccountResult {
+  id: ObjectId;
+  name?: string;
+  accountName?: string;
+}
+
+/** The subset of a fetched asset used to format operation amounts. */
+type AssetResult = Pick<Asset, "id" | "symbol" | "precision"> & {
+  /** Only present when callers resolve full asset objects, not compact lookups. */
+  is_prediction_market?: boolean;
+};
+
+/** One rendered row of a beautified operation. */
+interface OperationRow {
+  key: string;
+  params?: Record<string, unknown>;
+}
+
+/**
+ * Raw operation payload from the node. Every operation id has its own shape,
+ * so fields are read dynamically instead of being narrowed per branch.
+ */
+type OperationContent = Record<string, any>; // dynamic JSON-RPC operation payload
+
+/** Nft metadata embedded in an asset description. */
+interface NftObject {
+  acknowledgements?: string;
+  artist?: string;
+  attestation?: string;
+  holder_license?: string;
+  license?: string;
+  narrative?: string;
+  title?: string;
+  tags?: string[];
+  type?: string;
+  [key: string]: unknown;
+}
+
+/** Parsed `options.description` of an asset (JSON string or object). */
+interface AssetDescription {
+  main?: string;
+  market?: string;
+  short_name?: string;
+  nft_object?: NftObject | null;
+  [key: string]: unknown;
+}
+
+/** Operation type metadata used to label a beautified operation. */
+interface OperationTypeDescriptor {
+  method: string;
+}
+
+/** Result of beautifying one operation. */
+interface BeautifiedOperation {
+  title: string;
+  opType: number;
+  method: string;
+  op: OperationContent;
+  operation: unknown[];
+  rows?: OperationRow[];
+}
 
 // @lat: [[lib#Operation metadata]]
 function formatAsset(
-  satoshis: any,
-  symbol: any,
-  precision: any = null,
+  satoshis: Int64,
+  symbol: string,
+  precision: number | null = null,
   addSymbol = true
-) {
+): string {
   if (precision == null) {
     precision = 5;
   }
@@ -18,11 +82,11 @@ function formatAsset(
   if (!precision) {
     return satoshis + "sat of" + symbol;
   } else {
-    return humanReadableFloat(satoshis, precision).toFixed(precision) + symbol;
+    return humanReadableFloat(satoshis as number, precision).toFixed(precision) + symbol;
   }
 }
 
-const permission_flags = canonicalFlags;
+const permission_flags: Record<string, number> = canonicalFlags;
 
 // Canonical flag constants live in @/lib/common.js — re-exported here for
 // backwards compatibility so existing imports keep working.
@@ -42,7 +106,7 @@ const uia_permission_mask = [
  * @param {Boolean} isBitAsset
  * @returns Object
  */
-function getFlagBooleans(mask: any, isBitAsset = false) {
+function getFlagBooleans(mask: number | "all", isBitAsset = false): Record<string, boolean> {
     let booleans: Record<string, boolean> = {
         charge_market_fee: false,
         white_list: false,
@@ -77,7 +141,7 @@ function getFlagBooleans(mask: any, isBitAsset = false) {
         if (!isBitAsset && uia_permission_mask.indexOf(flag) === -1) {
             delete booleans[flag];
         } else {
-            if (mask & (permission_flags as any)[flag]) {
+            if (mask & permission_flags[flag]) {
                 booleans[flag] = true;
             }
         }
@@ -98,14 +162,14 @@ function getFlagBooleans(mask: any, isBitAsset = false) {
  * @returns
  */
 export default async function beautify(
-    accountResults: any, // fetched accounts
-    assetResults: any, // fetched assets
-    opContents: any,
-    operationArray: any,
-    opType: any,
-    relevantOperationType: any
-) {
-    const currentOperation: any = {
+    accountResults: AccountResult[], // fetched accounts
+    assetResults: AssetResult[], // fetched assets
+    opContents: OperationContent,
+    operationArray: unknown[],
+    opType: number,
+    relevantOperationType: OperationTypeDescriptor
+): Promise<BeautifiedOperation | OperationRow[]> {
+    const currentOperation: BeautifiedOperation = {
         title: `operations.injected.BTS.${relevantOperationType.method}.title`,
         opType: opType,
         method: relevantOperationType.method,
@@ -116,11 +180,11 @@ export default async function beautify(
     if (opType == 0) {
         // transfer
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.from
+            (resAcc: AccountResult) => resAcc.id === opContents.from
         );
-        let to = accountResults.find((resAcc: any) => resAcc.id === opContents.to);
+        let to = accountResults.find((resAcc: AccountResult) => resAcc.id === opContents.to);
         let asset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (from && to && asset) {
@@ -148,13 +212,13 @@ export default async function beautify(
     } else if (opType == 1) {
         // limit_order_create
         let seller = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.seller
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.seller
+        )!.accountName;
         let buy = assetResults.find(
-            (assRes: any) => assRes.id === opContents.min_to_receive.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.min_to_receive.asset_id
         );
         let sell = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_to_sell.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_to_sell.asset_id
         );
 
         if (seller && buy && sell) {
@@ -202,7 +266,7 @@ export default async function beautify(
                         price:
                             sell.precision > 0
                                 ? price.toPrecision(sell.precision)
-                                : parseInt(price as any),
+                                : parseInt(price as unknown as string),
                         sellSymbol: sell.symbol,
                         buySymbol: buy.symbol,
                     },
@@ -220,8 +284,8 @@ export default async function beautify(
     } else if (opType == 2) {
         // limit_order_cancel
         let feePayingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.fee_paying_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.fee_paying_account
+        )!.accountName;
 
         if (feePayingAccount) {
             currentOperation["rows"] = [
@@ -239,13 +303,13 @@ export default async function beautify(
     } else if (opType == 3) {
         // call_order_update
         let fundingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.funding_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.funding_account
+        )!.accountName;
         let deltaCollateral = assetResults.find(
-            (assRes: any) => assRes.id === opContents.delta_collateral.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.delta_collateral.asset_id
         );
         let deltaDebt = assetResults.find(
-            (assRes: any) => assRes.id === opContents.delta_debt.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.delta_debt.asset_id
         );
 
         if (fundingAccount && deltaCollateral && deltaDebt) {
@@ -285,13 +349,13 @@ export default async function beautify(
     } else if (opType == 4) {
         // fill_order (virtual)
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account_id
+            (resAcc: AccountResult) => resAcc.id === opContents.account_id
         )?.accountName;
         let paysAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.pays?.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.pays?.asset_id
         );
         let receivesAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.receives?.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.receives?.asset_id
         );
 
         if (account && paysAsset && receivesAsset) {
@@ -334,11 +398,11 @@ export default async function beautify(
     } else if (opType == 5) {
         // account_create
         let registrar = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.registrar
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.registrar
+        )!.accountName;
         let referrer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.referrer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.referrer
+        )!.accountName;
 
         if (registrar && referrer) {
             currentOperation["rows"] = [
@@ -429,7 +493,7 @@ export default async function beautify(
                     params: {
                         voting_account:
                             accountResults.find(
-                                (resAcc: any) =>
+                                (resAcc: AccountResult) =>
                                     resAcc.id ===
                                     opContents.options.voting_account
                             )?.accountName ??
@@ -462,12 +526,12 @@ export default async function beautify(
     } else if (opType == 6) {
         // account_update
         let targetAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
 
 
         if (targetAccount) {
-            const accountUpdateRows: any[] = [
+            const accountUpdateRows: OperationRow[] = [
                 { key: "warning", params: {} },
                 {
                     key: "account",
@@ -512,11 +576,11 @@ export default async function beautify(
     } else if (opType == 7) {
         // account_whitelist
         let authorizingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.authorizing_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.authorizing_account
+        )!.accountName;
         let accountToList = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account_to_list
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account_to_list
+        )!.accountName;
 
         if (authorizingAccount && accountToList) {
             currentOperation["rows"] = [
@@ -551,8 +615,8 @@ export default async function beautify(
     } else if (opType == 8) {
         // account_upgrade
         let accountToUpgrade = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account_to_upgrade
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account_to_upgrade
+        )!.accountName;
 
 
         if (accountToUpgrade) {
@@ -584,11 +648,11 @@ export default async function beautify(
     } else if (opType == 9) {
         // account_transfer
         let originalOwner = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account_id
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account_id
+        )!.accountName;
         let newOwner = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.new_owner
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.new_owner
+        )!.accountName;
 
         if (originalOwner && newOwner) {
             currentOperation["rows"] = [
@@ -614,7 +678,7 @@ export default async function beautify(
         let asset =
             opType === 11
                 ? assetResults.find(
-                      (assRes: any) => assRes.id === opContents.asset_to_update
+                      (assRes: AssetResult) => assRes.id === opContents.asset_to_update
                   ) // fetch asset to update
                 : null;
 
@@ -642,7 +706,7 @@ export default async function beautify(
         let blacklist_authorities = options.blacklist_authorities;
         let whitelist_markets = options.whitelist_markets;
         let blacklist_markets = options.blacklist_markets;
-        let description: any = {};
+        let description: AssetDescription = {};
         try {
             if (
                 typeof options.description === "string" &&
@@ -660,7 +724,7 @@ export default async function beautify(
         }
         let nft_object = description ? description.nft_object : null;
 
-        let tempRows: any[] = [
+        let tempRows: OperationRow[] = [
             { key: "symbol", params: { symbol: symbol } },
             { key: "main", params: { main: description.main } },
             { key: "market", params: { market: description.market } },
@@ -862,7 +926,7 @@ export default async function beautify(
     } else if (opType == 12) {
         // asset_update_bitasset
         let shortBackingAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.new_options.short_backing_asset
+            (assRes: AssetResult) => assRes.id === opContents.new_options.short_backing_asset
         );
 
         if (shortBackingAsset) {
@@ -930,10 +994,10 @@ export default async function beautify(
     } else if (opType == 13) {
         // asset_update_feed_producers
         let issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issuer
+        )!.accountName;
         let assetToUpdate = assetResults.find(
-            (assRes: any) => assRes.id === opContents.new_options.short_backing_asset
+            (assRes: AssetResult) => assRes.id === opContents.new_options.short_backing_asset
         );
 
         if (issuer && assetToUpdate) {
@@ -961,12 +1025,12 @@ export default async function beautify(
         }
     } else if (opType == 14) {
         // asset_issue
-        //let issuer = accountResults.find((resAcc) => resAcc.id === opContents.issuer).accountName;
+        //let issuer = accountResults.find((resAcc) => resAcc.id === opContents.issuer)!.accountName;
         let targetAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issue_to_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issue_to_account
+        )!.accountName;
         let assetToIssue = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_to_issue.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.asset_to_issue.asset_id
         );
 
         if (targetAccount && assetToIssue) {
@@ -986,10 +1050,10 @@ export default async function beautify(
     } else if (opType == 15) {
         // asset_reserve
         let payer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.payer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.payer
+        )!.accountName;
         let assetToReserve = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_to_reserve.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_to_reserve.asset_id
         );
 
         if (payer && assetToReserve) {
@@ -1023,10 +1087,10 @@ export default async function beautify(
     } else if (opType == 16) {
         // asset_fund_fee_pool
         let fromAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.from_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.from_account
+        )!.accountName;
         let assetToFund = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.asset_id
         );
 
         if (fromAccount && assetToFund) {
@@ -1060,10 +1124,10 @@ export default async function beautify(
     } else if (opType == 17) {
         // asset_settle
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let assetToSettle = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (account && assetToSettle) {
@@ -1088,16 +1152,16 @@ export default async function beautify(
     } else if (opType == 18) {
         // asset_global_settle
         let issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issuer
+        )!.accountName;
         let assetToSettle = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_to_settle
+            (assRes: AssetResult) => assRes.id === opContents.asset_to_settle
         );
         let baseAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.settle_price.base.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.settle_price.base.asset_id
         );
         let quoteAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.settle_price.quote.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.settle_price.quote.asset_id
         );
 
         if (issuer && assetToSettle && baseAsset && quoteAsset) {
@@ -1130,13 +1194,13 @@ export default async function beautify(
     } else if (opType == 19) {
         // asset_publish_feed
         let publisher = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.publisher
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.publisher
+        )!.accountName;
         let baseAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.settle_price.base.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.settle_price.base.asset_id
         ); // backing e.g. BTS
         let quoteAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.settle_price.quote.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.settle_price.quote.asset_id
         ); // same as asset_id
 
         if (publisher && baseAsset && quoteAsset) {
@@ -1214,8 +1278,8 @@ export default async function beautify(
     } else if (opType == 20) {
         // witness_create
         let witnessAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.witness_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.witness_account
+        )!.accountName;
 
 
         if (witnessAccount) {
@@ -1237,8 +1301,8 @@ export default async function beautify(
     } else if (opType == 21) {
         // witness_update
         let witnessAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.witness_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.witness_account
+        )!.accountName;
 
 
         if (witnessAccount) {
@@ -1266,8 +1330,8 @@ export default async function beautify(
     } else if (opType == 22) {
         // proposal_create
         let feePayingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.fee_paying_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.fee_paying_account
+        )!.accountName;
 
 
         if (feePayingAccount) {
@@ -1300,8 +1364,8 @@ export default async function beautify(
     } else if (opType == 23) {
         // proposal_update
         let feePayingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.fee_paying_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.fee_paying_account
+        )!.accountName;
 
 
         if (feePayingAccount) {
@@ -1375,8 +1439,8 @@ export default async function beautify(
     } else if (opType == 24) {
         // proposal_delete
         let feePayingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.fee_paying_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.fee_paying_account
+        )!.accountName;
 
 
         if (feePayingAccount) {
@@ -1408,13 +1472,13 @@ export default async function beautify(
     } else if (opType == 25) {
         // withdraw_permission_create
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.authorized_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.authorized_account
+        )!.accountName;
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.withdraw_from_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.withdraw_from_account
+        )!.accountName;
         let asset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.withdrawal_limit.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.withdrawal_limit.asset_id
         );
 
         if (to && from && asset) {
@@ -1450,13 +1514,13 @@ export default async function beautify(
     } else if (opType == 26) {
         // withdraw_permission_update
         let withdrawFromAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.withdraw_from_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.withdraw_from_account
+        )!.accountName;
         let authorizedAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.authorized_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.authorized_account
+        )!.accountName;
         let withdrawalLimit = assetResults.find(
-            (assRes: any) => assRes.id === opContents.withdrawal_limit.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.withdrawal_limit.asset_id
         );
 
         if (withdrawFromAccount && authorizedAccount && withdrawalLimit) {
@@ -1524,13 +1588,13 @@ export default async function beautify(
     } else if (opType == 27) {
         // withdraw_permission_claim
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.withdraw_from_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.withdraw_from_account
+        )!.accountName;
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.withdraw_to_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.withdraw_to_account
+        )!.accountName;
         let withdrawnAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_to_withdraw.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_to_withdraw.asset_id
         );
 
         if (from && to && withdrawnAsset) {
@@ -1576,11 +1640,11 @@ export default async function beautify(
     } else if (opType == 28) {
         // withdraw_permission_delete
         let withdrawFromAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.withdraw_from_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.withdraw_from_account
+        )!.accountName;
         let authorizedAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.authorized_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.authorized_account
+        )!.accountName;
 
         if (withdrawFromAccount && authorizedAccount) {
             currentOperation["rows"] = [
@@ -1610,8 +1674,8 @@ export default async function beautify(
     } else if (opType == 29) {
         // committee_member_create
         let committeeMemberAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.committee_member_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.committee_member_account
+        )!.accountName;
 
 
         if (committeeMemberAccount) {
@@ -1630,8 +1694,8 @@ export default async function beautify(
     } else if (opType == 30) {
         // committee_member_update
         let committeeMemberAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.committee_member_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.committee_member_account
+        )!.accountName;
 
 
         if (committeeMemberAccount) {
@@ -1842,17 +1906,17 @@ export default async function beautify(
     } else if (opType == 32) {
         // vesting_balance_create
         let creator = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.creator
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.creator
+        )!.accountName;
         let owner = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner
+        )!.accountName;
         let amount = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (creator && owner && amount) {
-            let tempRows: any[] = [
+            let tempRows: OperationRow[] = [
                 {
                     key: "creator",
                     params: { creator: creator, creatorOP: opContents.creator },
@@ -1910,10 +1974,10 @@ export default async function beautify(
     } else if (opType == 33) {
         // vesting_balance_withdraw
         let owner = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner
+        )!.accountName;
         let asset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (owner && asset) {
@@ -1938,8 +2002,8 @@ export default async function beautify(
     } else if (opType == 34) {
         // worker_create
         let owner = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner
+        )!.accountName;
 
 
         if (owner) {
@@ -1973,8 +2037,8 @@ export default async function beautify(
     } else if (opType == 35) {
         // custom
         let payer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.payer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.payer
+        )!.accountName;
 
 
         if (payer) {
@@ -2001,8 +2065,8 @@ export default async function beautify(
     } else if (opType == 36) {
         // assert
         let feePayingAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.fee_paying_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.fee_paying_account
+        )!.accountName;
 
 
         if (feePayingAccount) {
@@ -2041,10 +2105,10 @@ export default async function beautify(
     } else if (opType == 37) {
         // balance_claim
         let depositToAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.deposit_to_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.deposit_to_account
+        )!.accountName;
         let claimedAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (depositToAccount && claimedAsset) {
@@ -2080,16 +2144,16 @@ export default async function beautify(
     } else if (opType == 38) {
         // override_transfer
         let issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issuer
+        )!.accountName;
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.from
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.from
+        )!.accountName;
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.to
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.to
+        )!.accountName;
         let overridenAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (issuer && from && to && overridenAsset) {
@@ -2120,10 +2184,10 @@ export default async function beautify(
     } else if (opType == 39) {
         // transfer_to_blind
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.from
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.from
+        )!.accountName;
         let assetToTransfer = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (from && assetToTransfer) {
@@ -2168,10 +2232,10 @@ export default async function beautify(
     } else if (opType == 41) {
         // transfer_from_blind
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.to
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.to
+        )!.accountName;
         let assetToTransfer = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (to && assetToTransfer) {
@@ -2200,13 +2264,13 @@ export default async function beautify(
     } else if (opType == 42) {
         // asset_settle_cancel (virtual)
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
+            (resAcc: AccountResult) => resAcc.id === opContents.account
         )?.accountName;
 
         let _amount = opContents.amount_ || opContents.amount;
 
         let asset = _amount
-            ? assetResults.find((assRes: any) => assRes.id === _amount.asset_id)
+            ? assetResults.find((assRes: AssetResult) => assRes.id === _amount.asset_id)
             : null;
 
         if (account && asset) {
@@ -2246,10 +2310,10 @@ export default async function beautify(
     } else if (opType == 43) {
         // asset_claim_fees
         let issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issuer
+        )!.accountName;
         let assetToClaim = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_to_claim.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_to_claim.asset_id
         );
 
         if (issuer && assetToClaim) {
@@ -2280,13 +2344,13 @@ export default async function beautify(
     } else if (opType == 44) {
         // fba_distribute (virtual)
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account_id
+            (resAcc: AccountResult) => resAcc.id === opContents.account_id
         )?.accountName;
 
         // amount is share_type (core asset); use fee.asset_id as the asset reference
         let coreAssetId = opContents?.fee?.asset_id || "1.3.0";
         let coreAsset = assetResults.find(
-            (assRes: any) => assRes.id === coreAssetId
+            (assRes: AssetResult) => assRes.id === coreAssetId
         );
 
         if (account && coreAsset) {
@@ -2315,13 +2379,13 @@ export default async function beautify(
     } else if (opType == 45) {
         // bid_collateral
         let bidder = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.bidder
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.bidder
+        )!.accountName;
         let collateral = assetResults.find(
-            (assRes: any) => assRes.id === opContents.additional_collateral.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.additional_collateral.asset_id
         );
         let debtCovered = assetResults.find(
-            (assRes: any) => assRes.id === opContents.debtCovered.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.debtCovered.asset_id
         );
 
         if (bidder && collateral && debtCovered) {
@@ -2355,13 +2419,13 @@ export default async function beautify(
     } else if (opType == 46) {
         // execute_bid (virtual)
         let bidder = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.bidder
+            (resAcc: AccountResult) => resAcc.id === opContents.bidder
         )?.accountName;
         let debtAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.debt?.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.debt?.asset_id
         );
         let collateralAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.collateral?.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.collateral?.asset_id
         );
 
         if (bidder && debtAsset && collateralAsset) {
@@ -2398,10 +2462,10 @@ export default async function beautify(
     } else if (opType == 47) {
         // asset_claim_pool
         let issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issuer
+        )!.accountName;
         let relevantAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.asset_id
         );
 
         if (issuer && relevantAsset) {
@@ -2426,13 +2490,13 @@ export default async function beautify(
     } else if (opType == 48) {
         // asset_update_issuer
         let issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.issuer
+        )!.accountName;
         let new_issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.new_issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.new_issuer
+        )!.accountName;
         let assetToUpdate = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_to_update
+            (assRes: AssetResult) => assRes.id === opContents.asset_to_update
         );
 
         if (issuer && new_issuer && assetToUpdate) {
@@ -2457,13 +2521,13 @@ export default async function beautify(
     } else if (opType == 49) {
         // htlc_create
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.from
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.from
+        )!.accountName;
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.to
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.to
+        )!.accountName;
         let htlcAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (from && to && htlcAsset) {
@@ -2502,8 +2566,8 @@ export default async function beautify(
     } else if (opType == 50) {
         // htlc_redeem
         let redeemer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.redeemer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.redeemer
+        )!.accountName;
 
 
         if (redeemer) {
@@ -2530,16 +2594,16 @@ export default async function beautify(
     } else if (opType == 51) {
         // htlc_redeemed (virtual)
         let from = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.from
+            (resAcc: AccountResult) => resAcc.id === opContents.from
         )?.accountName;
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.to
+            (resAcc: AccountResult) => resAcc.id === opContents.to
         )?.accountName;
 
         let _amount = opContents.amount_ || opContents.amount;
 
         let asset = _amount
-            ? assetResults.find((assRes: any) => assRes.id === _amount.asset_id)
+            ? assetResults.find((assRes: AssetResult) => assRes.id === _amount.asset_id)
             : null;
 
         if (from && to && asset) {
@@ -2566,8 +2630,8 @@ export default async function beautify(
     } else if (opType == 52) {
         // htlc_extend
         let update_issuer = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.update_issuer
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.update_issuer
+        )!.accountName;
 
 
         if (update_issuer) {
@@ -2597,7 +2661,7 @@ export default async function beautify(
     } else if (opType == 53) {
         // htlc_refund (virtual)
         let to = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.to
+            (resAcc: AccountResult) => resAcc.id === opContents.to
         )?.accountName;
 
         if (to) {
@@ -2610,8 +2674,8 @@ export default async function beautify(
     } else if (opType == 54) {
         // custom_authority_create
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
 
 
         if (account) {
@@ -2653,8 +2717,8 @@ export default async function beautify(
     } else if (opType == 55) {
         // custom_authority_update
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
 
         if (account) {
             currentOperation["rows"] = [
@@ -2713,8 +2777,8 @@ export default async function beautify(
     } else if (opType == 56) {
         // custom_authority_delete
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
 
 
         if (account) {
@@ -2742,10 +2806,10 @@ export default async function beautify(
     } else if (opType == 57) {
         // ticket_create
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let ticketAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount.asset_id
         );
 
         if (account && ticketAsset) {
@@ -2781,10 +2845,10 @@ export default async function beautify(
     } else if (opType == 58) {
         // ticket_update
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let ticketAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_for_new_target.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_for_new_target.asset_id
         );
 
         if (account && ticketAsset) {
@@ -2821,16 +2885,16 @@ export default async function beautify(
     } else if (opType == 59) {
         // liquidity_pool_create
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let assetA = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_a
+            (assRes: AssetResult) => assRes.id === opContents.asset_a
         );
         let assetB = assetResults.find(
-            (assRes: any) => assRes.id === opContents.asset_b
+            (assRes: AssetResult) => assRes.id === opContents.asset_b
         );
         let shareAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.share_asset
+            (assRes: AssetResult) => assRes.id === opContents.share_asset
         );
 
         if (account && assetA && assetB && shareAsset) {
@@ -2884,8 +2948,8 @@ export default async function beautify(
     } else if (opType == 60) {
         // liquidity_pool_delete
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
 
 
         if (account) {
@@ -2908,13 +2972,13 @@ export default async function beautify(
     } else if (opType == 61) {
         // liquidity_pool_deposit
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let amountA = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_a.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_a.asset_id
         );
         let amountB = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_b.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_b.asset_id
         );
 
         if (account && amountA && amountB) {
@@ -2959,10 +3023,10 @@ export default async function beautify(
     } else if (opType == 62) {
         // liquidity_pool_withdraw
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let shareAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.share_amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.share_amount.asset_id
         );
 
         if (account && shareAsset) {
@@ -2996,13 +3060,13 @@ export default async function beautify(
     } else if (opType == 63) {
         // liquidity_pool_exchange
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let soldAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.amount_to_sell.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.amount_to_sell.asset_id
         );
         let receivedAsset = assetResults.find(
-            (assRes: any) => assRes.id === opContents.min_to_receive.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.min_to_receive.asset_id
         );
 
         if (account && soldAsset && receivedAsset) {
@@ -3045,8 +3109,8 @@ export default async function beautify(
     } else if (opType == 64) {
         // samet_fund_create
         let ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner_account
+        )!.accountName;
 
 
         if (ownerAccount) {
@@ -3077,8 +3141,8 @@ export default async function beautify(
     } else if (opType == 65) {
         // samet_fund_delete
         let ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner_account
+        )!.accountName;
 
 
         if (ownerAccount) {
@@ -3104,12 +3168,12 @@ export default async function beautify(
     } else if (opType == 66) {
         // samet_fund_update
         let ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner_account
+        )!.accountName;
 
         let deltaAmount = opContents.delta_amount
             ? assetResults.find(
-                  (assRes: any) => assRes.id === opContents.delta_amount.asset_id
+                  (assRes: AssetResult) => assRes.id === opContents.delta_amount.asset_id
               )
             : null;
         if (ownerAccount) {
@@ -3151,10 +3215,10 @@ export default async function beautify(
     } else if (opType == 67) {
         // samet_fund_borrow
         let borrower = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.borrower
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.borrower
+        )!.accountName;
         let borrowAmount = assetResults.find(
-            (assRes: any) => assRes.id === opContents.borrow_amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.borrow_amount.asset_id
         );
 
         if (borrower && borrowAmount) {
@@ -3190,13 +3254,13 @@ export default async function beautify(
     } else if (opType == 68) {
         // samet_fund_repay
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let repayAmount = assetResults.find(
-            (assRes: any) => assRes.id === opContents.repay_amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.repay_amount.asset_id
         );
         let fundFee = assetResults.find(
-            (assRes: any) => assRes.id === opContents.fund_fee.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.fund_fee.asset_id
         );
 
         if (account && repayAmount && fundFee) {
@@ -3239,8 +3303,8 @@ export default async function beautify(
     } else if (opType == 69) {
         // credit_offer_create
         let ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner_account
+        )!.accountName;
 
 
         if (ownerAccount) {
@@ -3302,8 +3366,8 @@ export default async function beautify(
     } else if (opType == 70) {
         // credit_offer_delete
         let ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner_account
+        )!.accountName;
 
 
         if (ownerAccount) {
@@ -3329,17 +3393,17 @@ export default async function beautify(
     } else if (opType == 71) {
         // credit_offer_update
         let ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.owner_account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.owner_account
+        )!.accountName;
 
         let deltaAmount = opContents.delta_amount
             ? assetResults.find(
-                  (assRes: any) => assRes.id === opContents.delta_amount.asset_id
+                  (assRes: AssetResult) => assRes.id === opContents.delta_amount.asset_id
               )
             : null;
 
         if (ownerAccount) {
-            const _temp: any[] = [
+            const _temp: OperationRow[] = [
                 {
                     key: "owner_account",
                     params: {
@@ -3408,13 +3472,13 @@ export default async function beautify(
     } else if (opType == 72) {
         // credit_offer_accept
         let borrower = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.borrower
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.borrower
+        )!.accountName;
         let borrowAmount = assetResults.find(
-            (assRes: any) => assRes.id === opContents.borrow_amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.borrow_amount.asset_id
         );
         let collateral = assetResults.find(
-            (assRes: any) => assRes.id === opContents.collateral.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.collateral.asset_id
         );
 
         if (borrower && borrowAmount && collateral) {
@@ -3470,13 +3534,13 @@ export default async function beautify(
     } else if (opType == 73) {
         // credit_deal_repay
         let account = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.account
+        )!.accountName;
         let repayAmount = assetResults.find(
-            (assRes: any) => assRes.id === opContents.repay_amount.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.repay_amount.asset_id
         );
         let creditFee = assetResults.find(
-            (assRes: any) => assRes.id === opContents.credit_fee.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.credit_fee.asset_id
         );
 
         if (account && repayAmount && creditFee) {
@@ -3519,20 +3583,20 @@ export default async function beautify(
     } else if (opType == 74) {
         // credit_deal_expired (virtual)
         let offerOwner = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.offer_owner
+            (resAcc: AccountResult) => resAcc.id === opContents.offer_owner
         )?.accountName;
         let borrower = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.borrower
+            (resAcc: AccountResult) => resAcc.id === opContents.borrower
         )?.accountName;
 
         let unpaidAsset = opContents.unpaid_amount
             ? assetResults.find(
-                  (assRes: any) => assRes.id === opContents.unpaid_amount.asset_id
+                  (assRes: AssetResult) => assRes.id === opContents.unpaid_amount.asset_id
               )
             : null;
         let collateralAsset = opContents.collateral
             ? assetResults.find(
-                  (assRes: any) => assRes.id === opContents.collateral.asset_id
+                  (assRes: AssetResult) => assRes.id === opContents.collateral.asset_id
               )
             : null;
 
@@ -3585,7 +3649,7 @@ export default async function beautify(
     } else if (opType == 75) {
         // liquidity_pool_update_operation
         let _ownerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
+            (resAcc: AccountResult) => resAcc.id === opContents.account
         )?.accountName;
 
 
@@ -3620,7 +3684,7 @@ export default async function beautify(
     } else if (opType == 76) {
         // credit_deal_update_operation
         let _borrowerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.account
+            (resAcc: AccountResult) => resAcc.id === opContents.account
         )?.accountName;
 
 
@@ -3643,14 +3707,14 @@ export default async function beautify(
     } else if (opType == 77) {
         // limit_order_update_operation
         let _sellerAccount = accountResults.find(
-            (resAcc: any) => resAcc.id === opContents.seller
-        ).accountName;
+            (resAcc: AccountResult) => resAcc.id === opContents.seller
+        )!.accountName;
 
         let _assetToSell = assetResults.find(
-            (assRes: any) => assRes.id === opContents.delta_amount_to_sell.asset_id
+            (assRes: AssetResult) => assRes.id === opContents.delta_amount_to_sell.asset_id
         );
 
-        const rowContents: any[] = [
+        const rowContents: OperationRow[] = [
                         {
                 key: "seller",
                 params: {
@@ -3674,8 +3738,8 @@ export default async function beautify(
                 params: {
                     delta_amount_to_sell: formatAsset(
                         opContents.delta_amount_to_sell.amount,
-                        _assetToSell.symbol,
-                        _assetToSell.precision
+                        _assetToSell!.symbol,
+                        _assetToSell!.precision
                     ),
                 },
             });

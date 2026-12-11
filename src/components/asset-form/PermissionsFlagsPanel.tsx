@@ -7,16 +7,54 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import AssetPermission from "@/components/common/AssetPermission.tsx";
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 
+/** One permission row handed to {@link AssetPermission}. */
+interface PermissionEntry {
+  id: string;
+  alreadyDisabled?: boolean;
+  forceDisabled?: boolean;
+  perm: boolean;
+  setPerm: (permission: boolean) => void;
+  flag: boolean | null;
+  setFlag: ((flag: boolean) => void) | null;
+}
+
+/** One flag row handed to {@link AssetFlag}. */
+interface FlagEntry {
+  id: string;
+  key?: string;
+  alreadyDisabled?: boolean;
+  flag: boolean;
+  setFlag: (flag: boolean) => void;
+  permission: boolean;
+}
+
+/** Existing asset object shown in edit mode (only `options` is read). */
+interface ExistingAssetData {
+  options?: {
+    issuer_permissions?: number;
+    flags?: number;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+interface PermissionsFlagsPanelProps {
+  permissions?: PermissionEntry[];
+  flags?: FlagEntry[];
+  issuerPermissions?: number;
+  flagsValue?: number;
+  existingAssetData?: ExistingAssetData | null;
+}
+
 // @lat: [[ui-components#Asset creation forms]]
 /**
  * Renders the Permissions and Flags panels side-by-side.
  *
- * @param {Object} props
- * @param {Array} props.permissions - Array of { id, alreadyDisabled?, perm, setPerm, flag, setFlag, forceDisabled? }
- * @param {Array} props.flags - Array of { id, alreadyDisabled?, flag, setFlag, permission }
- * @param {number} props.issuerPermissions - Computed issuer_permissions bitmask
- * @param {number} props.flagsValue - Computed flags bitmask
- * @param {Object} props.existingAssetData - Existing asset data (for edit mode display)
+ * @param props.permissions - Array of { id, alreadyDisabled?, perm, setPerm, flag, setFlag, forceDisabled? }
+ * @param props.flags - Array of { id, alreadyDisabled?, flag, setFlag, permission }
+ * @param props.issuerPermissions - Computed issuer_permissions bitmask
+ * @param props.flagsValue - Computed flags bitmask
+ * @param props.existingAssetData - Existing asset data (for edit mode display)
  */
 export default function PermissionsFlagsPanel({
   permissions = [],
@@ -24,7 +62,7 @@ export default function PermissionsFlagsPanel({
   issuerPermissions,
   flagsValue,
   existingAssetData,
-}: any) {
+}: PermissionsFlagsPanelProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
 
   return (
@@ -37,11 +75,13 @@ export default function PermissionsFlagsPanel({
             type="header"
           />
           <div className="space-y-1 pt-1">
-            {permissions.map((p: any) => (
+            {permissions.map((p) => (
               <AssetPermission
-                {...({} as any)}
+                {...({} as React.ComponentProps<typeof AssetPermission> & { forceDisabled?: boolean })}
                 key={p.id}
-                alreadyDisabled={p.alreadyDisabled}
+                alreadyDisabled={p.alreadyDisabled as boolean}
+                // AssetPermission ignores forceDisabled (pre-existing dead prop).
+                // @ts-expect-error forceDisabled is not part of its props
                 forceDisabled={p.forceDisabled}
                 id={p.id}
                 allowedText={t(`AssetCommon:permissions.${p.id}.about`)}
@@ -50,8 +90,8 @@ export default function PermissionsFlagsPanel({
                 disabledInfo={t(`AssetCommon:permissions.${p.id}.disabledInfo`)}
                 permission={p.perm}
                 setPermission={p.setPerm}
-                flag={p.flag}
-                setFlag={p.setFlag}
+                flag={p.flag as boolean}
+                setFlag={p.setFlag as (flag: boolean) => void}
               />
             ))}
           </div>
@@ -64,10 +104,10 @@ export default function PermissionsFlagsPanel({
             type="header"
           />
           <div className="space-y-1 pt-1">
-            {flags.map((f: any) => (
+            {flags.map((f) => (
               <AssetFlag
                 key={f.id}
-                alreadyDisabled={f.alreadyDisabled}
+                alreadyDisabled={f.alreadyDisabled as boolean}
                 id={f.id}
                 allowedText={t(`AssetCommon:flags.${f.key || f.id}.about`)}
                 enabledInfo={t(`AssetCommon:flags.${f.key || f.id}.enabledInfo`)}

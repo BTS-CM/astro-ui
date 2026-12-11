@@ -1,7 +1,7 @@
 import { Buffer } from "buffer";
 import ByteBuffer from "./ByteBuffer.ts";
 import types from "./types.ts";
-import SerializerImpl from "./serializer.ts";
+import SerializerImpl, { type SerializerTypeTable } from "./serializer.ts";
 import { validateAttachmentShape } from "../../lib/trollboxAttach.ts";
 import {
   isForumTopicCatalog,
@@ -27,14 +27,35 @@ var {
 // @lat: [[bts-serializer#Custom plugin operations]]
 type SerializerCtor = new (
   operation_name: string,
-  serilization_types_object?: any
+  serilization_types_object?: SerializerTypeTable
 ) => SerializerImpl;
 var Serializer: SerializerCtor = function (
   operation_name: string,
-  serilization_types_object?: any
+  serilization_types_object?: SerializerTypeTable
 ) {
   return new SerializerImpl(operation_name, serilization_types_object);
 } as unknown as SerializerCtor;
+
+/** `account_storage_map` value: strings are Buffers after a wire decode. */
+export interface AccountStorageMapValue {
+  remove: boolean;
+  catalog: Buffer | string;
+  key_values: [Buffer | string, Buffer | string | null | undefined][];
+}
+
+/** A decoded custom_plugin_operation payload (account_storage_map). */
+export interface UnpackedCustomPluginData {
+  remove: boolean;
+  catalog: string;
+  entries: { key: string; value: string | null | undefined }[];
+}
+
+/** Canonical forum topic/reply shape produced by the lib validators. */
+export interface ForumEntryShape {
+  title?: string;
+  text: string;
+  attach?: unknown;
+}
 
 // Mirrors bitshares-core
 // libraries/plugins/custom_operations/include/graphene/custom_operations/custom_operations.hpp
@@ -156,7 +177,7 @@ export function packAccountStorageMap({
     remove: !!remove,
     catalog,
     key_values: entries,
-  });
+  }) as unknown as AccountStorageMapValue;
   const b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
   custom_plugin_operation.appendByteBuffer(b, [0, converted]);
   return b.copy(0, b.offset).toHex();
@@ -167,14 +188,18 @@ export function packAccountStorageMap({
  * Unpack hex from a custom_operation.data field back into parts.
  * Returns null when the payload is not a custom_plugin_operation.
  */
-export function unpackCustomPluginData(hex: string): any {
+export function unpackCustomPluginData(
+  hex: string
+): UnpackedCustomPluginData | null {
   if (typeof hex !== "string" || hex.length === 0) {
     return null;
   }
-  let which: any, obj: any;
+  let which: number, obj: AccountStorageMapValue | undefined;
   try {
     const b = ByteBuffer.fromHex(hex, ByteBuffer.LITTLE_ENDIAN);
-    [which, obj] = custom_plugin_operation.fromByteBuffer(b);
+    [which, obj] = custom_plugin_operation.fromByteBuffer(
+      b
+    ) as unknown as [number, AccountStorageMapValue | undefined];
     if (b.offset !== b.limit) {
       return null; // trailing garbage: not a clean packed payload
     }
@@ -184,14 +209,18 @@ export function unpackCustomPluginData(hex: string): any {
   if (which !== 0 || !obj) {
     return null;
   }
-  const toUtf8 = (v: any): any => (Buffer.isBuffer(v) ? v.toString("utf8") : v);
+  const toUtf8 = (
+    v: Buffer | string | null | undefined
+  ): string | null | undefined => (Buffer.isBuffer(v) ? v.toString("utf8") : v);
   return {
     remove: !!obj.remove,
-    catalog: toUtf8(obj.catalog),
-    entries: (obj.key_values || []).map(([k, v]: [any, any]) => ({
-      key: toUtf8(k),
+    catalog: toUtf8(obj.catalog) as string,
+    entries: (obj.key_values || []).map(
+      ([k, v]: [Buffer | string, Buffer | string | null | undefined]) => ({
+      key: toUtf8(k) as string,
       value: v === undefined || v === null ? v : toUtf8(v),
-    })),
+    })
+    ),
   };
 }
 
@@ -219,13 +248,13 @@ export function buildTrollboxData({
   attach = null,
   maxBytes = maxMessageBytes(),
 }: {
-  channel: any;
+  channel: string;
   catalog: string;
   key: string;
-  username: any;
+  username: string;
   text: string;
-  lang?: any;
-  attach?: any;
+  lang?: string;
+  attach?: unknown;
   maxBytes?: number;
 }): string {
   if (!text || !text.trim()) {
@@ -234,7 +263,7 @@ export function buildTrollboxData({
   if (text.trim().length > TROLLBOX_TEXT_MAX_CHARS) {
     throw new Error(`message is ${text.trim().length - TROLLBOX_TEXT_MAX_CHARS} chars over the 1024-character limit`);
   }
-  let valueObj: any = {
+  let valueObj: Record<string, unknown> = {
     v: 1,
     ch: channel,
     u: username,
@@ -264,7 +293,8 @@ export function buildTrollboxData({
  * The plugin parses our JSON-string values into objects, but tolerate
  * string values too. Returns null for non-trollbox payloads.
  */
-export function decodeTrollboxValue(storageObject: any): any {
+// Boundary: raw account_storage_object from the node; fields are checked below.
+export function decodeTrollboxValue(storageObject: any) {
   if (!storageObject) {
     return null;
   }
@@ -315,13 +345,13 @@ export function buildForumTopicData({
   key: string;
   title: string;
   text: string;
-  attach?: any;
+  attach?: unknown;
   maxBytes?: number;
 }): string {
   if (typeof catalog !== "string" || !/^forum-(general|announcements|trading|governance|dev)$/.test(catalog)) {
     throw new Error("unknown forum channel catalog");
   }
-  const valid: any = validateTopicShape({ title, text }, validateAttachmentShape);
+  const valid: ForumEntryShape | null = validateTopicShape({ title, text }, validateAttachmentShape);
   if (!valid) {
     throw new Error("invalid forum topic (title 3-120 chars, text 1 byte - 256KB)");
   }
@@ -358,13 +388,13 @@ export function buildForumReplyData({
   catalog: string;
   key: string;
   text: string;
-  attach?: any;
+  attach?: unknown;
   maxBytes?: number;
 }): string {
   if (!isForumTopicCatalog(catalog)) {
     throw new Error("unknown forum thread catalog");
   }
-  const valid: any = validateReplyShape({ text }, validateAttachmentShape);
+  const valid: ForumEntryShape | null = validateReplyShape({ text }, validateAttachmentShape);
   if (!valid) {
     throw new Error("invalid forum reply (text 1 byte - 256KB)");
   }
@@ -393,7 +423,8 @@ export function buildForumReplyData({
  * Authorship comes only from storageObject.account (chain-stamped); no
  * author fields are read.
  */
-export function decodeForumValue(storageObject: any): any {
+// Boundary: raw account_storage_object from the node; fields are checked below.
+export function decodeForumValue(storageObject: any) {
   if (!storageObject) {
     return null;
   }
@@ -410,7 +441,7 @@ export function decodeForumValue(storageObject: any): any {
     return null;
   }
   if (typeof catalog === "string" && /^forum-(general|announcements|trading|governance|dev)$/.test(catalog)) {
-    const valid: any = validateTopicShape(raw, validateAttachmentShape);
+    const valid: ForumEntryShape | null = validateTopicShape(raw, validateAttachmentShape);
     if (!valid) {
       return null;
     }
@@ -426,7 +457,7 @@ export function decodeForumValue(storageObject: any): any {
     };
   }
   if (isForumTopicCatalog(catalog)) {
-    const valid: any = validateReplyShape(raw, validateAttachmentShape);
+    const valid: ForumEntryShape | null = validateReplyShape(raw, validateAttachmentShape);
     if (!valid) {
       return null;
     }

@@ -1,8 +1,13 @@
 import { BigNumber } from "bignumber.js";
 import { blockchainFloat } from "@/lib/common.ts";
 
+interface TradingPair {
+  base: number;
+  quote: number;
+}
+
 // @lat: [[lib#Market math]]
-function limitByPrecision(value: any, p = 8): number {
+function limitByPrecision(value: number | string, p = 8): number {
   let valueString = value.toString();
   let splitString = valueString.split(".");
   if (
@@ -16,7 +21,7 @@ function limitByPrecision(value: any, p = 8): number {
 }
 
 // @lat: [[lib#Market math]]
-function toSats(amount: any, precision: any): number {
+function toSats(amount: number, precision: number): number {
   // Return the full integer amount in 'satoshis'
   // Round to prevent floating point math errors
   return Math.round(blockchainFloat(amount, precision));
@@ -29,12 +34,26 @@ function toSats(amount: any, precision: any): number {
  * quickly encounter JavaScript floating point errors for large numbers.
  */
 function evaluateTradingPair(
-  real: any,
-  base: any,
-  basePrecision: any,
-  quote: any,
-  quotePrecision: any
-): any {
+  real: number,
+  base: number,
+  basePrecision: number,
+  quote: number,
+  quotePrecision: number
+): TradingPair;
+function evaluateTradingPair(
+  real: unknown,
+  base: number,
+  basePrecision: number,
+  quote: number,
+  quotePrecision: number
+): TradingPair | undefined;
+function evaluateTradingPair(
+  real: unknown,
+  base: number,
+  basePrecision: number,
+  quote: number,
+  quotePrecision: number
+): TradingPair | undefined {
   if (real && typeof real === "number") {
     let baseSats = toSats(base, basePrecision);
     let quoteSats = toSats(quote, quotePrecision);
@@ -60,11 +79,11 @@ function evaluateTradingPair(
 
     real = limitByPrecision(real, basePrecision);
 
-    let frac = new BigNumber(real.toString()).toFraction();
+    let frac = new BigNumber((real as number).toString()).toFraction();
 
     return {
-      base: (frac[0] as any) * numRatio,
-      quote: (frac[1] as any) * denRatio,
+      base: (frac[0] as unknown as number) * numRatio,
+      quote: (frac[1] as unknown as number) * denRatio,
     };
   } else if (real === 0) {
     return {

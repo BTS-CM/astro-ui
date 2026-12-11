@@ -52,23 +52,29 @@ const IPFS_GATEWAYS = [
 const HEX_PATTERN = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
 
 // @lat: [[ui-components#Settings and theming components]]
-function isValidHex(value: any) {
+function isValidHex(value: string) {
   return HEX_PATTERN.test(value);
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function normalizeHex(value: any) {
+function normalizeHex(value: string): string | null {
   if (!value) return value;
   if (value.startsWith("#")) value = value.slice(1);
   if (value.length === 3) {
-    value = value.split("").map((c: any) => c + c).join("");
+    value = value.split("").map((c) => c + c).join("");
   }
   if (value.length !== 6) return null;
   return `#${value.toLowerCase()}`;
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function ColorField({ label, value, onChange }: any) {
+interface ColorFieldProps {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}
+
+function ColorField({ label, value, onChange }: ColorFieldProps) {
   const [draft, setDraft] = React.useState(value);
 
   React.useEffect(() => {
@@ -115,12 +121,18 @@ const VALUE_CHIP_TINT = {
 };
 
 // @lat: [[ui-components#Settings and theming components]]
-function ValueChip({ accent, wide, children }: any) {
+interface ValueChipProps {
+  accent: 1 | 2 | 3;
+  wide?: boolean;
+  children: React.ReactNode;
+}
+
+function ValueChip({ accent, wide, children }: ValueChipProps) {
   return (
     <span
       className={`text-right text-sm font-mono tabular-nums rounded-md border px-1.5 py-0.5 ${
         wide ? "w-12" : "w-10"
-      } ${(VALUE_CHIP_TINT as any)[accent] || VALUE_CHIP_TINT[1]}`}
+      } ${VALUE_CHIP_TINT[accent] || VALUE_CHIP_TINT[1]}`}
     >
       {children}
     </span>
@@ -128,10 +140,10 @@ function ValueChip({ accent, wide, children }: any) {
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function PaletteDots({ colors }: any) {
+function PaletteDots({ colors }: { colors: string[] }) {
   return (
     <span className="flex -space-x-1 shrink-0">
-      {colors.map((c: any, i: any) => (
+      {colors.map((c, i) => (
         <span
           key={i}
           className="h-3 w-3 rounded-full border border-black/30"
@@ -143,7 +155,13 @@ function PaletteDots({ colors }: any) {
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-function SettingRow({ label, description, children }: any) {  return (
+interface SettingRowProps {
+  label: React.ReactNode;
+  description?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+function SettingRow({ label, description, children }: SettingRowProps) {  return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4 items-start py-3 border-b border-border/60 last:border-b-0">
       <div className="sm:col-span-1">
         <Label className="text-sm font-medium text-foreground/70">{label}</Label>
@@ -294,11 +312,11 @@ export default function ConfigureVisuals() {
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border ">
                   {PALETTES.map((p) => {
-                    const pairs =
+                    const pairs: string[][] =
                       p.id === "custom"
                         ? [[customColor1, customColor2]]
-                        : (PRESET_PALETTES as any)[p.id] || [];
-                    const dots = pairs.slice(0, 3).map((pair: any) => pair[0]);
+                        : PRESET_PALETTES[p.id as keyof typeof PRESET_PALETTES] || [];
+                    const dots = pairs.slice(0, 3).map((pair) => pair[0]);
                     return (
                       <SelectItem key={p.id} value={p.id} className="text-foreground/70 focus:bg-accent focus:text-foreground">
                         <span className="flex items-center gap-2">
@@ -330,12 +348,12 @@ export default function ConfigureVisuals() {
                   <ColorField
                     label={t("Visuals:customColor1")}
                     value={customColor1}
-                    onChange={(v: any) => setVisualSetting("customColor1", v)}
+                    onChange={(v) => setVisualSetting("customColor1", v)}
                   />
                   <ColorField
                     label={t("Visuals:customColor2")}
                     value={customColor2}
-                    onChange={(v: any) => setVisualSetting("customColor2", v)}
+                    onChange={(v) => setVisualSetting("customColor2", v)}
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">

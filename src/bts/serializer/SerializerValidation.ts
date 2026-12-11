@@ -4,26 +4,29 @@ import ChainTypes from "../chain/ChainTypes.ts";
 var MAX_SAFE_INT = 9007199254740991;
 var MIN_SAFE_INT = -9007199254740991;
 
+/** A wire value accepted by the validators: nullish or a primitive. */
+type WireValue = string | number | bigint | null | undefined;
+
 /**
     Most validations are skipped and the value returned unchanged when an empty string, null, or undefined is encountered (except "required").
 
     Validations support a string format for dealing with large numbers.
 */
 var _my = {
-  is_empty: function (value: any): boolean {
+  is_empty: function (value: unknown): value is null | undefined {
     return value === null || value === undefined;
   },
 
-  required(value: any, field_name = ""): any {
+  required<T>(value: T, field_name = ""): T {
     if (this.is_empty(value)) {
       throw new Error(`value required ${field_name} ${value}`);
     }
     return value;
   },
-  require_array: function (
-    value: any,
-    instance_require?: (i: any) => void
-  ): any {
+  require_array: function <T extends unknown[]>(
+    value: T,
+    instance_require?: (i: T[number]) => void
+  ): T {
     if (!(value instanceof Array)) {
       throw new Error(`array required`);
     }
@@ -34,14 +37,14 @@ var _my = {
     }
     return value;
   },
-  require_long(value: any, field_name = ""): bigint {
+  require_long(value: unknown, field_name = ""): bigint {
     if (typeof value !== "bigint") {
       throw new Error(`Long value required ${field_name} ${value}`);
     }
     return value;
   },
 
-  string(value: any): any {
+  string(value: WireValue): WireValue {
     if (this.is_empty(value)) {
       return value;
     }
@@ -51,7 +54,7 @@ var _my = {
     return value;
   },
 
-  number(value: any, _field_name?: string): any {
+  number(value: WireValue, _field_name?: string): WireValue {
     if (this.is_empty(value)) {
       return value;
     }
@@ -61,51 +64,51 @@ var _my = {
     return value;
   },
 
-  whole_number(value: any, field_name = ""): any {
+  whole_number(value: WireValue, field_name = ""): WireValue {
     if (this.is_empty(value)) {
       return value;
     }
-    if (/\./.test(value)) {
+    if (/\./.test(value as string)) {
       throw new Error(`whole number required ${field_name} ${value}`);
     }
     return value;
   },
 
-  unsigned(value: any, field_name = ""): any {
+  unsigned(value: WireValue, field_name = ""): WireValue {
     if (this.is_empty(value)) {
       return value;
     }
-    if (/-/.test(value)) {
+    if (/-/.test(value as string)) {
       throw new Error(`unsigned required ${field_name} ${value}`);
     }
     return value;
   },
 
-  is_digits: function (value: any): boolean {
+  is_digits: function (value: WireValue): boolean {
     if ((typeof value as string) === "numeric") {
       return true;
     }
-    return /^[0-9]+$/.test(value);
+    return /^[0-9]+$/.test(value as string);
   },
 
-  to_number: function (value: any, field_name = ""): any {
+  to_number: function (value: WireValue, field_name = ""): number {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as number;
     }
     this.no_overflow53(value, field_name);
     var int_value = (() => {
       if (typeof value === "number") {
         return value;
       } else {
-        return parseInt(value);
+        return parseInt(value as string);
       }
     })();
     return int_value;
   },
 
-  to_long(value: any, field_name = "", unsigned = false): bigint {
+  to_long(value: WireValue, field_name = "", unsigned = false): bigint {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as bigint;
     }
     if (typeof value === "bigint") {
       return value;
@@ -125,9 +128,9 @@ var _my = {
     return long_value;
   },
 
-  to_string(value: any, field_name = ""): any {
+  to_string(value: WireValue, field_name = ""): string {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as string;
     }
     if (typeof value === "string") {
       return value;
@@ -142,17 +145,21 @@ var _my = {
     throw `unsupported type ${field_name}: (${typeof value}) ${value}`;
   },
 
-  require_test(regex: RegExp, value: any, field_name = ""): any {
+  require_test(regex: RegExp, value: WireValue, field_name = ""): WireValue {
     if (this.is_empty(value)) {
       return value;
     }
-    if (!regex.test(value)) {
+    if (!regex.test(value as string)) {
       throw new Error(`unmatched ${regex} ${field_name} ${value}`);
     }
     return value;
   },
 
-  require_match: function (regex: RegExp, value: any, field_name = ""): any {
+  require_match: function (
+    regex: RegExp,
+    value: string,
+    field_name = ""
+  ): RegExpMatchArray | string {
     if (this.is_empty(value)) {
       return value;
     }
@@ -163,18 +170,18 @@ var _my = {
     return match;
   },
 
-  require_object_id: function (value: any, field_name?: string): any {
+  require_object_id: function (value: string, field_name?: string): RegExpMatchArray | string {
     // @ts-expect-error pre-existing bug: `require_match` is not in scope here (see future_plans/latent-bugs.md)
     return require_match(/^([0-9]+)\.([0-9]+)\.([0-9]+)$/, value, field_name);
   },
 
   // Does not support over 53 bits
-  require_range(min: number, max: number, value: any, field_name = ""): any {
+  require_range(min: number, max: number, value: WireValue, field_name = ""): WireValue {
     if (this.is_empty(value)) {
       return value;
     }
     var number = this.to_number(value);
-    if (value < min || value > max) {
+    if ((value as number) < min || (value as number) > max) {
       throw new Error(`out of range ${value} ${field_name} ${value}`);
     }
     return value;
@@ -182,14 +189,14 @@ var _my = {
 
   require_object_type: function (
     reserved_spaces = 1,
-    type: any,
-    value: any,
+    type: string,
+    value: string,
     field_name = ""
-  ): any {
+  ): string {
     if (this.is_empty(value)) {
       return value;
     }
-    var object_type = (ChainTypes.object_type as any)[type];
+    var object_type = ChainTypes.object_type[type];
     if (!object_type) {
       throw new Error(`Unknown object type ${type} ${field_name} ${value}`);
     }
@@ -205,54 +212,70 @@ var _my = {
   },
 
   get_instance: function (
-    reserve_spaces: any,
-    type: any,
-    value: any,
+    reserve_spaces: number,
+    type: string,
+    value: string,
     field_name?: string
-  ): any {
+  ): number {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as number;
     }
     this.require_object_type(reserve_spaces, type, value, field_name);
     return this.to_number(value.split(".")[2]);
   },
 
-  require_relative_type: function (type: any, value: any, field_name?: string): any {
+  require_relative_type: function (
+    type: string,
+    value: string,
+    field_name?: string
+  ): string {
     this.require_object_type(0, type, value, field_name);
     return value;
   },
 
-  get_relative_instance: function (type: any, value: any, field_name?: string): any {
+  get_relative_instance: function (
+    type: string,
+    value: string,
+    field_name?: string
+  ): number {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as number;
     }
     this.require_object_type(0, type, value, field_name);
     return this.to_number(value.split(".")[2]);
   },
 
-  require_protocol_type: function (type: any, value: any, field_name?: string): any {
+  require_protocol_type: function (
+    type: string,
+    value: string,
+    field_name?: string
+  ): string {
     this.require_object_type(1, type, value, field_name);
     return value;
   },
 
-  get_protocol_instance: function (type: any, value: any, field_name?: string): any {
+  get_protocol_instance: function (
+    type: string,
+    value: string,
+    field_name?: string
+  ): number {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as number;
     }
     this.require_object_type(1, type, value, field_name);
     return this.to_number(value.split(".")[2]);
   },
 
-  get_protocol_type: function (value: any, field_name?: string): any {
+  get_protocol_type: function (value: string, field_name?: string): number {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as number;
     }
     this.require_object_id(value, field_name);
     var values = value.split(".");
     return this.to_number(values[1]);
   },
 
-  get_protocol_type_name(value: any, field_name?: string): any {
+  get_protocol_type_name(value: string, field_name?: string): string | number {
     if (this.is_empty(value)) {
       return value;
     }
@@ -260,30 +283,38 @@ var _my = {
     return Object.keys(ChainTypes.object_type)[type_id];
   },
 
-  require_implementation_type: function (type: any, value: any, field_name?: string): any {
+  require_implementation_type: function (
+    type: string,
+    value: string,
+    field_name?: string
+  ): string {
     this.require_object_type(2, type, value, field_name);
     return value;
   },
 
-  get_implementation_instance: function (type: any, value: any, field_name?: string): any {
+  get_implementation_instance: function (
+    type: string,
+    value: string,
+    field_name?: string
+  ): number {
     if (this.is_empty(value)) {
-      return value;
+      return value as unknown as number;
     }
     this.require_object_type(2, type, value, field_name);
     return this.to_number(value.split(".")[2]);
   },
 
   // signed / unsigned decimal
-  no_overflow53(value: any, field_name = ""): void {
+  no_overflow53(value: WireValue, field_name = ""): void {
     if (typeof value === "number") {
-      if ((value as any) > MAX_SAFE_INT || (value as any) < MIN_SAFE_INT) {
+      if (value > MAX_SAFE_INT || value < MIN_SAFE_INT) {
         throw new Error(`overflow ${field_name} ${value}`);
       }
       return;
     }
     if (typeof value === "string") {
       var int = parseInt(value);
-      if ((value as any) > MAX_SAFE_INT || (value as any) < MIN_SAFE_INT) {
+      if ((value as unknown as number) > MAX_SAFE_INT || (value as unknown as number) < MIN_SAFE_INT) {
         throw new Error(`overflow ${field_name} ${value}`);
       }
       return;
@@ -297,7 +328,7 @@ var _my = {
   },
 
   // signed / unsigned whole numbers only
-  no_overflow64(value: any, field_name = "", unsigned = false): void {
+  no_overflow64(value: WireValue, field_name = "", unsigned = false): void {
     if (typeof value === "bigint") {
       return;
     }

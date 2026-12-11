@@ -30,17 +30,26 @@ import { Button } from "@/components/ui/button.tsx";
 import { TrendingUp } from "lucide-react";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
-import { createTopMarketsStore } from "@/nanoeffects/TopMarkets.ts";
+import { createTopMarketsStore, type TopMarket } from "@/nanoeffects/TopMarkets.ts";
 import { $currentUser } from "@/stores/users.ts";
 import PoolDialogs from "@/components/Market/PoolDialogs.tsx";
 
+interface FeaturedMarket extends TopMarket {
+  "24h_volume": string | number;
+}
+
+type FeaturedProps = Pick<
+  React.ComponentProps<typeof PoolDialogs>,
+  "_assetsBTS" | "_assetsTEST" | "_poolsBTS" | "_poolsTEST"
+>;
+
 // @lat: [[ui-components#Trading and market components]]
-export default function Featured(properties: any & { length?: any; map?: any }) {
+export default function Featured(properties: FeaturedProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    () => true as unknown as ReturnType<typeof $currentUser.get>
   );
 
   const chain = usr && usr.chain ? usr.chain : "bitshares";
@@ -56,12 +65,12 @@ export default function Featured(properties: any & { length?: any; map?: any }) 
   const poolsBTS = _poolsBTS;
   const poolsTEST = _poolsTEST;
 
-  const [retrievedMarkets, setRetrievedMarkets] = useState<any>();
+  const [retrievedMarkets, setRetrievedMarkets] = useState<FeaturedMarket[]>();
   useEffect(() => {
     async function fetchTopMarkets() {
       if (!(usr && usr.chain)) return;
 
-      const marketsStore = createTopMarketsStore(usr.chain);
+      const marketsStore = createTopMarketsStore<FeaturedMarket[]>(usr.chain);
       marketsStore.subscribe(({ data, loading, error }) => {
         if (data && !error && !loading) {
           setRetrievedMarkets(data);
@@ -75,17 +84,17 @@ export default function Featured(properties: any & { length?: any; map?: any }) 
   const marketRows = useMemo(() => {
     if (!retrievedMarkets || !retrievedMarkets.length) return [];
 
-    const Row = ({ market }: any) => {
+    const Row = ({ market }: { market: FeaturedMarket }) => {
       const pairUnderscore = market.pair.replace("/", "_");
       const [assetA, assetB] = market.pair.split("/");
-      const assetAData = assets?.find?.((a: any) => a.symbol === assetA) || {
+      const assetAData = (assets?.find?.((a) => a.symbol === assetA) || {
         id: assetA,
         symbol: assetA,
-      };
-      const assetBData = assets?.find?.((a: any) => a.symbol === assetB) || {
+      }) as unknown as React.ComponentProps<typeof PoolDialogs>["assetAData"];
+      const assetBData = (assets?.find?.((a) => a.symbol === assetB) || {
         id: assetB,
         symbol: assetB,
-      };
+      }) as unknown as React.ComponentProps<typeof PoolDialogs>["assetBData"];
 
       return (
         <div className="col-span-1 border-b-2 py-2" key={pairUnderscore}>
@@ -144,7 +153,7 @@ export default function Featured(properties: any & { length?: any; map?: any }) 
       );
     };
 
-    return retrievedMarkets.map((market: any) => (
+    return retrievedMarkets.map((market) => (
       <Row key={market.pair} market={market} />
     ));
   }, [

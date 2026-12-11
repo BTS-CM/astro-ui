@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import { map } from "nanostores";
+import type { FetcherValue } from "@nanostores/query";
 import {
   createMarketCandleStore,
   createMarketHistoryBucketsStore,
@@ -22,9 +23,15 @@ export interface UseMarketCandlesOptions {
 
 const FALLBACK_BUCKETS = [60, 300, 900, 1800, 3600, 14400, 86400];
 
+/** Payload produced by the market candle fetcher (see MarketCandleHistory). */
+interface MarketCandleData {
+  candles: CandleDatum[];
+  buckets: number[];
+}
+
 // Inactive placeholder so the hook can unconditionally subscribe even when
 // params are missing (mirrors the previous null/empty return contract).
-const inactiveState = map({ loading: false as boolean });
+const inactiveState = map<FetcherValue<never>>({ loading: false as boolean });
 
 // @lat: [[data-layer#React hooks]]
 export function useMarketCandles(options: UseMarketCandlesOptions) {
@@ -59,7 +66,7 @@ export function useMarketCandles(options: UseMarketCandlesOptions) {
   // timer (nanoquery skips hidden tabs natively via focus gating).
   const candleStore = useMemo(() => {
     if (!paramsValid) return null;
-    return createMarketCandleStore(
+    return createMarketCandleStore<MarketCandleData, Error>(
       [chain, baseId as string, quoteId as string, bucketSeconds, basePrecision as number, quotePrecision as number, nodeKey],
       {
         dedupeTime: 5000,
@@ -74,7 +81,7 @@ export function useMarketCandles(options: UseMarketCandlesOptions) {
 
   const bucketsStore = useMemo(() => {
     if (!enabled || !chain) return null;
-    return createMarketHistoryBucketsStore([chain, nodeKey], {
+    return createMarketHistoryBucketsStore<number[], Error>([chain, nodeKey], {
       dedupeTime: 30000,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -87,25 +94,25 @@ export function useMarketCandles(options: UseMarketCandlesOptions) {
   const [historyAvailable, setHistoryAvailable] = useState(true);
 
   const candles: CandleDatum[] | null = paramsValid
-    ? ((candleState as any).data?.candles ?? null)
+    ? (candleState.data?.candles ?? null)
     : null;
-  const fetchedBuckets: number[] | undefined = (candleState as any).data?.buckets;
+  const fetchedBuckets: number[] | undefined = candleState.data?.buckets;
   const buckets: number[] =
     (fetchedBuckets && fetchedBuckets.length
       ? fetchedBuckets
-      : (bucketState as any).data) ?? FALLBACK_BUCKETS;
-  const loading = paramsValid ? !!((candleState as any).loading) : false;
-  const error = paramsValid ? (candleState as any).error ?? null : null;
+      : bucketState.data) ?? FALLBACK_BUCKETS;
+  const loading = paramsValid ? !!(candleState.loading) : false;
+  const error = paramsValid ? candleState.error ?? null : null;
 
   // Track freshness + history availability from store transitions.
   useEffect(() => {
-    if ((candleState as any).data) {
+    if (candleState.data) {
       setLastFetchAt(Date.now());
       setHistoryAvailable(true);
     }
-  }, [(candleState as any).data]);
+  }, [candleState.data]);
   useEffect(() => {
-    const e = (candleState as any).error;
+    const e = candleState.error;
     if (e) {
       // Distinguish history-disabled node: keep prior candles but flag unavailable
       if (
@@ -116,13 +123,13 @@ export function useMarketCandles(options: UseMarketCandlesOptions) {
       }
       setLastFetchAt(Date.now());
     }
-  }, [(candleState as any).error]);
+  }, [candleState.error]);
 
   // Live subscription resync: when market pushes, revalidate debounced 800ms.
   // This mirrors bitshares-ui MarketsActions subscription batch
   // (subscribe_to_market -> 500ms then re-fetch windows). nanoquery's
   // dedupeTime coalesces the herd across mounts.
-  const debounceRef = useRef<any>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (liveTick == null || liveTick === 0) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);

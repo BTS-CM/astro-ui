@@ -49,7 +49,8 @@ class Manager {
     chain = "bitshares",
   }: ManagerOpts) {
     const chainNodeList: { url: string }[] =
-      (chains as any)[chain]?.nodeList || [];
+      (chains as Record<string, { nodeList: { url: string }[] } | undefined>)[chain]
+        ?.nodeList || [];
 
     // Start from the config node list; allow explicit override.
     const all = chainNodeList.map((n) => n.url);
@@ -73,8 +74,11 @@ class Manager {
     return Apis.close();
   }
 
-  logFailure = (method: string, url: string, err: any) => {
-    let message = err && err.message ? err.message : "";
+  logFailure = (method: string, url: string, err: unknown) => {
+    let message =
+      err && (err as { message?: string }).message
+        ? (err as { message?: string }).message
+        : "";
     console.error(
       method,
       "Failed to connect to " +
@@ -100,7 +104,7 @@ class Manager {
       // returns the (idempotent) init promise. Passing `url` again lets the
       // idempotent guard in ApiInstances match and reuse the live socket
       // instead of opening a `ChainWebSocket(undefined)`.
-      let res = await (Apis as any)
+      let res = await Apis
         .instance(
           url,
           connect,
@@ -124,9 +128,9 @@ class Manager {
     connect = true,
     url: string = this.url as string,
     index = 0,
-    resolve: ((value: any) => void) | null = null,
-    reject: ((reason: any) => void) | null = null
-  ): Promise<any> => {
+    resolve: ((value: unknown) => void) | null = null,
+    reject: ((reason?: unknown) => void) | null = null
+  ): Promise<unknown> => {
     if (index >= this.urls.length)
       return reject
         ? reject(
@@ -163,9 +167,9 @@ class Manager {
   checkConnections = async (
     rpc_user = "",
     rpc_password = "",
-    resolve?: (value: any) => void,
-    reject?: (reason: any) => void
-  ): Promise<any> => {
+    resolve?: (value: unknown) => void,
+    reject?: (reason?: unknown) => void
+  ): Promise<unknown> => {
     let connectionStartTimes: { [url: string]: number } = {};
 
     let fullList = this.urls.concat(this.url as string);
@@ -198,13 +202,13 @@ class Manager {
       let res = await Promise.all(connectionPromises);
 
       let final = res
-        .filter((a) => !!a)
+        .filter((a): a is { [url: string]: number } => !!a)
         .sort((a, b) => {
           return Object.values(a)[0] - Object.values(b)[0];
         })
         .reduce((f, a) => {
           let key = Object.keys(a)[0];
-          f[key] = (a as any)[key];
+          f[key] = a[key];
           return f;
         }, {} as { [url: string]: number });
 

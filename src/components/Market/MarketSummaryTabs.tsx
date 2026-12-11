@@ -10,8 +10,67 @@ import MarketTradeContents from "./Contents/MarketTradeContents";
 import MyOpenOrders from "./Contents/MyOpenOrders";
 import MyCompletedTrades from "./Contents/MyCompletedTrades";
 
+import type { Asset, AssetAmount, LimitOrder, Price } from "@/types/chain";
+
+/**
+ * A `LimitOrder` as consumed by the market summaries: the node encodes
+ * 64-bit amounts as strings, but every value here is used numerically.
+ */
+interface MarketOrderRow extends LimitOrder {
+  for_sale: number;
+  sell_price: {
+    base: { amount: number; asset_id: string };
+    quote: { amount: number; asset_id: string };
+  };
+}
+
+/** One `get_trade_history` row (core's `market_trade`), as reshaped by the data layer. */
+interface MarketTradeRow {
+  date: string;
+  price: string;
+  amount: string;
+  value: string;
+  type: string;
+}
+
+/** `fill_order` operation payload from the account history feed. */
+interface FillOrderOperation {
+  pays: AssetAmount;
+  receives: AssetAmount;
+  fill_price: Price;
+  [key: string]: unknown;
+}
+
+/** One account-history entry wrapping a `fill_order`. */
+interface AccountHistoryRow {
+  op: [number, FillOrderOperation];
+  block_time: string;
+  [key: string]: unknown;
+}
+
+/** Session user as stored in `$currentUser`. */
+interface MarketUser {
+  username: string;
+  id: string;
+  chain: string;
+  referrer: string;
+}
+
+interface MarketSummaryTabsProps {
+  activeLimitCard: string;
+  assetAData: Asset;
+  assetBData: Asset;
+  usr: MarketUser;
+  marketItr: number;
+  setMarketItr: React.Dispatch<React.SetStateAction<number>>;
+  usrLimitOrders: MarketOrderRow[] | null;
+  usrHistory: AccountHistoryRow[] | null;
+  publicMarketHistory: MarketTradeRow[] | null;
+  _resetMarketData: () => void;
+}
+
 // @lat: [[ui-components#Market detail components]]
-export default function MarketSummaryTabs(properties: any) {
+export default function MarketSummaryTabs(properties: MarketSummaryTabsProps) {
   const {
     activeLimitCard,
     assetAData,

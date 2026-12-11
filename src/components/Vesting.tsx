@@ -6,8 +6,69 @@ import React, {
   useCallback,
 } from "react";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+import type { TFunction } from "i18next";
+import type { VestingBalance } from "@/types/chain";
+// react-window v2 dropped the v1-style `height`/`width` props and types rows
+// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
+// the prop type locally while keeping the runtime `List` untouched.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
+
+/** Asset summary entry from the `allAssets` content collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  [key: string]: unknown;
+}
+
+/** Fields of the cashback vesting policy object. */
+interface VestingPolicyFields {
+  vesting_seconds: number;
+  start_claim: string;
+  coin_seconds_earned: number;
+  coin_seconds_earned_last_update: string;
+}
+
+/**
+ * A vesting balance plus the fields the node actually returns. The shared
+ * `VestingBalance` type models `policy` as an object, but it arrives as a
+ * `[type, policy]` tuple.
+ */
+interface VestingBalanceEntry extends VestingBalance {
+  balance_type: string;
+  policy: [unknown, VestingPolicyFields] & Record<string, unknown>;
+}
+
+/** Selected vesting balance awaiting a withdraw deep link. */
+interface ChosenVestingBalance {
+  res: VestingBalanceEntry;
+  readableBalance: string;
+}
+
+interface VestingRowProps {
+  chosenVestingData: VestingBalanceEntry[];
+  assets: AssetSummary[];
+  t: TFunction;
+  onClaim: (res: VestingBalanceEntry, readableBalance: string) => void;
+}
+
+interface VestingProps {
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
 import { useStore } from "@nanostores/react";
 
 import { useTranslation } from "react-i18next";
@@ -46,7 +107,7 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import { Coins, PiggyBank, TrendingUp, Clock, Calendar as Cal, ArrowUpCircle, Hourglass } from "lucide-react";
 
 // @lat: [[ui-components#Account and wallet components]]
-function hoursTillExpiration(expirationTime: any) {
+function hoursTillExpiration(expirationTime: string | number | Date) {
   var expirationDate = new Date(expirationTime);
   var currentDate = new Date();
   var difference = expirationDate.getTime() - currentDate.getTime();
@@ -55,16 +116,16 @@ function hoursTillExpiration(expirationTime: any) {
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-function VestingRow({ index, style, chosenVestingData, assets, t, onClaim }: any) {
+function VestingRow({ index, style, chosenVestingData, assets, t, onClaim }: RowComponentProps<VestingRowProps>) {
   let res = chosenVestingData[index];
-  const foundAsset = assets.find((x: any) => x.id === res.balance.asset_id);
+  const foundAsset = assets.find((x) => x.id === res.balance.asset_id);
 
   if (!res || !foundAsset) {
     return null;
   }
 
   const readableBalance = ` ${humanReadableFloat(
-    res.balance.amount,
+    res.balance.amount as number,
     foundAsset.precision
   )} ${foundAsset.symbol}`;
 
@@ -145,17 +206,19 @@ function VestingRow({ index, style, chosenVestingData, assets, t, onClaim }: any
 const MemoVestingRow = React.memo(VestingRow);
 
 // @lat: [[ui-components#Account and wallet components]]
-export default function Vesting(properties: any) {
+export default function Vesting(properties: VestingProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const [showDialog, setShowDialog] = useState(false);
-  const [chosenVestingBalance, setChosenVestingBalance] = useState<any>(null);
+  const [chosenVestingBalance, setChosenVestingBalance] =
+    useState<ChosenVestingBalance | null>(null);
 
   const [vestingType, setVestingType] = useState("cashback");
 
@@ -181,7 +244,7 @@ export default function Vesting(properties: any) {
     if (!usr || !usr.chain || !usr.id || !currentNodeUrl) {
       return;
     }
-    return createVestingBalanceStore([
+    return createVestingBalanceStore<VestingBalance[]>([
       usr.chain,
       usr.id,
       currentNodeUrl || "",
@@ -192,19 +255,24 @@ export default function Vesting(properties: any) {
     data: vestingData,
     loading: vestingLoading,
     error: vestingError,
-  } = useStore(vestingStore as any);
+  } = useStore(vestingStore!);
 
   const chosenVestingData = useMemo(() => {
     if (!vestingData || !vestingData.length) {
       return [];
     }
-    return vestingData.filter((x: any) => x.balance_type === vestingType);
+    return vestingData.filter(
+      (x) => x.balance_type === vestingType
+    ) as VestingBalanceEntry[];
   }, [vestingData, vestingType]);
 
-  const handleVestingClaim = useCallback((res: any, readableBalance: any) => {
-    setChosenVestingBalance({ res, readableBalance });
-    setShowDialog(true);
-  }, []);
+  const handleVestingClaim = useCallback(
+    (res: VestingBalanceEntry, readableBalance: string) => {
+      setChosenVestingBalance({ res, readableBalance });
+      setShowDialog(true);
+    },
+    []
+  );
 
   const vestingRowProps = useMemo(() => ({ chosenVestingData, assets, t, onClaim: handleVestingClaim }), [chosenVestingData, assets, t, handleVestingClaim]);
 
@@ -267,7 +335,7 @@ export default function Vesting(properties: any) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
             <Button
               onClick={() => setVestingType("cashback")}
-              variant={vestingType === "cashback" ? ("default" as const) : "outline"}
+              variant={vestingType === "cashback" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
               className={
                 vestingType === "cashback"
                   ? "rounded-2xl border border-[hsl(var(--accent-1)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.07)] to-[hsl(var(--accent-1)/0.02)] text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.5)] h-auto py-3"
@@ -278,13 +346,13 @@ export default function Vesting(properties: any) {
               {t("Vesting:cashback")}
               {vestingData && vestingData.length ? (
                 <span className="ml-1 font-mono text-[11px] opacity-80">
-                  ({vestingData.filter((x: any) => x.balance_type === "cashback").length})
+                  ({vestingData.filter((x) => x.balance_type === "cashback").length})
                 </span>
               ) : null}
             </Button>
             <Button
               onClick={() => setVestingType("market_fee_sharing")}
-              variant={vestingType === "market_fee_sharing" ? ("default" as const) : "outline"}
+              variant={vestingType === "market_fee_sharing" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
               className={
                 vestingType === "market_fee_sharing"
                   ? "rounded-2xl border border-[hsl(var(--accent-2)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-2)/0.07)] to-[hsl(var(--accent-2)/0.02)] text-[hsl(var(--accent-2-fg))] hover:border-[hsl(var(--accent-2)/0.5)] h-auto py-3"
@@ -295,7 +363,7 @@ export default function Vesting(properties: any) {
               {t("Vesting:market_fees")}
               {vestingData && vestingData.length ? (
                 <span className="ml-1 font-mono text-[11px] opacity-80">
-                  ({vestingData.filter((x: any) => x.balance_type === "market_fee_sharing").length})
+                  ({vestingData.filter((x) => x.balance_type === "market_fee_sharing").length})
                 </span>
               ) : null}
             </Button>
@@ -347,17 +415,17 @@ export default function Vesting(properties: any) {
           usrChain={usr.chain}
           userID={usr.id}
           dismissCallback={setShowDialog}
-          key={`deeplink-dialog-${chosenVestingBalance.res.id}`}
+          key={`deeplink-dialog-${chosenVestingBalance!.res.id}`}
           headerText={t("Vesting:dialogContent.header", {
-            readable: chosenVestingBalance.readableBalance,
+            readable: chosenVestingBalance!.readableBalance,
           })}
           trxJSON={[
             {
-              vesting_balance: chosenVestingBalance.res.id,
+              vesting_balance: chosenVestingBalance!.res.id,
               owner: usr.id,
               amount: {
-                amount: chosenVestingBalance.res.balance.amount,
-                asset_id: chosenVestingBalance.res.balance.asset_id,
+                amount: chosenVestingBalance!.res.balance.amount,
+                asset_id: chosenVestingBalance!.res.balance.asset_id,
               },
             },
           ]}

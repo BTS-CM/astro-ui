@@ -1,9 +1,13 @@
 import PublicKey from "../ecc/PublicKey.ts";
-
+import type ByteBuffer from "./ByteBuffer.ts";
 
 // @lat: [[bts-serializer#Support modules]]
 class FastParser {
-  static fixed_data(b: any, len: number, buffer?: any): any {
+  static fixed_data(
+    b: ByteBuffer | false | null | undefined,
+    len: number,
+    buffer?: Buffer | null
+  ): Buffer | undefined {
     if (!b) {
       return;
     }
@@ -20,7 +24,10 @@ class FastParser {
     }
   }
 
-  static public_key(b: any, public_key?: PublicKey | null): any {
+  static public_key(
+    b: ByteBuffer | false | null | undefined,
+    public_key?: PublicKey | null
+  ): PublicKey | undefined {
     if (!b) {
       return;
     }
@@ -29,12 +36,15 @@ class FastParser {
       b.append(buffer.toString("binary"), "binary");
       return;
     } else {
-      buffer = FastParser.fixed_data(b, 33);
+      buffer = FastParser.fixed_data(b, 33) as Buffer;
       return PublicKey.fromBuffer(buffer);
     }
   }
 
-  static ripemd160(b: any, ripemd160?: any): any {
+  static ripemd160(
+    b: ByteBuffer | false | null | undefined,
+    ripemd160?: Buffer | null
+  ): Buffer | undefined {
     if (!b) {
       return;
     }
@@ -46,13 +56,16 @@ class FastParser {
     }
   }
 
-  static time_point_sec(b: any, epoch?: number): any {
+  static time_point_sec(
+    b: ByteBuffer | false | null | undefined,
+    epoch?: number
+  ): Date | undefined {
     if (epoch) {
       epoch = Math.ceil(epoch / 1000);
-      b.writeInt32(epoch);
+      (b as ByteBuffer).writeInt32(epoch);
       return;
     } else {
-      epoch = b.readInt32(); // fc::time_point_sec
+      epoch = (b as ByteBuffer).readInt32(); // fc::time_point_sec
       return new Date((epoch as number) * 1000);
     }
   }

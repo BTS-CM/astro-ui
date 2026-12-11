@@ -9,8 +9,20 @@ import React, {
 } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: any = List;
+import type { ListProps, RowComponentProps } from "react-window";
+// react-window v2 dropped the v1-style height/width props; they are still
+// forwarded to the root element at runtime, so widen the prop type locally.
+type LegacyListProps<RowProps extends object> = Omit<
+  ListProps<RowProps>,
+  "rowComponent"
+> & {
+  height?: number | string;
+  width?: number | string;
+  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
+};
+const ListAny = List as <RowProps extends object>(
+  props: LegacyListProps<RowProps>
+) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -73,7 +85,9 @@ import {
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { createPoolAssetStore } from "@/nanoeffects/Assets.ts";
+import type { Asset, AssetBitassetData, AssetDynamicData, AssetAmount, ChainObject } from "@/types/chain";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
+import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { useChainObjectsLive, useAccountBalancesLive } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 
@@ -130,15 +144,101 @@ import {
   ArrowDownUp,
 } from "lucide-react";
 
+/** Asset summary entry from the asset snapshot collection. */
+interface AssetSummary {
+  id: string;
+  symbol: string;
+  precision: number;
+  issuer: string;
+}
+
+/** Compressed market-search entry (`marketData` content collection). */
+interface MarketSearchAsset {
+  id: string;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/** Fee-schedule entry (`fees` content collection). */
+interface FeeScheduleEntry {
+  id: number;
+  data?: Record<string, number>;
+}
+
+/** Pool row from the pools content collection (plus display fields). */
+interface PoolEntry {
+  id: string;
+  asset_a_id: string;
+  asset_a_symbol: string;
+  asset_b_id: string;
+  asset_b_symbol: string;
+  share_asset_symbol: string;
+  share_asset_id: string;
+  share_asset?: string;
+  balance_a: string | number;
+  balance_b: string | number;
+  taker_fee_percent: number;
+  withdrawal_fee_percent: number;
+  asset_a_precision?: number;
+  asset_b_precision?: number;
+  readable_balance_a?: string;
+  readable_balance_b?: string;
+  share_asset_details?: Asset;
+  [key: string]: unknown;
+}
+
+/** Payload resolved by `createPoolAssetStore` (mirrors the nanoeffect's shape). */
+interface PoolAssetResult {
+  foundPool: PoolEntry;
+  poolAsset: Asset | undefined;
+  assetA: ChainObject | undefined;
+  assetB: ChainObject | undefined;
+  assetADetails: ChainObject | undefined;
+  assetBDetails: ChainObject | undefined;
+  foundPoolDetails: ChainObject | undefined;
+  bitassetA?: ChainObject;
+  bitassetB?: ChainObject;
+}
+
+/** Fields registered in this form. */
+interface PoolStakeFormValues {
+  account: string;
+  assetA: string;
+  assetB: string;
+  stakeA: number | string;
+  stakeB: number | string;
+  withdrawalAmount: string;
+}
+
+type CurrentUser = ReturnType<typeof $currentUser.get>;
+type MarketBitassetData = React.ComponentProps<typeof MarketAssetCard>["bitassetData"];
+/** The pool list row shares no props with the list itself. */
+type PoolRowProps = object;
+
+interface PoolStakeProps {
+  _marketSearchBTS: MarketSearchAsset[];
+  _marketSearchTEST: MarketSearchAsset[];
+  _assetsBTS: AssetSummary[];
+  _assetsTEST: AssetSummary[];
+  _poolsBTS: PoolEntry[];
+  _poolsTEST: PoolEntry[];
+  _globalParamsBTS: FeeScheduleEntry[];
+  _globalParamsTEST: FeeScheduleEntry[];
+  /** Declared for call-site compatibility; not read here. */
+  symbol?: unknown;
+  id?: unknown;
+  precision?: unknown;
+}
+
 // @lat: [[ui-components#DeFi components]]
-export default function PoolStake(properties: any & { symbol?: any; id?: any; precision?: any }) {
+export default function PoolStake(properties: PoolStakeProps) {
   const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const form = useForm({
+  const form = useForm<PoolStakeFormValues>({
     defaultValues: {
       account: "",
     },
-    // The form uses ad-hoc fields beyond `account`; keep them untyped
-  }) as any;
+  });
   const currentNodeUrl = useStore($currentNodeUrl);
 
   const [pool, setPool] = useState(""); // dropdown selected pool
@@ -146,12 +246,13 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as any,
+    // Pre-existing quirk: the server snapshot returns `true`, not a user.
+    () => true as unknown as CurrentUser,
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as any,
+    () => true as unknown as ReturnType<typeof $blockList.get>,
   );
 
   const {
@@ -183,7 +284,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
       return _assetsTEST;
     }
 
-    const relevantAssets = _assetsBTS.filter((asset: any) => {
+    const relevantAssets = _assetsBTS.filter((asset) => {
       return !blocklist.users.includes(
         toHex(sha256(utf8ToBytes(asset.issuer))),
       );
@@ -201,9 +302,9 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
       return _poolsTEST;
     }
 
-    const relevantPools = _poolsBTS.filter((pool: any) => {
+    const relevantPools = _poolsBTS.filter((pool) => {
       const poolShareAsset = assets.find(
-        (asset: any) => asset.id === pool.share_asset_id,
+        (asset) => asset.id === pool.share_asset_id,
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
@@ -228,27 +329,27 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
     return [];
   }, [_globalParamsBTS, _globalParamsTEST, _chain]);
 
-  const [fee, setFee] = useState<any>(); // staking deposit fee
+  const [fee, setFee] = useState<number>(); // staking deposit fee
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 61);
+      const foundFee = globalParams.find((x) => x.id === 61);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setFee(finalFee);
     }
   }, [globalParams]);
 
-  const [unstakeFee, setUnstakeFee] = useState<any>(); // staking withdraw fee
+  const [unstakeFee, setUnstakeFee] = useState<number>(); // staking withdraw fee
   useEffect(() => {
     if (globalParams && globalParams.length) {
-      const foundFee = globalParams.find((x: any) => x.id === 62);
+      const foundFee = globalParams.find((x) => x.id === 62);
       const finalFee = humanReadableFloat(foundFee?.data?.fee ?? 0, 5);
       setUnstakeFee(finalFee);
     }
   }, [globalParams]);
 
   // State for the symbols of selected assets
-  const [selectedAssetASymbol, setSelectedAssetASymbol] = useState<any>(); // Asset User wants to SELL
-  const [selectedAssetBSymbol, setSelectedAssetBSymbol] = useState<any>(); // Asset User wants to BUY
+  const [selectedAssetASymbol, setSelectedAssetASymbol] = useState<string>(); // Asset User wants to SELL
+  const [selectedAssetBSymbol, setSelectedAssetBSymbol] = useState<string>(); // Asset User wants to BUY
   // Controlled open state for dropdown menus so we can close them on selection
   const [sendMenuOpen, setSendMenuOpen] = useState(false);
   const [receiveMenuOpen, setReceiveMenuOpen] = useState(false);
@@ -256,7 +357,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   // Memoized list of unique asset symbols available in pools
   const poolAssets = useMemo(() => {
     if (pools && pools.length) {
-      const allSymbols = pools.flatMap((pool: any) => [
+      const allSymbols = pools.flatMap((pool) => [
         pool.asset_a_symbol,
         pool.asset_b_symbol,
       ]);
@@ -269,7 +370,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   const possiblePools = useMemo(() => {
     if (selectedAssetASymbol && pools && pools.length) {
       return pools.filter(
-        (x: any) =>
+        (x) =>
           x.asset_a_symbol === selectedAssetASymbol ||
           x.asset_b_symbol === selectedAssetASymbol,
       );
@@ -282,7 +383,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
     if (possiblePools && possiblePools.length) {
       return [
         ...new Set(
-          possiblePools.map((x: any) =>
+          possiblePools.map((x) =>
             x.asset_a_symbol === selectedAssetASymbol
               ? x.asset_b_symbol
               : x.asset_a_symbol,
@@ -294,13 +395,13 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   }, [possiblePools, selectedAssetASymbol]);
 
   // Memoized list of pools matching the selected pair (A and B)
-  const [finalPools, setFinalPools] = useState<any[]>([]);
+  const [finalPools, setFinalPools] = useState<PoolEntry[]>([]);
   useEffect(() => {
     if (!_chain || !pools || pools.length === 0) return;
 
     if (selectedAssetASymbol && selectedAssetBSymbol) {
       let relevantPools = pools.filter(
-        (x: any) =>
+        (x) =>
           (x.asset_a_symbol === selectedAssetASymbol &&
             x.asset_b_symbol === selectedAssetBSymbol) ||
           (x.asset_a_symbol === selectedAssetBSymbol &&
@@ -309,7 +410,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
 
       if (relevantPools && relevantPools.length) {
         // If a pool is already selected and it's still valid, keep it. Otherwise, select the first one.
-        const currentPoolIsValid = relevantPools.some((p: any) => p.id === pool);
+        const currentPoolIsValid = relevantPools.some((p) => p.id === pool);
         if (!currentPoolIsValid) {
           setPool(relevantPools[0].id);
         }
@@ -351,7 +452,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
           return;
         }
 
-        const poolIds = pools && pools.length ? pools.map((x: any) => x.id) : [];
+        const poolIds = pools && pools.length ? pools.map((x) => x.id) : [];
         if (!poolIds.includes(poolParameter)) {
           console.log("Replacing unknown pool with first pool in list");
           setPool("1.19.0");
@@ -359,7 +460,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
         }
 
         setPool(poolParameter);
-        const foundPoolByURL = pools.find((p: any) => p.id === poolParameter);
+        const foundPoolByURL = pools.find((p) => p.id === poolParameter);
         if (foundPoolByURL) {
           setSelectedAssetASymbol(foundPoolByURL.asset_a_symbol);
           setSelectedAssetBSymbol(foundPoolByURL.asset_b_symbol);
@@ -372,23 +473,24 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
     }
   }, [pools]);
 
-  const [foundPool, setFoundPool] = useState<any>();
-  const [foundPoolDetails, setFoundPoolDetails] = useState<any>();
-  const [poolShareDetails, setPoolShareDetails] = useState<any>(null);
+  const [foundPool, setFoundPool] = useState<PoolEntry | null>();
+  const [foundPoolDetails, setFoundPoolDetails] = useState<AssetDynamicData>();
+  const [poolShareDetails, setPoolShareDetails] = useState<AssetDynamicData | null>(null);
 
-  const [assetA, setAssetA] = useState<any>("");
-  const [assetB, setAssetB] = useState<any>("");
+  // Initial runtime value is "" (falsy sentinel); typed as the asset it will hold.
+  const [assetA, setAssetA] = useState<Asset>("" as unknown as Asset);
+  const [assetB, setAssetB] = useState<Asset>("" as unknown as Asset);
 
-  const [assetADetails, setAssetADetails] = useState<any>(null);
-  const [assetBDetails, setAssetBDetails] = useState<any>(null);
+  const [assetADetails, setAssetADetails] = useState<AssetDynamicData | null>(null);
+  const [assetBDetails, setAssetBDetails] = useState<AssetDynamicData | null>(null);
 
-  const [aBitassetData, setABitassetData] = useState<any>(null);
-  const [bBitassetData, setBBitassetData] = useState<any>(null);
+  const [aBitassetData, setABitassetData] = useState<MarketBitassetData>(null);
+  const [bBitassetData, setBBitassetData] = useState<MarketBitassetData>(null);
 
   useEffect(() => {
     // Setting various react states as the user interacts with the form
     if (usr && usr.chain && pools && assets && pool) {
-      const poolStore = createPoolAssetStore([
+      const poolStore = createPoolAssetStore<PoolAssetResult>([
         usr.chain,
         JSON.stringify(pools),
         JSON.stringify(assets),
@@ -396,7 +498,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
       ]);
 
       try {
-        poolStore.subscribe(({data, error, loading}: any) => {
+        poolStore.subscribe(({data, error, loading}) => {
           if (error) {
             console.log({ error, location: "poolStore.subscribe" });
           }
@@ -406,35 +508,35 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
             const assetDataB = data.assetB;
 
             setFoundPool(poolData);
-            setPoolShareDetails(data.poolAsset);
+            setPoolShareDetails(data.poolAsset as unknown as AssetDynamicData);
 
             if (assetDataA && assetDataB && poolData) {
               if (assetDataA.symbol === selectedAssetASymbol) {
-                setAssetA(assetDataA);
-                setAssetB(assetDataB);
-                setAssetADetails(data.assetADetails);
-                setAssetBDetails(data.assetBDetails);
-                if (data.bitassetA) setABitassetData(data.bitassetA);
-                if (data.bitassetB) setBBitassetData(data.bitassetB);
+                setAssetA(assetDataA as Asset);
+                setAssetB(assetDataB as Asset);
+                setAssetADetails(data.assetADetails as unknown as AssetDynamicData);
+                setAssetBDetails(data.assetBDetails as unknown as AssetDynamicData);
+                if (data.bitassetA) setABitassetData(data.bitassetA as MarketBitassetData);
+                if (data.bitassetB) setBBitassetData(data.bitassetB as MarketBitassetData);
               } else if (assetDataB.symbol === selectedAssetASymbol) {
-                setAssetA(assetDataB);
-                setAssetB(assetDataA);
-                setAssetADetails(data.assetBDetails);
-                setAssetBDetails(data.assetADetails);
-                if (data.bitassetB) setABitassetData(data.bitassetB);
-                if (data.bitassetA) setBBitassetData(data.bitassetA);
+                setAssetA(assetDataB as Asset);
+                setAssetB(assetDataA as Asset);
+                setAssetADetails(data.assetBDetails as unknown as AssetDynamicData);
+                setAssetBDetails(data.assetADetails as unknown as AssetDynamicData);
+                if (data.bitassetB) setABitassetData(data.bitassetB as MarketBitassetData);
+                if (data.bitassetA) setBBitassetData(data.bitassetA as MarketBitassetData);
               } else {
                 // Fallback if symbols don't match (e.g. initial load or URL param)
-                setAssetA(assetDataA);
-                setAssetB(assetDataB);
-                setAssetADetails(data.assetADetails);
-                setAssetBDetails(data.assetBDetails);
-                if (data.bitassetA) setABitassetData(data.bitassetA);
-                if (data.bitassetB) setBBitassetData(data.bitassetB);
+                setAssetA(assetDataA as Asset);
+                setAssetB(assetDataB as Asset);
+                setAssetADetails(data.assetADetails as unknown as AssetDynamicData);
+                setAssetBDetails(data.assetBDetails as unknown as AssetDynamicData);
+                if (data.bitassetA) setABitassetData(data.bitassetA as MarketBitassetData);
+                if (data.bitassetB) setBBitassetData(data.bitassetB as MarketBitassetData);
               }
             }
 
-            setFoundPoolDetails(data.foundPoolDetails);
+            setFoundPoolDetails(data.foundPoolDetails as unknown as AssetDynamicData);
           }
         });
       } catch (error) {
@@ -443,7 +545,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
     }
   }, [usr, pool, pools, assets, selectedAssetASymbol, selectedAssetBSymbol]);
 
-  const [usrBalances, setUsrBalances] = useState<any>();
+  const [usrBalances, setUsrBalances] = useState<AssetAmount[]>();
   useEffect(() => {
     async function fetchUsrBalances() {
       if (!(usr && usr.id && assetA && assetB)) {
@@ -451,16 +553,16 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
         return;
       }
 
-      const userBalancesStore = createUserBalancesStore([
+      const userBalancesStore = createUserBalancesStore<AccountBalanceAmount[]>([
         usr.chain,
         usr.id,
         currentNodeUrl || "",
       ]);
 
-      userBalancesStore.subscribe(({data, error, loading}: any) => {
+      userBalancesStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          const filteredData = data.filter((balance: any) =>
-            assets.find((x: any) => x.id === balance.asset_id),
+          const filteredData = data.filter((balance) =>
+            assets.find((x) => x.id === balance.asset_id),
           );
           setUsrBalances(filteredData);
         }
@@ -480,8 +582,8 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   useEffect(() => {
     if (liveStakePool.objects && pool && liveStakePool.objects[pool]) {
       const live = liveStakePool.objects[pool];
-      setFoundPool((prev: any) => (prev ? { ...prev, ...live } : prev));
-      setFoundPoolDetails((prev: any) =>
+      setFoundPool((prev) => (prev ? { ...prev, ...live } : prev));
+      setFoundPoolDetails((prev) =>
         prev && live.dynamic_asset_data_id
           ? prev
           : prev
@@ -499,10 +601,10 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   useEffect(() => {
     if (liveStakeBalances.balances && assets.length) {
       const filteredData = liveStakeBalances.balances.filter((balance) =>
-        assets.find((x: any) => x.id === balance.asset_id),
+        assets.find((x) => x.id === balance.asset_id),
       );
       if (filteredData.length) {
-        setUsrBalances(filteredData);
+        setUsrBalances(filteredData as unknown as AssetAmount[]);
       }
     }
   }, [liveStakeBalances.balances, assets]);
@@ -573,9 +675,9 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   }, [foundPool, isStakeSwapped, poolSides]);
 
   const getUserHumanBalance = useCallback(
-    (asset: any) => {
+    (asset: Asset) => {
       if (!asset || !asset.id || !usrBalances) return 0;
-      const found = usrBalances.find((x: any) => x.asset_id === asset.id);
+      const found = usrBalances.find((x) => x.asset_id === asset.id);
       if (!found) return 0;
       return humanReadableFloat(Number(found.amount), asset.precision);
     },
@@ -597,23 +699,23 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
       ? foundPool.share_asset_details.precision
       : null;
     if (!shareId || sharePrec == null || !usrBalances) return 0;
-    const found = usrBalances.find((x: any) => x.asset_id === shareId);
+    const found = usrBalances.find((x) => x.asset_id === shareId);
     if (!found) return 0;
     return humanReadableFloat(Number(found.amount), sharePrec);
   }, [foundPool, usrBalances]);
 
-  const floorToPrecision = useCallback((value: any, precision: any) => {
+  const floorToPrecision = useCallback((value: number, precision: number) => {
     if (!isFinite(value) || value <= 0) return 0;
     const factor = 10 ** precision;
     return Math.floor(value * factor + 1e-9) / factor;
   }, []);
 
   const calcShareReceive = useCallback(
-    (aHum: any, bHum: any) => {
+    (aHum: number, bHum: number) => {
       if (!poolSides || !foundPoolDetails || !foundPool) return 0;
       const supply = humanReadableFloat(
-        foundPoolDetails.current_supply,
-        foundPool.share_asset_details.precision,
+        foundPoolDetails.current_supply as number,
+        foundPool.share_asset_details!.precision,
       );
       if (!poolSides.humanA || !poolSides.humanB || !supply) return 0;
       const shareA = (aHum / poolSides.humanA) * supply;
@@ -621,18 +723,18 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
       const share = Math.min(shareA, shareB);
       if (!isFinite(share) || share <= 0) return 0;
       return parseFloat(
-        share.toFixed(foundPool.share_asset_details.precision),
+        share.toFixed(foundPool.share_asset_details!.precision),
       );
     },
     [poolSides, foundPoolDetails, foundPool],
   );
 
   const calcWithdrawPair = useCallback(
-    (shareHum: any) => {
+    (shareHum: number) => {
       if (!poolSides || !foundPoolDetails || !foundPool) return { a: 0, b: 0 };
       const supply = humanReadableFloat(
-        foundPoolDetails.current_supply,
-        foundPool.share_asset_details.precision,
+        foundPoolDetails.current_supply as number,
+        foundPool.share_asset_details!.precision,
       );
       if (!supply || !(shareHum > 0)) return { a: 0, b: 0 };
       const ratio = shareHum / supply;
@@ -648,7 +750,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   // Priority side is kept at its balance when possible, otherwise falls back
   // to the other side's constraint.
   const computeMaxStakePair = useCallback(
-    (priority: any) => {
+    (priority: string) => {
       if (!poolSides || !poolSides.humanA || !poolSides.humanB) {
         return { a: 0, b: 0, clamped: false };
       }
@@ -687,7 +789,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   );
 
   const applyStakePair = useCallback(
-    (aHum: any, bHum: any, notice: any, skipField: any = undefined) => {
+    (aHum: number, bHum: number, notice: string, skipField?: string | null) => {
       const a = Number(aHum) || 0;
       const b = Number(bHum) || 0;
       setAStake(a);
@@ -708,7 +810,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   );
 
   const handleStakeInput = useCallback(
-    (side: any, input: any) => {
+    (side: string, input: string) => {
       if (!poolSides) return;
       const want = parseFloat(input);
       if (!isFinite(want) || want <= 0) return;
@@ -758,7 +860,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   );
 
   const handleStakeMax = useCallback(
-    (priority: any) => {
+    (priority: string) => {
       // A Max click always lands on the max affordable pair by construction,
       // so clear any stale notice rather than claiming an over-balance.
       const max = computeMaxStakePair(priority);
@@ -768,7 +870,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   );
 
   const applyUnstakeAmount = useCallback(
-    (shareHum: any, notice: any, keepRaw: any = undefined) => {
+    (shareHum: number, notice: string, keepRaw?: boolean) => {
       const amount = Number(shareHum) || 0;
       setWithdrawAmount(amount);
       // Same as staking: while typing, keep the raw text so a trailing
@@ -785,7 +887,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   );
 
   const handleUnstakeInput = useCallback(
-    (input: any) => {
+    (input: string) => {
       const want = parseFloat(input);
       if (!isFinite(want) || want <= 0) return;
       const sharePrec = foundPool?.share_asset_details?.precision ?? 0;
@@ -809,13 +911,13 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
 
   const isStakeOverBalance = useMemo(() => {
     return (
-      parseFloat(aStake as any) > userBalanceA + 1e-12 ||
-      parseFloat(bStake as any) > userBalanceB + 1e-12
+      parseFloat(aStake as unknown as string) > userBalanceA + 1e-12 ||
+      parseFloat(bStake as unknown as string) > userBalanceB + 1e-12
     );
   }, [aStake, bStake, userBalanceA, userBalanceB]);
 
   const isUnstakeOverBalance =
-    parseFloat(withdrawAmount as any) > userShareBalance + 1e-12;
+    parseFloat(withdrawAmount as unknown as string) > userShareBalance + 1e-12;
 
   const [showDialog, setShowDialog] = useState(false);
   const [poolKey, setPoolKey] = useState("default_pool_key");
@@ -847,7 +949,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pool, assetAId, assetBId]);
 
-  const poolRow = useCallback(({ index, style }: any) => {
+  const poolRow = useCallback(({ index, style }: RowComponentProps<PoolRowProps>) => {
     const _pool = finalPools[index];
 
     const assetDetailA = assetA;
@@ -902,17 +1004,17 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
           {_pool.withdrawal_fee_percent / 100}%
         </div>
         <div className="col-span-3 text-sm flex items-center justify-end font-mono text-foreground/85">
-          {humanReadableFloat(balanceForSelectedA, precisionForSelectedA)}
+          {humanReadableFloat(balanceForSelectedA as number, precisionForSelectedA)}
         </div>
         <div className="col-span-3 text-sm flex items-center justify-end font-mono text-foreground/85">
-          {humanReadableFloat(balanceForSelectedB, precisionForSelectedB)}
+          {humanReadableFloat(balanceForSelectedB as number, precisionForSelectedB)}
         </div>
       </div>
     );
   }, [finalPools, assetA, assetB, selectedAssetASymbol, pool]);
 
-  const Row = ({ index, style }: any) => {
-    const pool = pools[index];
+  const Row = ({ index, style }: { index: number; style: React.CSSProperties }) => {
+    const pool = pools[index]!;
     return (
       <SelectItem value={pool.id} style={style}>
         {`${pool.id} - ${pool.share_asset_symbol} - ${pool.asset_a_symbol}:${pool.asset_b_symbol}`}
@@ -928,10 +1030,10 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
   const [stakeTab, setStakeTab] = useState("stake");
 
   const isStakeSubmitDisabled =
-    !(parseFloat(aStake as any) > 0 && parseFloat(bStake as any) > 0) ||
+    !(parseFloat(aStake as unknown as string) > 0 && parseFloat(bStake as unknown as string) > 0) ||
     isStakeOverBalance;
   const isUnstakeSubmitDisabled =
-    !(parseFloat(withdrawAmount as any) > 0) || isUnstakeOverBalance;
+    !(parseFloat(withdrawAmount as unknown as string) > 0) || isUnstakeOverBalance;
   const isSubmitDisabled =
     stakeTab === "stake" ? isStakeSubmitDisabled : isUnstakeSubmitDisabled;
 
@@ -1093,7 +1195,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                                 >
                                                   <span className="flex items-center gap-2">
                                                     <Layers className="h-3.5 w-3.5 dark:text-[hsl(var(--accent-1-fg)/0.7)] text-[hsl(var(--accent-1-fg)/0.8)]" />
-                                                    {assetSymbol as any}
+                                                    {assetSymbol}
                                                   </span>
                                                   {selectedAssetASymbol === assetSymbol && (
                                                     <CheckCircledIcon className="ml-auto text-[hsl(var(--accent-1-fg))]" />
@@ -1197,7 +1299,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                                   >
                                                     <span className="flex items-center gap-2">
                                                       <Layers className="h-3.5 w-3.5 dark:text-[hsl(var(--accent-2-fg)/0.7)] text-[hsl(var(--accent-2-fg)/0.8)]" />
-                                                      {assetSymbol as any}
+                                                      {assetSymbol}
                                                     </span>
                                                     {selectedAssetBSymbol === assetSymbol && (
                                                       <CheckCircledIcon className="ml-auto text-[hsl(var(--accent-2-fg))]" />
@@ -1467,7 +1569,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                             name="stakeA"
                                             render={({ field }) => (
                                               <Input
-                                                placeholder={aStake as any}
+                                                placeholder={aStake as unknown as string}
                                                 className="mb-2 mt-1"
                                                 value={field.value ?? ""}
                                                 onChange={(event) => {
@@ -1563,7 +1665,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                             name="stakeB"
                                             render={({ field }) => (
                                               <Input
-                                                placeholder={bStake as any}
+                                                placeholder={bStake as unknown as string}
                                                 className="mb-2 mt-1"
                                                 value={field.value ?? ""}
                                                 onChange={(event) => {
@@ -1651,7 +1753,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                       <TrendingUp className="h-3 w-3" strokeWidth={2.5} />
                                     </span>
                                     {t("PoolStake:withdrawLabel", {
-                                      symbol: foundPool.share_asset_symbol,
+                                      symbol: foundPool!.share_asset_symbol,
                                     })}
                                   </span>
                                 </FieldLabel>
@@ -1666,8 +1768,8 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                         readOnly
                                         value={
                                           withdrawAmount
-                                            ? `${withdrawAmount} ${foundPool.share_asset_symbol}`
-                                            : `0 ${foundPool.share_asset_symbol}`
+                                            ? `${withdrawAmount} ${foundPool!.share_asset_symbol}`
+                                            : `0 ${foundPool!.share_asset_symbol}`
                                         }
                                         className="!bg-card/40 border-border text-foreground placeholder:text-muted-foreground/50"
                                       />
@@ -1678,14 +1780,14 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                               undefined,
                                               {
                                                 minimumFractionDigits:
-                                                  foundPool.share_asset_details
+                                                  foundPool!.share_asset_details!
                                                     .precision,
                                                 maximumFractionDigits:
-                                                  foundPool.share_asset_details
+                                                  foundPool!.share_asset_details!
                                                     .precision,
                                               },
                                             ),
-                                          symbol: foundPool.share_asset_symbol,
+                                          symbol: foundPool!.share_asset_symbol,
                                         })}
                                       </div>
                                     </div>
@@ -1708,7 +1810,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                             name="withdrawalAmount"
                                             render={({ field }) => (
                                               <Input
-                                                placeholder={withdrawAmount as any}
+                                                placeholder={withdrawAmount as unknown as string}
                                                 className="mb-2 mt-1"
                                                 value={field.value ?? ""}
                                                 onChange={(event) => {
@@ -1722,8 +1824,8 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                                                   const regex =
                                                     assetAmountRegex({
                                                       precision:
-                                                        foundPool
-                                                          .share_asset_details
+                                                        foundPool!
+                                                          .share_asset_details!
                                                           .precision,
                                                     });
                                                   if (regex.test(input)) {
@@ -1827,8 +1929,8 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                               {t("PoolStake:rebate", {
                                 rebate:
                                   stakeTab === "stake"
-                                    ? (fee * 0.8).toFixed(5)
-                                    : (unstakeFee * 0.8).toFixed(5),
+                                    ? (fee! * 0.8).toFixed(5)
+                                    : (unstakeFee! * 0.8).toFixed(5),
                               })}
                             </FieldDescription>
                           ) : null}
@@ -1896,7 +1998,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                       key={`Withdrawing`}
                       headerText={t("PoolStake:unstakingDesc", {
                         amount: withdrawAmount,
-                        symbol: foundPool.share_asset_symbol,
+                        symbol: foundPool!.share_asset_symbol,
                         poolId: pool,
                       })}
                       trxJSON={[
@@ -1906,9 +2008,9 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                           share_amount: {
                             amount: blockchainFloat(
                               withdrawAmount,
-                              foundPool.share_asset_details.precision,
+                              foundPool!.share_asset_details!.precision,
                             ),
-                            asset_id: foundPool.share_asset,
+                            asset_id: foundPool!.share_asset,
                           },
                           extensions: [],
                         },
@@ -1934,7 +2036,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                   <MarketAssetCard
                     asset={assetB.symbol}
                     assetData={assetB}
-                    assetDetails={assetBDetails}
+                    assetDetails={assetBDetails!}
                     bitassetData={bBitassetData}
                     marketSearch={marketSearch}
                     chain={usr.chain}
@@ -1944,7 +2046,7 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                   <MarketAssetCard
                     asset={assetA.symbol}
                     assetData={assetA}
-                    assetDetails={assetADetails}
+                    assetDetails={assetADetails!}
                     bitassetData={aBitassetData}
                     marketSearch={marketSearch}
                     chain={usr.chain}
@@ -2022,8 +2124,8 @@ export default function PoolStake(properties: any & { symbol?: any; id?: any; pr
                 usrBalances ? (
                   <MarketAssetCard
                     asset={foundPool.share_asset_symbol}
-                    assetData={foundPool.share_asset_details}
-                    assetDetails={poolShareDetails}
+                    assetData={foundPool.share_asset_details!}
+                    assetDetails={poolShareDetails!}
                     bitassetData={null}
                     marketSearch={marketSearch}
                     chain={usr.chain}
