@@ -1,27 +1,26 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
 import type { ComponentProps } from "react";
+import PageFooter from "../components/PageFooter.tsx";
+import PageHeader from "../components/PageHeader.tsx";
+import TFundUser from "../components/TFundUser.tsx";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import TFundUser from '../components/TFundUser.tsx';
-import PageHeader from '../components/PageHeader.tsx';
-import PageFooter from '../components/PageFooter.tsx';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsMarketData = await getCollection("btsMarketData");
+const testMarketData = await getCollection("testMarketData");
 
-const btsMarketData = await getCollection('btsMarketData');
-const testMarketData = await getCollection('testMarketData');
-
-const btsFeeSchedule = await getCollection('btsFeeSchedule');
-const testFeeSchedule = await getCollection('testFeeSchedule');
+const btsFeeSchedule = await getCollection("btsFeeSchedule");
+const testFeeSchedule = await getCollection("testFeeSchedule");
 
 const btsAssets = btsAllAssets.map((collection) => collection.data);
 const testAssets = testAllAssets.map((collection) => collection.data);
 const btsMarkets = btsMarketData.map((collection) => collection.data);
 const testMarkets = testMarketData.map((collection) => collection.data);
-const globalParamsBTS = btsFeeSchedule.map(collection => collection.data);
-const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
+const globalParamsBTS = btsFeeSchedule.map((collection) => collection.data);
+const globalParamsTEST = testFeeSchedule.map((collection) => collection.data);
 ---
 
 <Layout title="Bitshares Same-T Fund Wizard">

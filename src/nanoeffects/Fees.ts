@@ -1,4 +1,5 @@
 import { nanoquery } from "@nanostores/query";
+import type { GlobalProperties } from "@/types/chain";
 import { getObjects } from "./src/common";
 
 /**
@@ -23,37 +24,37 @@ import { getObjects } from "./src/common";
  */
 // @lat: [[data-layer#System and network]]
 const [createFeesStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const chain = args[0] as string;
-    const specificNode = args[1] ? (args[1] as string) : null;
+	fetcher: async (...args: unknown[]) => {
+		const chain = args[0] as string;
+		const specificNode = args[1] ? (args[1] as string) : null;
 
-    let response;
-    try {
-      response = await getObjects(chain, ["2.0.0"], specificNode);
-    } catch (error) {
-      console.log({ error });
-      return;
-    }
+		let response: GlobalProperties[];
+		try {
+			response = await getObjects(chain, ["2.0.0"], specificNode);
+		} catch (error) {
+			console.log({ error });
+			return;
+		}
 
-    if (!response || !response[0] || !response[0].parameters) {
-      console.log("Failed to fetch global fee schedule");
-      return;
-    }
+		if (!response || !response[0] || !response[0].parameters) {
+			console.log("Failed to fetch global fee schedule");
+			return;
+		}
 
-    const parameters = response[0].parameters;
-    const currentFees = parameters.current_fees;
+		const parameters = response[0].parameters;
+		const currentFees = parameters.current_fees;
 
-    if (!currentFees || !currentFees.parameters) {
-      console.log("Global properties did not contain a fee schedule");
-      return;
-    }
+		if (!currentFees || !currentFees.parameters) {
+			console.log("Global properties did not contain a fee schedule");
+			return;
+		}
 
-    return {
-      fees: currentFees.parameters,
-      scale: currentFees.scale || 10000,
-      networkPercentOfFee: parameters.network_percent_of_fee ?? 10000,
-    };
-  },
+		return {
+			fees: currentFees.parameters,
+			scale: currentFees.scale || 10000,
+			networkPercentOfFee: parameters.network_percent_of_fee ?? 10000,
+		};
+	},
 });
 
 export { createFeesStore };

@@ -19,30 +19,30 @@ const ES_OPS_INDEX = "bitshares-*";
 
 /** One terms-aggregation bucket: an account id and its operation count. */
 interface AccountBucket {
-  key: string;
-  doc_count: number;
+	key: string;
+	doc_count: number;
 }
 
 /** Subset of the Elasticsearch response used by the account aggregations. */
 interface EsAccountAggResponse {
-  aggregations?: {
-    by_account?: {
-      buckets?: AccountBucket[];
-    };
-  };
+	aggregations?: {
+		by_account?: {
+			buckets?: AccountBucket[];
+		};
+	};
 }
 
 /** One ranked account in the result. */
 export interface TopAccount {
-  id: string;
-  count: number;
+	id: string;
+	count: number;
 }
 
 /** Elasticsearch range filter for `block_data.block_time`. */
 interface TimeRange {
-  gte: number | string;
-  lte: number | string;
-  format?: string;
+	gte: number | string;
+	lte: number | string;
+	format?: string;
 }
 const OP_FILL_ORDER = 4;
 
@@ -57,11 +57,11 @@ const OP_FILL_ORDER = 4;
  *   Elasticsearch range object.
  */
 function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
-  if (fromTimestamp) {
-    return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
-  }
-  const lookbackHours = Math.max(1, lookbackDays * 24);
-  return { gte: `now-${lookbackHours}h`, lte: "now" };
+	if (fromTimestamp) {
+		return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
+	}
+	const lookbackHours = Math.max(1, lookbackDays * 24);
+	return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -81,39 +81,37 @@ function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
  *   Array of `{ id, count }` sorted by fill count descending.
  */
 async function getTopLimitOrderFillers(
-  assetId: string,
-  limit: number = 100,
-  lookbackDays: number = 30,
-  fromTimestamp?: number,
+	assetId: string,
+	limit: number = 100,
+	lookbackDays: number = 30,
+	fromTimestamp?: number,
 ): Promise<TopAccount[]> {
-  if (!assetId) return [];
-  const body = {
-    size: 0,
-    query: {
-      bool: {
-        filter: [
-          { term: { operation_type: OP_FILL_ORDER } },
-          { term: { "operation_history.op_object.pays.asset_id.keyword": assetId } },
-          { range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
-        ],
-      },
-    },
-    aggs: {
-      by_account: {
-        terms: {
-          field: "operation_history.op_object.account_id.keyword",
-          size: limit,
-          order: { _count: "desc" },
-        },
-      },
-    },
-  };
-  const json: EsAccountAggResponse = await esSearch(ES_OPS_INDEX, body);
-  const buckets = json?.aggregations?.by_account?.buckets;
-  if (!Array.isArray(buckets)) return [];
-  return buckets
-    .map((b) => ({ id: b.key, count: b.doc_count }))
-    .filter((x) => x.id);
+	if (!assetId) return [];
+	const body = {
+		size: 0,
+		query: {
+			bool: {
+				filter: [
+					{ term: { operation_type: OP_FILL_ORDER } },
+					{ term: { "operation_history.op_object.pays.asset_id.keyword": assetId } },
+					{ range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
+				],
+			},
+		},
+		aggs: {
+			by_account: {
+				terms: {
+					field: "operation_history.op_object.account_id.keyword",
+					size: limit,
+					order: { _count: "desc" },
+				},
+			},
+		},
+	};
+	const json: EsAccountAggResponse = await esSearch(ES_OPS_INDEX, body);
+	const buckets = json?.aggregations?.by_account?.buckets;
+	if (!Array.isArray(buckets)) return [];
+	return buckets.map((b) => ({ id: b.key, count: b.doc_count })).filter((x) => x.id);
 }
 
 /**
@@ -122,18 +120,18 @@ async function getTopLimitOrderFillers(
  * Store keys: `[assetId, limit?, lookbackDays?, fromTimestamp?]`.
  */
 const [createTopLimitOrderFillersStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const assetId = args[0] as string;
-    const limit = (args[1] as number) ?? 100;
-    const lookbackDays = (args[2] as number) ?? 30;
-    const fromTimestamp = (args[3] as number) ?? undefined;
-    try {
-      return await getTopLimitOrderFillers(assetId, limit, lookbackDays, fromTimestamp);
-    } catch (error) {
-      console.log({ error });
-      return [];
-    }
-  },
+	fetcher: async (...args: unknown[]) => {
+		const assetId = args[0] as string;
+		const limit = (args[1] as number) ?? 100;
+		const lookbackDays = (args[2] as number) ?? 30;
+		const fromTimestamp = (args[3] as number) ?? undefined;
+		try {
+			return await getTopLimitOrderFillers(assetId, limit, lookbackDays, fromTimestamp);
+		} catch (error) {
+			console.log({ error });
+			return [];
+		}
+	},
 });
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -153,41 +151,39 @@ const [createTopLimitOrderFillersStore] = nanoquery({
  *   Array of `{ id, count }` sorted by fill count descending.
  */
 async function getTopLimitOrderFillersPair(
-  sellAssetId: string,
-  buyAssetId: string,
-  limit: number = 100,
-  lookbackDays: number = 30,
-  fromTimestamp?: number,
+	sellAssetId: string,
+	buyAssetId: string,
+	limit: number = 100,
+	lookbackDays: number = 30,
+	fromTimestamp?: number,
 ): Promise<TopAccount[]> {
-  if (!sellAssetId || !buyAssetId) return [];
-  const body = {
-    size: 0,
-    query: {
-      bool: {
-        filter: [
-          { term: { operation_type: OP_FILL_ORDER } },
-          { term: { "operation_history.op_object.pays.asset_id.keyword": sellAssetId } },
-          { term: { "operation_history.op_object.receives.asset_id.keyword": buyAssetId } },
-          { range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
-        ],
-      },
-    },
-    aggs: {
-      by_account: {
-        terms: {
-          field: "operation_history.op_object.account_id.keyword",
-          size: limit,
-          order: { _count: "desc" },
-        },
-      },
-    },
-  };
-  const json: EsAccountAggResponse = await esSearch(ES_OPS_INDEX, body);
-  const buckets = json?.aggregations?.by_account?.buckets;
-  if (!Array.isArray(buckets)) return [];
-  return buckets
-    .map((b) => ({ id: b.key, count: b.doc_count }))
-    .filter((x) => x.id);
+	if (!sellAssetId || !buyAssetId) return [];
+	const body = {
+		size: 0,
+		query: {
+			bool: {
+				filter: [
+					{ term: { operation_type: OP_FILL_ORDER } },
+					{ term: { "operation_history.op_object.pays.asset_id.keyword": sellAssetId } },
+					{ term: { "operation_history.op_object.receives.asset_id.keyword": buyAssetId } },
+					{ range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
+				],
+			},
+		},
+		aggs: {
+			by_account: {
+				terms: {
+					field: "operation_history.op_object.account_id.keyword",
+					size: limit,
+					order: { _count: "desc" },
+				},
+			},
+		},
+	};
+	const json: EsAccountAggResponse = await esSearch(ES_OPS_INDEX, body);
+	const buckets = json?.aggregations?.by_account?.buckets;
+	if (!Array.isArray(buckets)) return [];
+	return buckets.map((b) => ({ id: b.key, count: b.doc_count })).filter((x) => x.id);
 }
 
 /**
@@ -196,24 +192,30 @@ async function getTopLimitOrderFillersPair(
  * Store keys: `[sellAssetId, buyAssetId, limit?, lookbackDays?, fromTimestamp?]`.
  */
 const [createTopLimitOrderFillersPairStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const sellAssetId = args[0] as string;
-    const buyAssetId = args[1] as string;
-    const limit = (args[2] as number) ?? 100;
-    const lookbackDays = (args[3] as number) ?? 30;
-    const fromTimestamp = (args[4] as number) ?? undefined;
-    try {
-      return await getTopLimitOrderFillersPair(sellAssetId, buyAssetId, limit, lookbackDays, fromTimestamp);
-    } catch (error) {
-      console.log({ error });
-      return [];
-    }
-  },
+	fetcher: async (...args: unknown[]) => {
+		const sellAssetId = args[0] as string;
+		const buyAssetId = args[1] as string;
+		const limit = (args[2] as number) ?? 100;
+		const lookbackDays = (args[3] as number) ?? 30;
+		const fromTimestamp = (args[4] as number) ?? undefined;
+		try {
+			return await getTopLimitOrderFillersPair(
+				sellAssetId,
+				buyAssetId,
+				limit,
+				lookbackDays,
+				fromTimestamp,
+			);
+		} catch (error) {
+			console.log({ error });
+			return [];
+		}
+	},
 });
 
 export {
-  createTopLimitOrderFillersStore,
-  getTopLimitOrderFillers,
-  createTopLimitOrderFillersPairStore,
-  getTopLimitOrderFillersPair,
+	createTopLimitOrderFillersPairStore,
+	createTopLimitOrderFillersStore,
+	getTopLimitOrderFillers,
+	getTopLimitOrderFillersPair,
 };

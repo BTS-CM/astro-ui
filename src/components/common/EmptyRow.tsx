@@ -1,34 +1,30 @@
-import React, { useState } from "react";
-
-import { Button } from "@/components/ui/button";
+import type React from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 
 interface EmptyRowProps {
-  title: string;
-  button?: React.ReactNode;
+	title: string;
+	button?: React.ReactNode;
 }
 
 // @lat: [[ui-components#Shared widgets]]
 export default function EmptyRow(properties: EmptyRowProps) {
-  return (
-    <div className="col-span-1" key={properties.title.replaceAll(" ", "")}>
-      <div className="grid grid-cols-10">
-        <div className="col-span-4">{properties.title}:</div>
-        <div className="col-span-5 mr-2">
-          <Badge variant="outline" className="pl-2 pb-1 w-full">
-            ...
-          </Badge>
-        </div>
-        <div className="col-span-1">
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-6 w-6 text-muted-foreground"
-          >
-            ?
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
+	return (
+		<div className="col-span-1" key={properties.title.replaceAll(" ", "")}>
+			<div className="grid grid-cols-10">
+				<div className="col-span-4">{properties.title}:</div>
+				<div className="col-span-5 mr-2">
+					<Badge variant="outline" className="pl-2 pb-1 w-full">
+						...
+					</Badge>
+				</div>
+				<div className="col-span-1">
+					<Button variant="outline" size="icon" className="h-6 w-6 text-muted-foreground">
+						?
+					</Button>
+				</div>
+			</div>
+		</div>
+	);
 }

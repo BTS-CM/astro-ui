@@ -9,14 +9,14 @@ import type SerializerImpl from "./serializer.ts";
 
 // @lat: [[bts-serializer#Support modules]]
 export default function template(op: SerializerImpl): void {
-  const object = op.toObject(void 0, { use_default: true, annotate: true });
+	const object = op.toObject(void 0, { use_default: true, annotate: true });
 
-  // visual (with descriptions)
-  console.error(JSON.stringify(object, null, 4));
+	// visual (with descriptions)
+	console.error(JSON.stringify(object, null, 4));
 
-  // usable in a copy-paste
-  const copy = op.toObject(void 0, { use_default: true, annotate: false });
+	// usable in a copy-paste
+	const copy = op.toObject(void 0, { use_default: true, annotate: false });
 
-  // copy-paste one-liner
-  console.error(JSON.stringify(copy));
+	// copy-paste one-liner
+	console.error(JSON.stringify(copy));
 }

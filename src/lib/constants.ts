@@ -19,10 +19,10 @@ export const LTM_REBATE_MULTIPLIER = 0.8;
 
 // @lat: [[lib#Formatting and chain helpers]]
 export function chainSymbol(chain: string): string {
-  return chain === BTS_CHAIN ? "BTS" : "TEST";
+	return chain === BTS_CHAIN ? "BTS" : "TEST";
 }
 
 // @lat: [[lib#Formatting and chain helpers]]
 export function feePct(feeRate: number): string {
-  return (feeRate / GRAPHENE_100_PCT).toFixed(2);
+	return (feeRate / GRAPHENE_100_PCT).toFixed(2);
 }

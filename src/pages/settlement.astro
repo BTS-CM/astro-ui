@@ -1,30 +1,27 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import Settlement from "@/components/Settlement";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import PageHeader from '../components/PageHeader';
-import Settlement from '@/components/Settlement';
-import PageFooter from '../components/PageFooter';
+const btsMinBitassets = await getCollection("btsMinBitassets");
+const testMinBitassets = await getCollection("testMinBitassets");
 
-const btsMinBitassets = await getCollection('btsMinBitassets');
-const testMinBitassets = await getCollection('testMinBitassets');
+const btsMarketData = await getCollection("btsMarketData");
+const testMarketData = await getCollection("testMarketData");
 
-const btsMarketData = await getCollection('btsMarketData');
-const testMarketData = await getCollection('testMarketData');
+const btsFeeSchedule = await getCollection("btsFeeSchedule");
+const testFeeSchedule = await getCollection("testFeeSchedule");
 
-const btsFeeSchedule = await getCollection('btsFeeSchedule');
-const testFeeSchedule = await getCollection('testFeeSchedule');
+const _minBitassetsBTS = btsMinBitassets.map((collection) => collection.data);
+const _minBitassetsTEST = testMinBitassets.map((collection) => collection.data);
 
+const _marketSearchBTS = btsMarketData.map((collection) => collection.data);
+const _marketSearchTEST = testMarketData.map((collection) => collection.data);
 
-const _minBitassetsBTS = btsMinBitassets.map(collection => collection.data);
-const _minBitassetsTEST = testMinBitassets.map(collection => collection.data);
-
-const _marketSearchBTS = btsMarketData.map(collection => collection.data);
-const _marketSearchTEST = testMarketData.map(collection => collection.data);
-
-const btsGlobalParams = btsFeeSchedule.map(collection => collection.data);
-const testGlobalParams = testFeeSchedule.map(collection => collection.data);
-
+const btsGlobalParams = btsFeeSchedule.map((collection) => collection.data);
+const testGlobalParams = testFeeSchedule.map((collection) => collection.data);
 ---
 
 <Layout title="Bitshares - Smartcoin collateral bidding">

@@ -5,245 +5,245 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --color-border: hsl(var(--border));
-  --color-input: hsl(var(--input));
-  --color-ring: hsl(var(--ring));
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-primary: hsl(var(--primary));
-  --color-primary-foreground: hsl(var(--primary-foreground));
-  --color-secondary: hsl(var(--secondary));
-  --color-secondary-foreground: hsl(var(--secondary-foreground));
-  --color-destructive: hsl(var(--destructive));
-  --color-destructive-foreground: hsl(var(--destructive-foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-accent: hsl(var(--accent));
-  --color-accent-foreground: hsl(var(--accent-foreground));
-  --color-popover: hsl(var(--popover));
-  --color-popover-foreground: hsl(var(--popover-foreground));
-  --color-card: hsl(var(--card));
-  --color-card-foreground: hsl(var(--card-foreground));
-  --color-sidebar: hsl(var(--sidebar-background));
-  --color-sidebar-foreground: hsl(var(--sidebar-foreground));
-  --color-sidebar-primary: hsl(var(--sidebar-primary));
-  --color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
-  --color-sidebar-accent: hsl(var(--sidebar-accent));
-  --color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
-  --color-sidebar-border: hsl(var(--sidebar-border));
-  --color-sidebar-ring: hsl(var(--sidebar-ring));
-  --color-chart-1: hsl(var(--chart-1));
-  --color-chart-2: hsl(var(--chart-2));
-  --color-chart-3: hsl(var(--chart-3));
-  --color-chart-4: hsl(var(--chart-4));
-  --color-chart-5: hsl(var(--chart-5));
+	--color-border: hsl(var(--border));
+	--color-input: hsl(var(--input));
+	--color-ring: hsl(var(--ring));
+	--color-background: hsl(var(--background));
+	--color-foreground: hsl(var(--foreground));
+	--color-primary: hsl(var(--primary));
+	--color-primary-foreground: hsl(var(--primary-foreground));
+	--color-secondary: hsl(var(--secondary));
+	--color-secondary-foreground: hsl(var(--secondary-foreground));
+	--color-destructive: hsl(var(--destructive));
+	--color-destructive-foreground: hsl(var(--destructive-foreground));
+	--color-muted: hsl(var(--muted));
+	--color-muted-foreground: hsl(var(--muted-foreground));
+	--color-accent: hsl(var(--accent));
+	--color-accent-foreground: hsl(var(--accent-foreground));
+	--color-popover: hsl(var(--popover));
+	--color-popover-foreground: hsl(var(--popover-foreground));
+	--color-card: hsl(var(--card));
+	--color-card-foreground: hsl(var(--card-foreground));
+	--color-sidebar: hsl(var(--sidebar-background));
+	--color-sidebar-foreground: hsl(var(--sidebar-foreground));
+	--color-sidebar-primary: hsl(var(--sidebar-primary));
+	--color-sidebar-primary-foreground: hsl(var(--sidebar-primary-foreground));
+	--color-sidebar-accent: hsl(var(--sidebar-accent));
+	--color-sidebar-accent-foreground: hsl(var(--sidebar-accent-foreground));
+	--color-sidebar-border: hsl(var(--sidebar-border));
+	--color-sidebar-ring: hsl(var(--sidebar-ring));
+	--color-chart-1: hsl(var(--chart-1));
+	--color-chart-2: hsl(var(--chart-2));
+	--color-chart-3: hsl(var(--chart-3));
+	--color-chart-4: hsl(var(--chart-4));
+	--color-chart-5: hsl(var(--chart-5));
 
-  --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+	--radius-lg: var(--radius);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-sm: calc(var(--radius) - 4px);
 
-  --breakpoint-2xl: 100rem;
+	--breakpoint-2xl: 100rem;
 }
 
 /* Restores the v3 `container` behavior (centered + 2rem padding);
    v4 core `container` only applies max-widths. */
 @layer components {
-  .container {
-    margin-inline: auto;
-    padding-inline: 2rem;
-  }
+	.container {
+		margin-inline: auto;
+		padding-inline: 2rem;
+	}
 }
 
 :root {
-  --background: 0 0% 98%;
-  --foreground: 20 14.3% 4.1%;
-  --card: 0 0% 100%;
-  --card-foreground: 20 14.3% 4.1%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 20 14.3% 4.1%;
-  --primary: 24 9.8% 10%;
-  --primary-foreground: 60 9.1% 97.8%;
-  --secondary: 60 4.8% 95.9%;
-  --secondary-foreground: 24 9.8% 10%;
-  --muted: 60 4.8% 95.9%;
-  --muted-foreground: 25 5.3% 44.7%;
-  --accent: 60 4.8% 95.9%;
-  --accent-foreground: 24 9.8% 10%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 60 9.1% 97.8%;
-  --border: 20 5.9% 90%;
-  --input: 20 5.9% 90%;
-  --ring: 20 14.3% 4.1%;
-  --radius: 0.5rem;
-  --chart-1: 12 76% 61%;
-  --chart-2: 173 58% 39%;
-  --chart-3: 197 37% 24%;
-  --chart-4: 43 74% 66%;
-  --chart-5: 27 87% 67%;
+	--background: 0 0% 98%;
+	--foreground: 20 14.3% 4.1%;
+	--card: 0 0% 100%;
+	--card-foreground: 20 14.3% 4.1%;
+	--popover: 0 0% 100%;
+	--popover-foreground: 20 14.3% 4.1%;
+	--primary: 24 9.8% 10%;
+	--primary-foreground: 60 9.1% 97.8%;
+	--secondary: 60 4.8% 95.9%;
+	--secondary-foreground: 24 9.8% 10%;
+	--muted: 60 4.8% 95.9%;
+	--muted-foreground: 25 5.3% 44.7%;
+	--accent: 60 4.8% 95.9%;
+	--accent-foreground: 24 9.8% 10%;
+	--destructive: 0 84.2% 60.2%;
+	--destructive-foreground: 60 9.1% 97.8%;
+	--border: 20 5.9% 90%;
+	--input: 20 5.9% 90%;
+	--ring: 20 14.3% 4.1%;
+	--radius: 0.5rem;
+	--chart-1: 12 76% 61%;
+	--chart-2: 173 58% 39%;
+	--chart-3: 197 37% 24%;
+	--chart-4: 43 74% 66%;
+	--chart-5: 27 87% 67%;
 
-  --sidebar-background: 0 0% 98%;
-  --sidebar-foreground: 240 5.3% 26.1%;
-  --sidebar-primary: 240 5.9% 10%;
-  --sidebar-primary-foreground: 0 0% 98%;
-  --sidebar-accent: 240 4.8% 95.9%;
-  --sidebar-accent-foreground: 240 5.9% 10%;
-  --sidebar-border: 220 13% 91%;
-  --sidebar-ring: 217.2 91.2% 59.8%;
+	--sidebar-background: 0 0% 98%;
+	--sidebar-foreground: 240 5.3% 26.1%;
+	--sidebar-primary: 240 5.9% 10%;
+	--sidebar-primary-foreground: 0 0% 98%;
+	--sidebar-accent: 240 4.8% 95.9%;
+	--sidebar-accent-foreground: 240 5.9% 10%;
+	--sidebar-border: 220 13% 91%;
+	--sidebar-ring: 217.2 91.2% 59.8%;
 
-  /* Accent roles (page components). Fallback values for first paint; overridden
+	/* Accent roles (page components). Fallback values for first paint; overridden
      per active page at runtime by CustomThemeStyle. Light-mode variant.
       -fg = accent text readable ON the page background (dark in light mode);
       -foreground = generic text on the accent bg. */
-  --accent-1: 239 84% 67%;
-  --accent-1-fg: 244 55% 41%;
-  --accent-1-foreground: 244 55% 41%;
-  --accent-2: 292 84% 61%;
-  --accent-2-fg: 295 72% 40%;
-  --accent-2-foreground: 295 72% 40%;
-  --accent-3: 258 90% 66%;
-  --accent-3-fg: 262 61% 45%;
-  --accent-3-foreground: 262 61% 45%;
-  --accent-success: 160 84% 39%;
-  --accent-success-fg: 161 94% 24%;
-  --accent-success-foreground: 161 94% 24%;
-  --accent-danger: 0 84% 60%;
-  --accent-danger-fg: 0 74% 42%;
-  --accent-danger-foreground: 0 74% 42%;
-  --accent-warning: 38 92% 50%;
-  --accent-warning-fg: 32 95% 33%;
-  --accent-warning-foreground: 32 95% 33%;
-  --accent-info: 199 89% 48%;
-  --accent-info-fg: 201 90% 36%;
-  --accent-info-foreground: 201 90% 36%;
+	--accent-1: 239 84% 67%;
+	--accent-1-fg: 244 55% 41%;
+	--accent-1-foreground: 244 55% 41%;
+	--accent-2: 292 84% 61%;
+	--accent-2-fg: 295 72% 40%;
+	--accent-2-foreground: 295 72% 40%;
+	--accent-3: 258 90% 66%;
+	--accent-3-fg: 262 61% 45%;
+	--accent-3-foreground: 262 61% 45%;
+	--accent-success: 160 84% 39%;
+	--accent-success-fg: 161 94% 24%;
+	--accent-success-foreground: 161 94% 24%;
+	--accent-danger: 0 84% 60%;
+	--accent-danger-fg: 0 74% 42%;
+	--accent-danger-foreground: 0 74% 42%;
+	--accent-warning: 38 92% 50%;
+	--accent-warning-fg: 32 95% 33%;
+	--accent-warning-foreground: 32 95% 33%;
+	--accent-info: 199 89% 48%;
+	--accent-info-fg: 201 90% 36%;
+	--accent-info-foreground: 201 90% 36%;
 }
 
 .dark {
-  --background: 240 1% 20%;
-  --foreground: 60 9.1% 97.8%;
-  --card: 20 14.3% 4.1%;
-  --card-foreground: 60 9.1% 97.8%;
-  --popover: 20 14.3% 4.1%;
-  --popover-foreground: 60 9.1% 97.8%;
-  --primary: 60 9.1% 97.8%;
-  --primary-foreground: 24 9.8% 10%;
-  --secondary: 12 6.5% 15.1%;
-  --secondary-foreground: 60 9.1% 97.8%;
-  --muted: 12 6.5% 15.1%;
-  --muted-foreground: 24 5.4% 63.9%;
-  --accent: 12 6.5% 15.1%;
-  --accent-foreground: 60 9.1% 97.8%;
-  --destructive: 0 62.8% 30.6%;
-  --destructive-foreground: 60 9.1% 97.8%;
-  --border: 12 6.5% 15.1%;
-  --input: 12 6.5% 15.1%;
-  --ring: 24 5.7% 82.9%;
-  --chart-1: 220 70% 50%;
-  --chart-2: 160 60% 45%;
-  --chart-3: 30 80% 55%;
-  --chart-4: 280 65% 60%;
-  --chart-5: 340 75% 55%;
+	--background: 240 1% 20%;
+	--foreground: 60 9.1% 97.8%;
+	--card: 20 14.3% 4.1%;
+	--card-foreground: 60 9.1% 97.8%;
+	--popover: 20 14.3% 4.1%;
+	--popover-foreground: 60 9.1% 97.8%;
+	--primary: 60 9.1% 97.8%;
+	--primary-foreground: 24 9.8% 10%;
+	--secondary: 12 6.5% 15.1%;
+	--secondary-foreground: 60 9.1% 97.8%;
+	--muted: 12 6.5% 15.1%;
+	--muted-foreground: 24 5.4% 63.9%;
+	--accent: 12 6.5% 15.1%;
+	--accent-foreground: 60 9.1% 97.8%;
+	--destructive: 0 62.8% 30.6%;
+	--destructive-foreground: 60 9.1% 97.8%;
+	--border: 12 6.5% 15.1%;
+	--input: 12 6.5% 15.1%;
+	--ring: 24 5.7% 82.9%;
+	--chart-1: 220 70% 50%;
+	--chart-2: 160 60% 45%;
+	--chart-3: 30 80% 55%;
+	--chart-4: 280 65% 60%;
+	--chart-5: 340 75% 55%;
 
-  --sidebar-background: 240 5.9% 10%;
-  --sidebar-foreground: 240 4.8% 95.9%;
-  --sidebar-primary: 0 0% 98%;
-  --sidebar-primary-foreground: 240 5.9% 10%;
-  --sidebar-accent: 240 3.7% 15.9%;
-  --sidebar-accent-foreground: 240 4.8% 95.9%;
-  --sidebar-border: 240 3.7% 15.9%;
-  --sidebar-ring: 217.2 91.2% 59.8%;
+	--sidebar-background: 240 5.9% 10%;
+	--sidebar-foreground: 240 4.8% 95.9%;
+	--sidebar-primary: 0 0% 98%;
+	--sidebar-primary-foreground: 240 5.9% 10%;
+	--sidebar-accent: 240 3.7% 15.9%;
+	--sidebar-accent-foreground: 240 4.8% 95.9%;
+	--sidebar-border: 240 3.7% 15.9%;
+	--sidebar-ring: 217.2 91.2% 59.8%;
 
-  /* Accent roles (page components) — dark-mode fallback variant.
+	/* Accent roles (page components) — dark-mode fallback variant.
       -fg = accent text readable ON the page background (light in dark mode);
       -foreground = generic text on the accent bg. */
-  --accent-1: 239 84% 67%;
-  --accent-1-fg: 234 89% 74%;
-  --accent-1-foreground: 234 89% 74%;
-  --accent-2: 292 84% 61%;
-  --accent-2-fg: 292 91% 73%;
-  --accent-2-foreground: 292 91% 73%;
-  --accent-3: 258 90% 66%;
-  --accent-3-fg: 255 92% 76%;
-  --accent-3-foreground: 255 92% 76%;
-  --accent-success: 160 84% 39%;
-  --accent-success-fg: 156 72% 67%;
-  --accent-success-foreground: 156 72% 67%;
-  --accent-danger: 0 84% 60%;
-  --accent-danger-fg: 0 91% 71%;
-  --accent-danger-foreground: 0 91% 71%;
-  --accent-warning: 38 92% 50%;
-  --accent-warning-fg: 43 96% 56%;
-  --accent-warning-foreground: 43 96% 56%;
-  --accent-info: 199 89% 48%;
-  --accent-info-fg: 199 95% 74%;
-  --accent-info-foreground: 199 95% 74%;
+	--accent-1: 239 84% 67%;
+	--accent-1-fg: 234 89% 74%;
+	--accent-1-foreground: 234 89% 74%;
+	--accent-2: 292 84% 61%;
+	--accent-2-fg: 292 91% 73%;
+	--accent-2-foreground: 292 91% 73%;
+	--accent-3: 258 90% 66%;
+	--accent-3-fg: 255 92% 76%;
+	--accent-3-foreground: 255 92% 76%;
+	--accent-success: 160 84% 39%;
+	--accent-success-fg: 156 72% 67%;
+	--accent-success-foreground: 156 72% 67%;
+	--accent-danger: 0 84% 60%;
+	--accent-danger-fg: 0 91% 71%;
+	--accent-danger-foreground: 0 91% 71%;
+	--accent-warning: 38 92% 50%;
+	--accent-warning-fg: 43 96% 56%;
+	--accent-warning-foreground: 43 96% 56%;
+	--accent-info: 199 89% 48%;
+	--accent-info-fg: 199 95% 74%;
+	--accent-info-foreground: 199 95% 74%;
 }
 
 @layer base {
-  * {
-    border-color: hsl(var(--border));
-  }
+	* {
+		border-color: hsl(var(--border));
+	}
 
-  body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
-  }
+	body {
+		background-color: hsl(var(--background));
+		color: hsl(var(--foreground));
+	}
 }
 
 /* Avatar blink: replaces per-instance setInterval/setTimeout blink timers.
    Eyes squash briefly every ~5s; per-avatar desync via inline
    animation-delay. Compositor-only transform, no React re-render. */
 .avatar-eyes {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: avatar-blink 5s infinite;
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: avatar-blink 5s infinite;
 }
 
 @keyframes avatar-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  95% {
-    transform: scaleY(0.1);
-  }
+	0%,
+	92%,
+	100% {
+		transform: scaleY(1);
+	}
+	95% {
+		transform: scaleY(0.1);
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .avatar-eyes {
-    animation: none;
-  }
+	.avatar-eyes {
+		animation: none;
+	}
 }
 
 @media (forced-colors: active) {
-  * {
-    border-color: CanvasText;
-  }
-  .border-border,
-  .border-border\/60,
-  .border-border\/40 {
-    border-color: CanvasText;
-  }
-  button,
-  .btn {
-    border: 1px solid ButtonText;
-  }
-  .shadow-sm,
-  .shadow-md,
-  .shadow-lg,
-  .shadow-xl,
-  .shadow-2xl {
-    box-shadow: none;
-  }
+	* {
+		border-color: CanvasText;
+	}
+	.border-border,
+	.border-border\/60,
+	.border-border\/40 {
+		border-color: CanvasText;
+	}
+	button,
+	.btn {
+		border: 1px solid ButtonText;
+	}
+	.shadow-sm,
+	.shadow-md,
+	.shadow-lg,
+	.shadow-xl,
+	.shadow-2xl {
+		box-shadow: none;
+	}
 }
 
 @media (prefers-contrast: more) {
-  :root {
-    --muted-foreground: 25 5.3% 30%;
-    --border: 20 10% 60%;
-  }
-  .dark {
-    --muted-foreground: 24 5.4% 80%;
-    --border: 12 6.5% 30%;
-  }
+	:root {
+		--muted-foreground: 25 5.3% 30%;
+		--border: 20 10% 60%;
+	}
+	.dark {
+		--muted-foreground: 24 5.4% 80%;
+		--border: 12 6.5% 30%;
+	}
 }

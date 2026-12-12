@@ -1,21 +1,20 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import CreateUIA from "../components/CreateUIA";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
-import CreateUIA from '../components/CreateUIA';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsMarketData = await getCollection("btsMarketData");
+const testMarketData = await getCollection("testMarketData");
 
-const btsMarketData = await getCollection('btsMarketData');
-const testMarketData = await getCollection('testMarketData');
-
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
-const marketSearchBTS = btsMarketData.map(collection => collection.data);
-const marketSearchTEST = testMarketData.map(collection => collection.data);
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
+const marketSearchBTS = btsMarketData.map((collection) => collection.data);
+const marketSearchTEST = testMarketData.map((collection) => collection.data);
 ---
 
 <Layout title="Bitshares Astro UI - Creating an User Issued Asset">

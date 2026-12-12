@@ -6,15 +6,15 @@ import type { ChainApi, ChainConfigMap } from "./src/common";
 
 /** `1.8.x` call order as returned by `get_call_orders`; core adds the TCR. */
 interface CallOrderWithTcr extends CallOrder {
-  target_collateral_ratio?: number;
+	target_collateral_ratio?: number;
 }
 
 /** Flat per-borrower summary returned by {@link getCallOrderHolders}. */
 export interface CallOrderHolder {
-  id: string;
-  collateral: number;
-  debt: number;
-  target_collateral_ratio: number;
+	id: string;
+	collateral: number;
+	debt: number;
+	target_collateral_ratio: number;
 }
 
 // @lat: [[data-layer#DeFi data]]
@@ -43,69 +43,62 @@ export interface CallOrderHolder {
  *   error or if `debtAssetId` is falsy.
  */
 async function getCallOrderHolders(
-  chain: string,
-  specificNode: string | null,
-  debtAssetId: string | null,
+	chain: string,
+	specificNode: string | null,
+	debtAssetId: string | null,
 ): Promise<CallOrderHolder[]> {
-  if (!debtAssetId) return [];
+	if (!debtAssetId) return [];
 
-  let currentAPI: ChainApi;
-  const node = specificNode
-    ? specificNode
-    : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
+	let currentAPI: ChainApi;
+	const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
-  try {
-    currentAPI = await Apis.instance(
-      node,
-      true,
-      4000,
-      { enableDatabase: true },
-      (error: Error) => console.log({ error }),
-    );
-  } catch (error) {
-    console.log({ error });
-    return [];
-  }
+	try {
+		currentAPI = await Apis.instance(node, true, 4000, { enableDatabase: true }, (error: Error) =>
+			console.log({ error }),
+		);
+	} catch (error) {
+		console.log({ error });
+		return [];
+	}
 
-  try {
-    const callOrders = await currentAPI
-      .db_api()
-      .exec<CallOrderWithTcr[]>("get_call_orders", [debtAssetId, 300]);
+	try {
+		const callOrders = await currentAPI
+			.db_api()
+			.exec<CallOrderWithTcr[]>("get_call_orders", [debtAssetId, 300]);
 
-    currentAPI.close();
+		currentAPI.close();
 
-    if (!callOrders || !Array.isArray(callOrders)) return [];
+		if (!callOrders || !Array.isArray(callOrders)) return [];
 
-    /**
-     * Normalise a value to a JavaScript number.
-     * Handles raw numbers, numeric strings, and BitShares
-     * `{ amount }` objects.
-     *
-     * @param {any} val  Value to convert.
-     * @returns {number}  Numeric representation, or `0`.
-     */
-    function toNum(val: unknown): number {
-      if (typeof val === "number") return val;
-      if (typeof val === "string" && val !== "") return Number(val);
-      if (val && typeof val === "object" && (val as { amount?: unknown }).amount != null) return Number((val as { amount?: unknown }).amount);
-      return 0;
-    }
+		/**
+		 * Normalise a value to a JavaScript number.
+		 * Handles raw numbers, numeric strings, and BitShares
+		 * `{ amount }` objects.
+		 *
+		 * @param {any} val  Value to convert.
+		 * @returns {number}  Numeric representation, or `0`.
+		 */
+		function toNum(val: unknown): number {
+			if (typeof val === "number") return val;
+			if (typeof val === "string" && val !== "") return Number(val);
+			if (val && typeof val === "object" && (val as { amount?: unknown }).amount != null)
+				return Number((val as { amount?: unknown }).amount);
+			return 0;
+		}
 
-    return callOrders
-      .filter((o) => o && o.borrower)
-      .map((o) => ({
-        id: o.borrower,
-        collateral: toNum(o.collateral),
-        debt: toNum(o.debt),
-        target_collateral_ratio: o.target_collateral_ratio
-          ? Number(o.target_collateral_ratio)
-          : 0,
-      }));
-  } catch (error) {
-    console.log({ error });
-    currentAPI.close();
-    return [];
-  }
+		return callOrders
+			.filter((o) => o && o.borrower)
+			.map((o) => ({
+				id: o.borrower,
+				collateral: toNum(o.collateral),
+				debt: toNum(o.debt),
+				target_collateral_ratio: o.target_collateral_ratio ? Number(o.target_collateral_ratio) : 0,
+			}));
+	} catch (error) {
+		console.log({ error });
+		currentAPI.close();
+		return [];
+	}
 }
 
 /**
@@ -122,17 +115,17 @@ async function getCallOrderHolders(
  * ```
  */
 const [createCallOrderHoldersStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const chain = args[0] as string;
-    const specificNode = args[1] ? (args[1] as string) : null;
-    const debtAssetId = args[2] ? (args[2] as string) : null;
-    try {
-      return await getCallOrderHolders(chain, specificNode, debtAssetId);
-    } catch (error) {
-      console.log({ error });
-      return [];
-    }
-  },
+	fetcher: async (...args: unknown[]) => {
+		const chain = args[0] as string;
+		const specificNode = args[1] ? (args[1] as string) : null;
+		const debtAssetId = args[2] ? (args[2] as string) : null;
+		try {
+			return await getCallOrderHolders(chain, specificNode, debtAssetId);
+		} catch (error) {
+			console.log({ error });
+			return [];
+		}
+	},
 });
 
 export { createCallOrderHoldersStore, getCallOrderHolders };

@@ -1,15 +1,16 @@
 --- 
-import { ClientRouter } from 'astro:transitions';
+import { ClientRouter } from "astro:transitions";
 
 interface Props {
 	title: string;
 }
 
 const { title } = Astro.props;
-import '@/styles/globals.css'
-import ThemeProvider from '@/components/ThemeProvider.tsx'
-import SidebarRoot from '@/components/SidebarRoot.tsx'
-import CustomThemeStyle from '@/components/CustomThemeStyle.tsx'
+
+import "@/styles/globals.css";
+import CustomThemeStyle from "@/components/CustomThemeStyle.tsx";
+import SidebarRoot from "@/components/SidebarRoot.tsx";
+import ThemeProvider from "@/components/ThemeProvider.tsx";
 ---
 
 <!DOCTYPE html>

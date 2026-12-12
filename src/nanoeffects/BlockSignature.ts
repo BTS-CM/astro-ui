@@ -1,12 +1,12 @@
 import { nanoquery } from "@nanostores/query";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
-import type { BtsApi } from "@/bts/ws/ApiInstances";
 
 /** Subset of `signed_block` used here: the witness signature hex string. */
 interface SignedBlockWithSignature {
-  witness_signature?: string;
-  [key: string]: unknown;
+	witness_signature?: string;
+	[key: string]: unknown;
 }
 
 // @lat: [[data-layer#Explorer and ledger]]
@@ -28,50 +28,44 @@ interface SignedBlockWithSignature {
  *   fetch fails.
  */
 async function getBlockSignature(
-  chain: string,
-  blockNumber: number | string,
-  specificNode?: string | null,
+	chain: string,
+	blockNumber: number | string,
+	specificNode?: string | null,
 ) {
-  const node = specificNode
-    ? specificNode
-    : chains[chain as keyof typeof chains].nodeList[0]!.url;
+	const node = specificNode ? specificNode : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
-  let currentAPI: BtsApi;
-  try {
-    // NOTE: Apis.instance() is synchronous (returns the shared singleton,
-    // not a Promise), so `.then()` on its result throws
-    // "I.instance(...).then is not a function". `await` works on both
-    // plain values and Promises, matching every other nanoeffect.
-    currentAPI = await Apis.instance(
-      node,
-      true,
-      4000,
-      { enableDatabase: true },
-      (error: Error) => console.log({ error }),
-    );
-  } catch (error) {
-    console.log({ error });
-    throw error;
-  }
+	let currentAPI: BtsApi;
+	try {
+		// NOTE: Apis.instance() is synchronous (returns the shared singleton,
+		// not a Promise), so `.then()` on its result throws
+		// "I.instance(...).then is not a function". `await` works on both
+		// plain values and Promises, matching every other nanoeffect.
+		currentAPI = await Apis.instance(node, true, 4000, { enableDatabase: true }, (error: Error) =>
+			console.log({ error }),
+		);
+	} catch (error) {
+		console.log({ error });
+		throw error;
+	}
 
-  try {
-    const block = await currentAPI
-      .db_api()
-      .exec<SignedBlockWithSignature>("get_block", [parseInt(blockNumber as string, 10)]);
-    if (!block || !block.witness_signature) {
-      throw new Error("Block signature not found");
-    }
-    return block.witness_signature;
-  } catch (error) {
-    console.log({ error });
-    throw error;
-  } finally {
-    try {
-      currentAPI.close();
-    } catch {
-      // ignore release errors
-    }
-  }
+	try {
+		const block = await currentAPI
+			.db_api()
+			.exec<SignedBlockWithSignature>("get_block", [parseInt(blockNumber as string, 10)]);
+		if (!block || !block.witness_signature) {
+			throw new Error("Block signature not found");
+		}
+		return block.witness_signature;
+	} catch (error) {
+		console.log({ error });
+		throw error;
+	} finally {
+		try {
+			currentAPI.close();
+		} catch {
+			// ignore release errors
+		}
+	}
 }
 
 /**
@@ -87,18 +81,18 @@ async function getBlockSignature(
  * ```
  */
 const [createBlockSignatureStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const chain = args[0] as string;
-    const blockNumber = args[1] as number;
-    let specificNode = args[2] ? (args[2] as string) : null;
+	fetcher: async (...args: unknown[]) => {
+		const chain = args[0] as string;
+		const blockNumber = args[1] as number;
+		const specificNode = args[2] ? (args[2] as string) : null;
 
-    try {
-      return await getBlockSignature(chain, blockNumber, specificNode);
-    } catch (error) {
-      console.log({ error });
-      return;
-    }
-  },
+		try {
+			return await getBlockSignature(chain, blockNumber, specificNode);
+		} catch (error) {
+			console.log({ error });
+			return;
+		}
+	},
 });
 
 export { createBlockSignatureStore, getBlockSignature };

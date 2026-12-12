@@ -31,11 +31,11 @@ const OP_FILL_ORDER = 4;
  *   Elasticsearch range object.
  */
 function timeRange(lookbackDays: number, fromTimestamp?: number) {
-  if (fromTimestamp) {
-    return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
-  }
-  const lookbackHours = Math.max(1, lookbackDays * 24);
-  return { gte: `now-${lookbackHours}h`, lte: "now" };
+	if (fromTimestamp) {
+		return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
+	}
+	const lookbackHours = Math.max(1, lookbackDays * 24);
+	return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -51,7 +51,7 @@ function timeRange(lookbackDays: number, fromTimestamp?: number) {
  * @private
  */
 function pairKey(a: string, b: string) {
-  return [a, b].sort().join("|");
+	return [a, b].sort().join("|");
 }
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -68,55 +68,59 @@ function pairKey(a: string, b: string) {
  *   Empty array on error.
  */
 async function getTopActiveMarkets(
-  limit: number = 20,
-  lookbackDays: number = 30,
-  fromTimestamp?: number,
+	limit: number = 20,
+	lookbackDays: number = 30,
+	fromTimestamp?: number,
 ) {
-  const body = {
-    size: 0,
-    query: {
-      bool: {
-        filter: [
-          { term: { operation_type: OP_FILL_ORDER } },
-          { range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
-        ],
-      },
-    },
-    aggs: {
-      by_pair: {
-        composite: {
-          size: 1000,
-          sources: [
-            { pays: { terms: { field: "operation_history.op_object.pays.asset_id.keyword" } } },
-            { receives: { terms: { field: "operation_history.op_object.receives.asset_id.keyword" } } },
-          ],
-        },
-      },
-    },
-  };
+	const body = {
+		size: 0,
+		query: {
+			bool: {
+				filter: [
+					{ term: { operation_type: OP_FILL_ORDER } },
+					{ range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
+				],
+			},
+		},
+		aggs: {
+			by_pair: {
+				composite: {
+					size: 1000,
+					sources: [
+						{ pays: { terms: { field: "operation_history.op_object.pays.asset_id.keyword" } } },
+						{
+							receives: {
+								terms: { field: "operation_history.op_object.receives.asset_id.keyword" },
+							},
+						},
+					],
+				},
+			},
+		},
+	};
 
-  const json = await esSearch(ES_OPS_INDEX, body);
-  const rawBuckets = json?.aggregations?.by_pair?.buckets;
-  if (!Array.isArray(rawBuckets)) return [];
+	const json = await esSearch(ES_OPS_INDEX, body);
+	const rawBuckets = json?.aggregations?.by_pair?.buckets;
+	if (!Array.isArray(rawBuckets)) return [];
 
-  const merged = new Map<string, { base: string; quote: string; count: number }>();
-  for (const b of rawBuckets) {
-    const pays = b.key?.pays as string;
-    const receives = b.key?.receives as string;
-    if (!pays || !receives) continue;
-    const key = pairKey(pays, receives);
-    const existing = merged.get(key);
-    if (existing) {
-      existing.count += b.doc_count;
-    } else {
-      const [base, quote] = [pays, receives].sort() as [string, string];
-      merged.set(key, { base, quote, count: b.doc_count });
-    }
-  }
+	const merged = new Map<string, { base: string; quote: string; count: number }>();
+	for (const b of rawBuckets) {
+		const pays = b.key?.pays as string;
+		const receives = b.key?.receives as string;
+		if (!pays || !receives) continue;
+		const key = pairKey(pays, receives);
+		const existing = merged.get(key);
+		if (existing) {
+			existing.count += b.doc_count;
+		} else {
+			const [base, quote] = [pays, receives].sort() as [string, string];
+			merged.set(key, { base, quote, count: b.doc_count });
+		}
+	}
 
-  return Array.from(merged.values())
-    .sort((a, b) => b.count - a.count)
-    .slice(0, limit);
+	return Array.from(merged.values())
+		.sort((a, b) => b.count - a.count)
+		.slice(0, limit);
 }
 
 /**
@@ -125,17 +129,17 @@ async function getTopActiveMarkets(
  * Store keys: `[limit?, lookbackDays?, fromTimestamp?]`.
  */
 const [createTopActiveMarketsStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const limit = (args[0] as number) ?? 20;
-    const lookbackDays = (args[1] as number) ?? 30;
-    const fromTimestamp = (args[2] as number) ?? undefined;
-    try {
-      return await getTopActiveMarkets(limit, lookbackDays, fromTimestamp);
-    } catch (error) {
-      console.log({ error });
-      return [];
-    }
-  },
+	fetcher: async (...args: unknown[]) => {
+		const limit = (args[0] as number) ?? 20;
+		const lookbackDays = (args[1] as number) ?? 30;
+		const fromTimestamp = (args[2] as number) ?? undefined;
+		try {
+			return await getTopActiveMarkets(limit, lookbackDays, fromTimestamp);
+		} catch (error) {
+			console.log({ error });
+			return [];
+		}
+	},
 });
 
 export { createTopActiveMarketsStore, getTopActiveMarkets };

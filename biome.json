@@ -1,0 +1,165 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": [
+      "**",
+      "!app",
+      "!astroDist",
+      "!dist",
+      "!build",
+      "!public",
+      "!bitshares-core-develop",
+      "!_REFERENCE_OLD_CODE",
+      "!src/data/**/*.json",
+      "!package-lock.json",
+      "!.agents",
+      "!.github",
+      "!.vscode",
+      "!.opencode",
+      "!lat.md",
+      "!src/content",
+      "!**/*.astro",
+      "!scripts/type-baseline.json",
+      "!**/*.md",
+      "!biome-report.json",
+      "!check.json"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "tab",
+    "lineWidth": 100
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "a11y": {
+        "noLabelWithoutControl": "warn",
+        "useKeyWithClickEvents": "warn",
+        "noStaticElementInteractions": "warn",
+        "noSvgWithoutTitle": "warn",
+        "useButtonType": "warn",
+        "useSemanticElements": "warn",
+        "noRedundantRoles": "warn",
+        "useFocusableInteractive": "warn"
+      },
+      "complexity": {
+        "useOptionalChain": "off",
+        "useArrowFunction": "off",
+        "noCommaOperator": "off",
+        "noStaticOnlyClass": "off",
+        "noForEach": "off",
+        "useLiteralKeys": "warn",
+        "noUselessFragments": "warn",
+        "useDateNow": "warn"
+      },
+      "correctness": {
+        "noInnerDeclarations": "off",
+        "useParseIntRadix": "off",
+        "useExhaustiveDependencies": "warn",
+        "useHookAtTopLevel": "warn",
+        "noComponentHookFactories": "warn",
+        "noUnusedVariables": "warn",
+        "noUnusedImports": "error",
+        "noUnusedFunctionParameters": "warn",
+        "noInvalidUseBeforeDeclaration": "warn",
+        "noVoidTypeReturn": "warn",
+        "noSelfAssign": "warn",
+        "noUnreachable": "warn"
+      },
+      "security": {
+        "noBlankTarget": "warn",
+        "noDangerouslySetInnerHtml": "warn"
+      },
+      "style": {
+        "noNonNullAssertion": "off",
+        "noParameterAssign": "off",
+        "useImportType": "error",
+        "useExportType": "error",
+        "useNodejsImportProtocol": "error",
+        "useConst": "warn",
+        "useTemplate": "warn",
+        "useExponentiationOperator": "warn"
+      },
+      "suspicious": {
+        "noVar": "off",
+        "noDoubleEquals": "off",
+        "noAssignInExpressions": "off",
+        "noGlobalIsNan": "off",
+        "noGlobalIsFinite": "off",
+        "noExplicitAny": "error",
+        "noImplicitAnyLet": "warn",
+        "noAsyncPromiseExecutor": "warn",
+        "noArrayIndexKey": "warn",
+        "noPrototypeBuiltins": "warn",
+        "useIterableCallbackReturn": "warn",
+        "noNonNullAssertedOptionalChain": "warn",
+        "noDocumentCookie": "warn",
+        "noRedeclare": "warn",
+        "noShadowRestrictedNames": "error"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/components/ui/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "src/types/rpc.ts",
+        "src/types/global.d.ts",
+        "src/bts/ws/ApiInstances.ts",
+        "src/bts/serializer/customOperations.ts",
+        "src/bts/chain/TransactionBuilder.ts",
+        "src/lib/beautify.ts",
+        "src/nanoeffects/src/common.ts",
+        "src/nanoeffects/src/esquery.ts"
+      ],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noExplicitAny": "off"
+          }
+        }
+      }
+    }
+  ],
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double"
+    }
+  },
+  "json": {
+    "formatter": {
+      "indentStyle": "space",
+      "indentWidth": 2
+    }
+  },
+  "css": {
+    "parser": {
+      "tailwindDirectives": true
+    }
+  },
+  "assist": {
+    "enabled": true,
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  }
+}

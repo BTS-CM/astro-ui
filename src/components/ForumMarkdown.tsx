@@ -1,17 +1,14 @@
-import React, { memo } from "react";
 import MDEditor from "@uiw/react-md-editor/nohighlight";
+import type React from "react";
+import { memo } from "react";
 import "@uiw/react-markdown-preview/markdown.css";
 import "./forum-markdown.css";
-import {
-  FORUM_SANITIZE_SCHEMA,
-  rehypeSanitize,
-  stripForumHtmlAttrs,
-} from "@/lib/forumMarkdown.ts";
+import { FORUM_SANITIZE_SCHEMA, rehypeSanitize, stripForumHtmlAttrs } from "@/lib/forumMarkdown.ts";
 
 /** Props react-markdown hands to a custom component. */
 interface MarkdownComponentProps {
-  node?: unknown;
-  children?: React.ReactNode;
+	node?: unknown;
+	children?: React.ReactNode;
 }
 
 // @lat: [[ui-components#Social components]]
@@ -23,44 +20,44 @@ interface MarkdownComponentProps {
  * never spread onto DOM elements.
  */
 function ForumLink({ node, children }: MarkdownComponentProps) {
-  void node;
-  return <span>{children}</span>;
+	void node;
+	return <span>{children}</span>;
 }
 
 // @lat: [[ui-components#Social components]]
 function ForumNull() {
-  return null;
+	return null;
 }
 
 // @lat: [[ui-components#Social components]]
 function ForumH4({ node, children }: MarkdownComponentProps) {
-  void node;
-  return <h4>{children}</h4>;
+	void node;
+	return <h4>{children}</h4>;
 }
 
 // @lat: [[ui-components#Social components]]
 function ForumTaskBox() {
-  return <span>[ ]</span>;
+	return <span>[ ]</span>;
 }
 
 // @lat: [[ui-components#Social components]]
 function ForumTable({ node, children }: MarkdownComponentProps) {
-  void node;
-  return (
-    <div className="forum-md-tablewrap">
-      <table>{children}</table>
-    </div>
-  );
+	void node;
+	return (
+		<div className="forum-md-tablewrap">
+			<table>{children}</table>
+		</div>
+	);
 }
 
 const FORUM_COMPONENTS = {
-  a: ForumLink,
-  img: ForumNull,
-  h1: ForumH4,
-  h2: ForumH4,
-  h3: ForumH4,
-  input: ForumTaskBox,
-  table: ForumTable,
+	a: ForumLink,
+	img: ForumNull,
+	h1: ForumH4,
+	h2: ForumH4,
+	h3: ForumH4,
+	input: ForumTaskBox,
+	table: ForumTable,
 };
 
 // @lat: [[ui-components#Social components]]
@@ -70,23 +67,23 @@ const FORUM_COMPONENTS = {
  * pipeline: skipHtml parse → component neutering → sanitize allowlist.
  */
 interface ForumMarkdownProps {
-  text?: string;
-  dark?: boolean;
+	text?: string;
+	dark?: boolean;
 }
 
 function ForumMarkdown({ text, dark }: ForumMarkdownProps) {
-  return (
-    <div className="forum-md" data-color-mode={dark ? "dark" : "light"}>
-      <MDEditor.Markdown
-        source={text || ""}
-        skipHtml
-        disableCopy
-        rehypePlugins={[[rehypeSanitize, FORUM_SANITIZE_SCHEMA]]}
-        rehypeRewrite={stripForumHtmlAttrs}
-        components={FORUM_COMPONENTS}
-      />
-    </div>
-  );
+	return (
+		<div className="forum-md" data-color-mode={dark ? "dark" : "light"}>
+			<MDEditor.Markdown
+				source={text || ""}
+				skipHtml
+				disableCopy
+				rehypePlugins={[[rehypeSanitize, FORUM_SANITIZE_SCHEMA]]}
+				rehypeRewrite={stripForumHtmlAttrs}
+				components={FORUM_COMPONENTS}
+			/>
+		</div>
+	);
 }
 
 export { FORUM_COMPONENTS };

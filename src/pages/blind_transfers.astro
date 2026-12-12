@@ -1,20 +1,19 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import BlindTransfers from "../components/BlindTransfers.tsx";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import BlindTransfers from '../components/BlindTransfers.tsx';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
+const btsMarketData = await getCollection("btsMarketData");
+const testMarketData = await getCollection("testMarketData");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
-const btsMarketData = await getCollection('btsMarketData');
-const testMarketData = await getCollection('testMarketData');
-
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
-const btsMarkets = btsMarketData.map(collection => collection.data);
-const testMarkets = testMarketData.map(collection => collection.data);
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
+const btsMarkets = btsMarketData.map((collection) => collection.data);
+const testMarkets = testMarketData.map((collection) => collection.data);
 ---
 
 <Layout title="Blind Transfers">

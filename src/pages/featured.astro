@@ -1,21 +1,19 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import FeaturedComponent from "../components/Featured.tsx";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import FeaturedComponent from '../components/Featured.tsx';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
-
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
-const btsPools = await getCollection('btsPools');
-const testPools = await getCollection('testPools');
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
+const btsPools = await getCollection("btsPools");
+const testPools = await getCollection("testPools");
 
 const btsAssets = btsAllAssets.map((collection) => collection.data);
 const testAssets = testAllAssets.map((collection) => collection.data);
 const poolsBTS = btsPools.map((collection) => collection.data);
 const poolsTEST = testPools.map((collection) => collection.data);
-
 ---
 
 <Layout title="Featured Bitshares markets - listing the highest traded market pairs">

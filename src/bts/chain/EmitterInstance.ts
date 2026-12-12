@@ -12,10 +12,10 @@ let _emitter: EventEmitter | null = null;
 
 // @lat: [[bts-chain#Object model helpers]]
 export default function emitter(): EventEmitter {
-  if (!_emitter) {
-    _emitter = new EventEmitter();
-    // Avoid Node's default "too many listeners" warning for the shared bus.
-    _emitter.setMaxListeners(0);
-  }
-  return _emitter;
+	if (!_emitter) {
+		_emitter = new EventEmitter();
+		// Avoid Node's default "too many listeners" warning for the shared bus.
+		_emitter.setMaxListeners(0);
+	}
+	return _emitter;
 }

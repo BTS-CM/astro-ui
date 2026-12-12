@@ -1,34 +1,33 @@
 ---
-import { getCollection } from 'astro:content';
-import type { CollectionEntry } from 'astro:content';
-import type { ComponentProps } from 'react';
+import type { CollectionEntry } from "astro:content";
+import { getCollection } from "astro:content";
+import type { ComponentProps } from "react";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Smartcoins from "../components/Smartcoins.tsx";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import Smartcoins from '../components/Smartcoins.tsx';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
+const btsBitassets = await getCollection("btsBitassets");
+const testBitassets = await getCollection("testBitassets");
 
-const btsBitassets = await getCollection('btsBitassets');
-const testBitassets = await getCollection('testBitassets');
+const btsBorrowAssets = await getCollection("btsBorrowAssets");
+const testBorrowAssets = await getCollection("testBorrowAssets");
 
-const btsBorrowAssets = await getCollection('btsBorrowAssets');
-const testBorrowAssets = await getCollection('testBorrowAssets');
-
-const btsAssetIssuers = await getCollection('btsAssetIssuers');
-const testAssetIssuers = await getCollection('testAssetIssuers');
+const btsAssetIssuers = await getCollection("btsAssetIssuers");
+const testAssetIssuers = await getCollection("testAssetIssuers");
 
 // Trim build-time data to only what the borrow list renders:
 // - bitassets: drop the (large) feeds arrays, keep the count + feed/settlement fields
 // - assets: only those referenced by a bitasset (debt or collateral)
 // - issuers: only issuers of those assets
-type BitassetEntry = CollectionEntry<'btsBitassets'> | CollectionEntry<'testBitassets'>;
-type BorrowAssetEntry = CollectionEntry<'btsBorrowAssets'> | CollectionEntry<'testBorrowAssets'>;
-type IssuerEntry = CollectionEntry<'btsAssetIssuers'> | CollectionEntry<'testAssetIssuers'>;
+type BitassetEntry = CollectionEntry<"btsBitassets"> | CollectionEntry<"testBitassets">;
+type BorrowAssetEntry = CollectionEntry<"btsBorrowAssets"> | CollectionEntry<"testBorrowAssets">;
+type IssuerEntry = CollectionEntry<"btsAssetIssuers"> | CollectionEntry<"testAssetIssuers">;
 
 function trimSnapshot(
 	bitassets: BitassetEntry[],
 	assets: BorrowAssetEntry[],
-	issuers: IssuerEntry[]
+	issuers: IssuerEntry[],
 ) {
 	const trimmedBitassets = bitassets.map((collection) => {
 		const b = collection.data;
@@ -49,17 +48,16 @@ function trimSnapshot(
 				base: { amount: b.settlement_price.base.amount },
 				quote: { amount: b.settlement_price.quote.amount },
 			},
-		settlement_fund: b.settlement_fund,
-		options: {
-			short_backing_asset: b.options.short_backing_asset,
-			extensions: {
-				// Black swan recovery method; absent predates BSRM and behaves as 0.
-				black_swan_response_method:
-					(b.options?.extensions as
-						| { black_swan_response_method?: number }
-						| undefined)?.black_swan_response_method ?? 0,
+			settlement_fund: b.settlement_fund,
+			options: {
+				short_backing_asset: b.options.short_backing_asset,
+				extensions: {
+					// Black swan recovery method; absent predates BSRM and behaves as 0.
+					black_swan_response_method:
+						(b.options?.extensions as { black_swan_response_method?: number } | undefined)
+							?.black_swan_response_method ?? 0,
+				},
 			},
-		},
 		};
 	});
 

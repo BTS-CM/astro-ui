@@ -5,11 +5,11 @@
 // should be narrowed at the point of use.
 
 declare module "*.json" {
-  const value: any;
-  export default value;
+	const value: any;
+	export default value;
 }
 
 // Bridge exposed by SidebarRoot so non-React handlers can toggle the sidebar.
 interface Window {
-  __toggleSidebar?: () => void;
+	__toggleSidebar?: () => void;
 }

@@ -3,30 +3,30 @@ import { esSearch } from "@/nanoeffects/src/esquery.ts";
 
 /** Elasticsearch range filter for `block_data.block_time`. */
 interface TimeRange {
-  gte: number | string;
-  lte: number | string;
-  format?: string;
+	gte: number | string;
+	lte: number | string;
+	format?: string;
 }
 
 /** One terms-aggregation bucket for a liquidity pool. */
 interface PoolSwapBucket {
-  key: string;
-  doc_count: number;
+	key: string;
+	doc_count: number;
 }
 
 /** Subset of the Elasticsearch response used here. */
 interface EsPoolSwapAggResponse {
-  aggregations?: {
-    by_pool?: {
-      buckets?: PoolSwapBucket[];
-    };
-  };
+	aggregations?: {
+		by_pool?: {
+			buckets?: PoolSwapBucket[];
+		};
+	};
 }
 
 /** One ranked liquidity pool: pool id and swap count. */
 export interface TopPoolSwap {
-  pool: string;
-  count: number;
+	pool: string;
+	count: number;
 }
 
 /**
@@ -56,11 +56,11 @@ const OP_LIQUIDITY_POOL_EXCHANGE = 63;
  *   Elasticsearch range object.
  */
 function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
-  if (fromTimestamp) {
-    return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
-  }
-  const lookbackHours = Math.max(1, lookbackDays * 24);
-  return { gte: `now-${lookbackHours}h`, lte: "now" };
+	if (fromTimestamp) {
+		return { gte: fromTimestamp, lte: Date.now(), format: "epoch_millis" };
+	}
+	const lookbackHours = Math.max(1, lookbackDays * 24);
+	return { gte: `now-${lookbackHours}h`, lte: "now" };
 }
 
 // @lat: [[data-layer#Liquidity pool data]]
@@ -76,37 +76,35 @@ function timeRange(lookbackDays: number, fromTimestamp?: number): TimeRange {
  *   Empty array on error.
  */
 async function getTopPoolSwaps(
-  limit: number = 20,
-  lookbackDays: number = 30,
-  fromTimestamp?: number,
+	limit: number = 20,
+	lookbackDays: number = 30,
+	fromTimestamp?: number,
 ): Promise<TopPoolSwap[]> {
-  const body = {
-    size: 0,
-    query: {
-      bool: {
-        filter: [
-          { term: { operation_type: OP_LIQUIDITY_POOL_EXCHANGE } },
-          { range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
-        ],
-      },
-    },
-    aggs: {
-      by_pool: {
-        terms: {
-          field: "operation_history.op_object.pool.keyword",
-          size: limit,
-          order: { _count: "desc" },
-        },
-      },
-    },
-  };
+	const body = {
+		size: 0,
+		query: {
+			bool: {
+				filter: [
+					{ term: { operation_type: OP_LIQUIDITY_POOL_EXCHANGE } },
+					{ range: { "block_data.block_time": timeRange(lookbackDays, fromTimestamp) } },
+				],
+			},
+		},
+		aggs: {
+			by_pool: {
+				terms: {
+					field: "operation_history.op_object.pool.keyword",
+					size: limit,
+					order: { _count: "desc" },
+				},
+			},
+		},
+	};
 
-  const json: EsPoolSwapAggResponse = await esSearch(ES_OPS_INDEX, body);
-  const buckets = json?.aggregations?.by_pool?.buckets;
-  if (!Array.isArray(buckets)) return [];
-  return buckets
-    .map((b) => ({ pool: b.key, count: b.doc_count }))
-    .filter((x) => x.pool);
+	const json: EsPoolSwapAggResponse = await esSearch(ES_OPS_INDEX, body);
+	const buckets = json?.aggregations?.by_pool?.buckets;
+	if (!Array.isArray(buckets)) return [];
+	return buckets.map((b) => ({ pool: b.key, count: b.doc_count })).filter((x) => x.pool);
 }
 
 /**
@@ -115,17 +113,17 @@ async function getTopPoolSwaps(
  * Store keys: `[limit?, lookbackDays?, fromTimestamp?]`.
  */
 const [createTopPoolSwapsStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const limit = (args[0] as number) ?? 20;
-    const lookbackDays = (args[1] as number) ?? 30;
-    const fromTimestamp = (args[2] as number) ?? undefined;
-    try {
-      return await getTopPoolSwaps(limit, lookbackDays, fromTimestamp);
-    } catch (error) {
-      console.log({ error });
-      return [];
-    }
-  },
+	fetcher: async (...args: unknown[]) => {
+		const limit = (args[0] as number) ?? 20;
+		const lookbackDays = (args[1] as number) ?? 30;
+		const fromTimestamp = (args[2] as number) ?? undefined;
+		try {
+			return await getTopPoolSwaps(limit, lookbackDays, fromTimestamp);
+		} catch (error) {
+			console.log({ error });
+			return [];
+		}
+	},
 });
 
 export { createTopPoolSwapsStore, getTopPoolSwaps };

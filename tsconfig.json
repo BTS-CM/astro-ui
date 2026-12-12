@@ -1,24 +1,12 @@
 {
   "extends": "astro/tsconfigs/strict",
-  "include": [
-    ".astro/types.d.ts",
-    "src/**/*"
-  ],
-  "exclude": [
-    "dist",
-    "astroDist",
-    "app",
-    "src/background.*",
-    "src/preload.*",
-    "src/data/**/*.ts"
-  ],
+  "include": [".astro/types.d.ts", "src/**/*"],
+  "exclude": ["dist", "astroDist", "app", "src/background.*", "src/preload.*", "src/data/**/*.ts"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     },
     "allowJs": false,
     "noFallthroughCasesInSwitch": true,
@@ -26,8 +14,6 @@
     "exactOptionalPropertyTypes": true,
     "noUncheckedIndexedAccess": true,
     "resolveJsonModule": false,
-    "types": [
-      "astro/client"
-    ]
+    "types": ["astro/client"]
   }
 }

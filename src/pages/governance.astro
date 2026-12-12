@@ -1,16 +1,15 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import PageFooter from "../components/PageFooter.tsx";
+import PageHeader from "../components/PageHeader.tsx";
+import WitnessCommittee from "../components/WitnessCommittee.tsx";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import PageHeader from '../components/PageHeader.tsx';
-import PageFooter from '../components/PageFooter.tsx';
-import WitnessCommittee from '../components/WitnessCommittee.tsx';
+const btsFeeSchedule = await getCollection("btsFeeSchedule");
+const testFeeSchedule = await getCollection("testFeeSchedule");
 
-const btsFeeSchedule = await getCollection('btsFeeSchedule');
-const testFeeSchedule = await getCollection('testFeeSchedule');
-
-const globalParamsBTS = btsFeeSchedule.map(collection => collection.data);
-const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
+const globalParamsBTS = btsFeeSchedule.map((collection) => collection.data);
+const globalParamsTEST = testFeeSchedule.map((collection) => collection.data);
 
 const page = "governance";
 ---

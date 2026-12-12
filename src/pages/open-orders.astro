@@ -1,21 +1,20 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import PortfolioOpenOrders from "../components/PortfolioOpenOrders.tsx";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import PortfolioOpenOrders from '../components/PortfolioOpenOrders.tsx';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsPools = await getCollection("btsPools");
+const testPools = await getCollection("testPools");
 
-const btsPools = await getCollection('btsPools');
-const testPools = await getCollection('testPools');
-
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
-const poolsBTS = btsPools.map(collection => collection.data);
-const poolsTEST = testPools.map(collection => collection.data);
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
+const poolsBTS = btsPools.map((collection) => collection.data);
+const poolsTEST = testPools.map((collection) => collection.data);
 ---
 
 <Layout title="Open Orders">

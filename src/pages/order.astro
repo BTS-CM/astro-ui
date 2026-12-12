@@ -1,26 +1,25 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import MarketOrder from "../components/MarketOrder";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import MarketOrder from '../components/MarketOrder';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsPools = await getCollection("btsPools");
+const testPools = await getCollection("testPools");
 
-const btsPools = await getCollection('btsPools');
-const testPools = await getCollection('testPools');
+const btsFeeSchedule = await getCollection("btsFeeSchedule");
+const testFeeSchedule = await getCollection("testFeeSchedule");
 
-const btsFeeSchedule = await getCollection('btsFeeSchedule');
-const testFeeSchedule = await getCollection('testFeeSchedule');
-
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
-const poolsBTS = btsPools.map(collection => collection.data);
-const poolsTEST = testPools.map(collection => collection.data);
-const globalParamsBTS = btsFeeSchedule.map(collection => collection.data);
-const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
+const poolsBTS = btsPools.map((collection) => collection.data);
+const poolsTEST = testPools.map((collection) => collection.data);
+const globalParamsBTS = btsFeeSchedule.map((collection) => collection.data);
+const globalParamsTEST = testFeeSchedule.map((collection) => collection.data);
 ---
 
 <Layout title="Bitshares decentralized cryptocurrency exchange - limit order update page">

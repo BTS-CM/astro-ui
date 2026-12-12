@@ -1,21 +1,20 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import EditCreditDeal from "../components/EditCreditDeal";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
-import EditCreditDeal from '../components/EditCreditDeal';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsFeeSchedule = await getCollection("btsFeeSchedule");
+const testFeeSchedule = await getCollection("testFeeSchedule");
 
-const btsFeeSchedule = await getCollection('btsFeeSchedule');
-const testFeeSchedule = await getCollection('testFeeSchedule');
-
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
-const feeScheduleBTS = btsFeeSchedule.map(collection => collection.data);
-const feeScheduleTEST = testFeeSchedule.map(collection => collection.data);
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
+const feeScheduleBTS = btsFeeSchedule.map((collection) => collection.data);
+const feeScheduleTEST = testFeeSchedule.map((collection) => collection.data);
 ---
 
 <Layout title="Bitshares Astro UI - Editing a Credit Deal">

@@ -20,25 +20,23 @@ import type { BlindAccountInfo, ElectronBridge } from "@/types/electron";
 
 /** Entropy estimate for a password, as returned by {@link strength}. */
 interface PasswordStrength {
-  bits: number;
-  score: number;
-  label: "none" | "veryWeak" | "weak" | "moderate" | "strong" | "veryStrong";
+	bits: number;
+	score: number;
+	label: "none" | "veryWeak" | "weak" | "moderate" | "strong" | "veryStrong";
 }
 
 // @lat: [[lib#Blind account client]]
 function prefixForChain(chain: string): string {
-  if (chain === "bitshares_testnet") return "TEST";
-  return "BTS";
+	if (chain === "bitshares_testnet") return "TEST";
+	return "BTS";
 }
 
 // @lat: [[lib#Blind account client]]
 function _electron(): ElectronBridge {
-  if (typeof window === "undefined" || !window.electron) {
-    throw new Error(
-      "Blind account crypto requires the desktop app (Electron IPC)."
-    );
-  }
-  return window.electron;
+	if (typeof window === "undefined" || !window.electron) {
+		throw new Error("Blind account crypto requires the desktop app (Electron IPC).");
+	}
+	return window.electron;
 }
 
 // @lat: [[lib#Blind account client]]
@@ -47,7 +45,7 @@ function _electron(): ElectronBridge {
  * @returns {Promise<string>} normalized, space-joined brain key.
  */
 async function suggestBrainKey(): Promise<string> {
-  return _electron().blindSuggestBrainKey();
+	return _electron().blindSuggestBrainKey();
 }
 
 // @lat: [[lib#Blind account client]]
@@ -61,17 +59,17 @@ async function suggestBrainKey(): Promise<string> {
  * @returns {Promise<{label,chain,publicKey,wif,brainKey}>}
  */
 async function accountFromBrainKey(
-  label: string,
-  chain: string,
-  brainKey: string,
-  sequence = 0
+	label: string,
+	chain: string,
+	brainKey: string,
+	sequence = 0,
 ): Promise<BlindAccountInfo> {
-  return _electron().blindAccountFromBrainKey({
-    label,
-    chain,
-    brainKey,
-    sequence,
-  });
+	return _electron().blindAccountFromBrainKey({
+		label,
+		chain,
+		brainKey,
+		sequence,
+	});
 }
 
 // @lat: [[lib#Blind account client]]
@@ -80,11 +78,11 @@ async function accountFromBrainKey(
  * @returns {Promise<{label,chain,publicKey,wif,brainKey}>}
  */
 async function accountFromWif(
-  label: string,
-  chain: string,
-  wif: string
+	label: string,
+	chain: string,
+	wif: string,
 ): Promise<BlindAccountInfo> {
-  return _electron().blindAccountFromWif({ label, chain, wif });
+	return _electron().blindAccountFromWif({ label, chain, wif });
 }
 
 // @lat: [[lib#Blind account client]]
@@ -94,7 +92,7 @@ async function accountFromWif(
  * @returns {Promise<string>}
  */
 async function encrypt(plaintext: string, password: string): Promise<string> {
-  return _electron().blindEncrypt({ plaintext, password });
+	return _electron().blindEncrypt({ plaintext, password });
 }
 
 // @lat: [[lib#Blind account client]]
@@ -104,7 +102,7 @@ async function encrypt(plaintext: string, password: string): Promise<string> {
  * @returns {Promise<string>}
  */
 async function decrypt(encrypted: string, password: string): Promise<string> {
-  return _electron().blindDecrypt({ encrypted, password });
+	return _electron().blindDecrypt({ encrypted, password });
 }
 
 // @lat: [[lib#Blind account client]]
@@ -113,7 +111,7 @@ async function decrypt(encrypted: string, password: string): Promise<string> {
  * @returns {Promise<string>} hex ciphertext.
  */
 async function encryptWif(wif: string, password: string): Promise<string> {
-  return encrypt(wif, password);
+	return encrypt(wif, password);
 }
 
 // @lat: [[lib#Blind account client]]
@@ -122,15 +120,12 @@ async function encryptWif(wif: string, password: string): Promise<string> {
  * Throws if the passphrase is wrong (decryption yields an invalid WIF).
  * @returns {Promise<string>}
  */
-async function decryptWif(
-  encryptedWif: string,
-  password: string
-): Promise<string> {
-  return _electron().blindDecrypt({
-    encrypted: encryptedWif,
-    password,
-    validateWif: true,
-  });
+async function decryptWif(encryptedWif: string, password: string): Promise<string> {
+	return _electron().blindDecrypt({
+		encrypted: encryptedWif,
+		password,
+		validateWif: true,
+	});
 }
 
 // @lat: [[lib#Blind account client]]
@@ -141,56 +136,55 @@ async function decryptWif(
  * @returns {{ bits:number, score:number, label:string }}
  */
 function strength(password: string): PasswordStrength {
-  if (!password || password.length === 0) {
-    return { bits: 0, score: 0, label: "none" };
-  }
-  const len = password.length;
-  const classes = [
-    /[a-z]/.test(password),
-    /[A-Z]/.test(password),
-    /[0-9]/.test(password),
-    /[^a-zA-Z0-9]/.test(password),
-  ].filter(Boolean).length;
+	if (!password || password.length === 0) {
+		return { bits: 0, score: 0, label: "none" };
+	}
+	const len = password.length;
+	const classes = [
+		/[a-z]/.test(password),
+		/[A-Z]/.test(password),
+		/[0-9]/.test(password),
+		/[^a-zA-Z0-9]/.test(password),
+	].filter(Boolean).length;
 
-  // Effective alphabet size per class mix (conservative estimates).
-  const pool = [0, 0, 26, 36, 62, 95][classes] || 95;
-  let bits = len * (Math.log2(pool) || 0);
+	// Effective alphabet size per class mix (conservative estimates).
+	const pool = [0, 0, 26, 36, 62, 95][classes] || 95;
+	let bits = len * (Math.log2(pool) || 0);
 
-  // Penalty: long runs of identical characters reduce real entropy.
-  const repeats = (password.match(/(.)\1{2,}/g) || []).length;
-  bits -= repeats * 4;
-  // Penalty: sequential runs (e.g. "1234", "abcd").
-  const seq = (password.match(/(?:abcd|bcde|cdef|1234|2345|3456|4567|5678|6789)/gi) || [])
-    .length;
-  bits -= seq * 4;
-  bits = Math.max(0, Math.round(bits));
+	// Penalty: long runs of identical characters reduce real entropy.
+	const repeats = (password.match(/(.)\1{2,}/g) || []).length;
+	bits -= repeats * 4;
+	// Penalty: sequential runs (e.g. "1234", "abcd").
+	const seq = (password.match(/(?:abcd|bcde|cdef|1234|2345|3456|4567|5678|6789)/gi) || []).length;
+	bits -= seq * 4;
+	bits = Math.max(0, Math.round(bits));
 
-  let score = 0;
-  let label: PasswordStrength["label"] = "veryWeak";
-  if (bits >= 80) {
-    score = 4;
-    label = "veryStrong";
-  } else if (bits >= 60) {
-    score = 3;
-    label = "strong";
-  } else if (bits >= 40) {
-    score = 2;
-    label = "moderate";
-  } else if (bits >= 20) {
-    score = 1;
-    label = "weak";
-  }
-  return { bits, score, label };
+	let score = 0;
+	let label: PasswordStrength["label"] = "veryWeak";
+	if (bits >= 80) {
+		score = 4;
+		label = "veryStrong";
+	} else if (bits >= 60) {
+		score = 3;
+		label = "strong";
+	} else if (bits >= 40) {
+		score = 2;
+		label = "moderate";
+	} else if (bits >= 20) {
+		score = 1;
+		label = "weak";
+	}
+	return { bits, score, label };
 }
 
 export {
-  suggestBrainKey,
-  accountFromBrainKey,
-  accountFromWif,
-  encrypt,
-  decrypt,
-  encryptWif,
-  decryptWif,
-  strength,
-  prefixForChain,
+	accountFromBrainKey,
+	accountFromWif,
+	decrypt,
+	decryptWif,
+	encrypt,
+	encryptWif,
+	prefixForChain,
+	strength,
+	suggestBrainKey,
 };

@@ -1,10 +1,10 @@
+import { persistentMap } from "@nanostores/persistent";
 import { computed, map } from "nanostores";
 import { chains } from "@/config/chains";
-import { persistentMap } from "@nanostores/persistent";
 
 type Node = {
-  url: string;
-  chain: string;
+	url: string;
+	chain: string;
 };
 
 const $currentNode = map<Node>({ url: "", chain: "" });
@@ -17,52 +17,52 @@ const $currentNodeChain = computed($currentNode, (n) => n?.chain ?? "");
 
 // @lat: [[stores#Node and connection stores]]
 function setCurrentNode(chain: string, url?: string) {
-  if (!chains[chain as keyof typeof chains]) {
-    return;
-  }
+	if (!chains[chain as keyof typeof chains]) {
+		return;
+	}
 
-  $currentNode.set({
-    chain,
-    url: url ?? chains[chain as keyof typeof chains].nodeList[0]!.url,
-  });
+	$currentNode.set({
+		chain,
+		url: url ?? chains[chain as keyof typeof chains].nodeList[0]!.url,
+	});
 }
 
 type InitNodes = {
-  url: string;
+	url: string;
 };
 
 type StoredNodes = {
-  bitshares: InitNodes[];
-  bitshares_testnet: InitNodes[];
+	bitshares: InitNodes[];
+	bitshares_testnet: InitNodes[];
 };
 
 const $nodes = persistentMap<StoredNodes>(
-  "nodes",
-  {
-    bitshares: chains["bitshares"].nodeList,
-    bitshares_testnet: chains["bitshares_testnet"].nodeList,
-  },
-  {
-    encode(value) {
-      return JSON.stringify(value);
-    },
-    decode(value) {
-      try {
-        return JSON.parse(value);
-      } catch (e) {
-        console.log(e);
-        return value;
-      }
-    },
-  }
+	"nodes",
+	{
+		bitshares: chains["bitshares"].nodeList,
+		bitshares_testnet: chains["bitshares_testnet"].nodeList,
+	},
+	{
+		encode(value) {
+			return JSON.stringify(value);
+		},
+		decode(value) {
+			try {
+				return JSON.parse(value);
+			} catch (e) {
+				console.log(e);
+				return value;
+			}
+		},
+	},
 );
 
 // @lat: [[stores#Node and connection stores]]
 function updateNodes(chain: string, nodes: InitNodes[]) {
-  if (!chains[chain as keyof typeof chains]) {
-    return; // block invalid chains
-  }
-  $nodes.set({ ...$nodes.get(), [chain]: nodes });
+	if (!chains[chain as keyof typeof chains]) {
+		return; // block invalid chains
+	}
+	$nodes.set({ ...$nodes.get(), [chain]: nodes });
 }
 
-export { $currentNode, $currentNodeUrl, $currentNodeChain, $nodes, setCurrentNode, updateNodes };
+export { $currentNode, $currentNodeChain, $currentNodeUrl, $nodes, setCurrentNode, updateNodes };

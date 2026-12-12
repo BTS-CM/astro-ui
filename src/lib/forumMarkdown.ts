@@ -20,37 +20,37 @@
  * strikethrough, GFM tables.
  */
 
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import type { Root, RootContent } from "hast";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 
 export { rehypeSanitize };
 
 /** Tags the forum renderer may emit. No a/img/iframe/script/style/input. */
 export const FORUM_MD_TAGS = [
-  "p",
-  "br",
-  "strong",
-  "b",
-  "em",
-  "i",
-  "code",
-  "pre",
-  "blockquote",
-  "ul",
-  "ol",
-  "li",
-  "h4",
-  "h5",
-  "h6",
-  "hr",
-  "del",
-  "s",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "th",
-  "td",
+	"p",
+	"br",
+	"strong",
+	"b",
+	"em",
+	"i",
+	"code",
+	"pre",
+	"blockquote",
+	"ul",
+	"ol",
+	"li",
+	"h4",
+	"h5",
+	"h6",
+	"hr",
+	"del",
+	"s",
+	"table",
+	"thead",
+	"tbody",
+	"tr",
+	"th",
+	"td",
 ];
 
 /**
@@ -60,11 +60,11 @@ export const FORUM_MD_TAGS = [
  * survive).
  */
 export const FORUM_SANITIZE_SCHEMA = {
-  ...defaultSchema,
-  tagNames: FORUM_MD_TAGS,
-  attributes: {},
-  protocols: {},
-  ancestors: {},
+	...defaultSchema,
+	tagNames: FORUM_MD_TAGS,
+	attributes: {},
+	protocols: {},
+	ancestors: {},
 };
 
 // @lat: [[lib#Forum content]]
@@ -74,7 +74,7 @@ export const FORUM_SANITIZE_SCHEMA = {
  * whatever the schema version does.
  */
 export function stripForumHtmlAttrs(node: Root | RootContent): void {
-  if (node && node.type === "element") {
-    node.properties = {};
-  }
+	if (node && node.type === "element") {
+		node.properties = {};
+	}
 }

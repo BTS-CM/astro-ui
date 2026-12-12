@@ -19,7 +19,7 @@ export type ChainApi = ReturnType<typeof Apis.instance>;
  * so it is optional on the shared shape.
  */
 export type ChainConfig = (typeof chains)[keyof typeof chains] & {
-  testnet?: boolean;
+	testnet?: boolean;
 };
 
 /** `chains` keyed by chain name, for indexing with a runtime string. */
@@ -34,39 +34,39 @@ export type ChainNode = { url: string } | string;
  * `base/quote`, not amounts.
  */
 export interface Ticker {
-  time?: Timestamp;
-  base: string;
-  quote: string;
-  latest: string;
-  lowest_ask: string;
-  lowest_ask_base_size?: string;
-  lowest_ask_quote_size?: string;
-  highest_bid: string;
-  highest_bid_base_size?: string;
-  highest_bid_quote_size?: string;
-  percent_change: string;
-  base_volume?: string;
-  quote_volume?: string;
-  mto_id?: string;
+	time?: Timestamp;
+	base: string;
+	quote: string;
+	latest: string;
+	lowest_ask: string;
+	lowest_ask_base_size?: string;
+	lowest_ask_quote_size?: string;
+	highest_bid: string;
+	highest_bid_base_size?: string;
+	highest_bid_quote_size?: string;
+	percent_change: string;
+	base_volume?: string;
+	quote_volume?: string;
+	mto_id?: string;
 }
 
 /** One row of a `get_order_book` result (core's `order`). */
 export interface OrderBookRow {
-  price: string;
-  quote: string;
-  base: string;
-  id?: string;
-  owner_id?: string;
-  owner_name?: string;
-  expiration?: Timestamp;
+	price: string;
+	quote: string;
+	base: string;
+	id?: string;
+	owner_id?: string;
+	owner_name?: string;
+	expiration?: Timestamp;
 }
 
 /** `get_order_book` result (core's `order_book`). */
 export interface OrderBook {
-  base: string;
-  quote: string;
-  bids: OrderBookRow[];
-  asks: OrderBookRow[];
+	base: string;
+	quote: string;
+	bids: OrderBookRow[];
+	asks: OrderBookRow[];
 }
 
 // @lat: [[data-layer#Shared query helpers]]
@@ -82,12 +82,12 @@ export interface OrderBook {
  * @private
  */
 function _sliceIntoChunks<T>(arr: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < arr.length; i += size) {
-    const chunk = arr.slice(i, i + size);
-    chunks.push(chunk);
-  }
-  return chunks;
+	const chunks: T[][] = [];
+	for (let i = 0; i < arr.length; i += size) {
+		const chunk = arr.slice(i, i + size);
+		chunks.push(chunk);
+	}
+	return chunks;
 }
 
 // @lat: [[data-layer#Shared query helpers]]
@@ -119,93 +119,84 @@ function _sliceIntoChunks<T>(arr: T[], size: number): T[][] {
  * @rejects If the WebSocket connection fails.
  */
 async function getObjects<T extends ChainObject = any>(
-  chain: string,
-  object_ids: string[],
-  specificNode?: string | null,
-  existingAPI?: ChainApi
+	chain: string,
+	object_ids: string[],
+	specificNode?: string | null,
+	existingAPI?: ChainApi,
 ): Promise<T[]> {
-  return new Promise<T[]>(async (resolve, reject) => {
-    let node = specificNode
-      ? specificNode
-      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
+	return new Promise<T[]>(async (resolve, reject) => {
+		const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
-    let currentAPI: ChainApi;
-    try {
-      currentAPI = existingAPI
-        ? existingAPI
-        : await Apis.instance(
-            node,
-            true,
-            4000,
-            { enableDatabase: true },
-            (error: Error) => {
-              if (error) {
-                console.log({ error });
-              }
-            }
-          );
-    } catch (error) {
-      console.log({ error, node });
-      return reject(error);
-    }
+		let currentAPI: ChainApi;
+		try {
+			currentAPI = existingAPI
+				? existingAPI
+				: await Apis.instance(node, true, 4000, { enableDatabase: true }, (error: Error) => {
+						if (error) {
+							console.log({ error });
+						}
+					});
+		} catch (error) {
+			console.log({ error, node });
+			return reject(error);
+		}
 
-    if (!object_ids || !object_ids.length) {
-      if (!existingAPI) {
-        try {
-          currentAPI.close();
-        } catch {
-          // ignore close errors for empty fetches
-        }
-      }
-      resolve([]);
-      return;
-    }
+		if (!object_ids || !object_ids.length) {
+			if (!existingAPI) {
+				try {
+					currentAPI.close();
+				} catch {
+					// ignore close errors for empty fetches
+				}
+			}
+			resolve([]);
+			return;
+		}
 
-    const chunksOfInputs = _sliceIntoChunks(
-      object_ids,
-      chain === "bitshares" ? 50 : 10
-    );
+		const chunksOfInputs = _sliceIntoChunks(object_ids, chain === "bitshares" ? 50 : 10);
 
-    let retrievedObjects: T[] = [];
-    let chunkErrors: unknown[] = [];
-    for (let i = 0; i < chunksOfInputs.length; i++) {
-      const currentChunk = chunksOfInputs[i];
-      let got_objects: (T | null)[] | null | undefined;
-      try {
-        got_objects = await currentAPI
-          .db_api()
-          .exec<(T | null)[]>("get_objects", [currentChunk, false]);
-      } catch (error) {
-        console.log({ error });
-        chunkErrors.push(error);
-        continue;
-      }
+		let retrievedObjects: T[] = [];
+		const chunkErrors: unknown[] = [];
+		for (let i = 0; i < chunksOfInputs.length; i++) {
+			const currentChunk = chunksOfInputs[i];
+			let got_objects: (T | null)[] | null | undefined;
+			try {
+				got_objects = await currentAPI
+					.db_api()
+					.exec<(T | null)[]>("get_objects", [currentChunk, false]);
+			} catch (error) {
+				console.log({ error });
+				chunkErrors.push(error);
+				continue;
+			}
 
-      if (got_objects && got_objects.length) {
-        retrievedObjects = retrievedObjects.concat(
-          got_objects.filter((x): x is T => x !== null)
-        );
-      }
-    }
+			if (got_objects && got_objects.length) {
+				retrievedObjects = retrievedObjects.concat(got_objects.filter((x): x is T => x !== null));
+			}
+		}
 
-    if (!existingAPI) {
-      try {
-        currentAPI.close();
-      } catch {
-        // ignore close errors
-      }
-    }
+		if (!existingAPI) {
+			try {
+				currentAPI.close();
+			} catch {
+				// ignore close errors
+			}
+		}
 
-    // Every chunk failed: surface an error so callers can show a warning
-    // instead of treating it as a successful empty result.
-    // A `[null]` response (unknown/deleted object) still resolves to `[]`.
-    if (!retrievedObjects.length && chunkErrors.length === chunksOfInputs.length && chunksOfInputs.length > 0) {
-      reject(chunkErrors[chunkErrors.length - 1]);
-      return;
-    }
+		// Every chunk failed: surface an error so callers can show a warning
+		// instead of treating it as a successful empty result.
+		// A `[null]` response (unknown/deleted object) still resolves to `[]`.
+		if (
+			!retrievedObjects.length &&
+			chunkErrors.length === chunksOfInputs.length &&
+			chunksOfInputs.length > 0
+		) {
+			reject(chunkErrors[chunkErrors.length - 1]);
+			return;
+		}
 
-    resolve(retrievedObjects);
-  });
+		resolve(retrievedObjects);
+	});
 }
 
 export { getObjects };

@@ -1,98 +1,95 @@
-import { useTranslation } from "react-i18next";
-import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { InfoCircledIcon } from "@radix-ui/react-icons";
-
+import { useTranslation } from "react-i18next";
 import { Checkbox } from "@/components/ui/checkbox";
+import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
 import { Label } from "@/components/ui/label";
-import {
-  HoverCard,
-  HoverCardContent,
-  HoverCardTrigger,
-} from "@/components/ui/hover-card";
+import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 
 interface Props {
-  alreadyDisabled: boolean;
-  id: string;
-  allowedText: string;
-  enabledInfo: string;
-  disabledText: string;
-  disabledInfo: string;
-  permission: boolean;
-  flag: boolean;
-  setFlag: (flag: boolean) => void;
+	alreadyDisabled: boolean;
+	id: string;
+	allowedText: string;
+	enabledInfo: string;
+	disabledText: string;
+	disabledInfo: string;
+	permission: boolean;
+	flag: boolean;
+	setFlag: (flag: boolean) => void;
 }
 
 interface MakeHoverProps {
-  children: React.ReactNode;
+	children: React.ReactNode;
 }
 
 // @lat: [[ui-components#Shared widgets]]
 export default function AssetFlag({
-  alreadyDisabled,
-  id,
-  allowedText,
-  enabledInfo,
-  disabledText,
-  disabledInfo,
-  permission,
-  flag,
-  setFlag,
+	alreadyDisabled,
+	id,
+	allowedText,
+	enabledInfo,
+	disabledText,
+	disabledInfo,
+	permission,
+	flag,
+	setFlag,
 }: Props) {
-  const { t, i18n } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const disabledClass =
-    alreadyDisabled || !permission ? "disabled-checkbox" : "";
+	const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
+	const disabledClass = alreadyDisabled || !permission ? "disabled-checkbox" : "";
 
-  const MakeHover: React.FC<MakeHoverProps> = ({ children }) => {
-    return (
-      <HoverCard>
-        <HoverCardTrigger>{children}</HoverCardTrigger>
-          <HoverCardContent className={"w-80 mt-1 bg-popover text-popover-foreground border-border z-[9999]"} align="start">
-            <h4 className="scroll-m-20 text-md font-semibold tracking-tight">
-              {t("AssetCommon:about")}: {id}
-            </h4>
-            <p className="leading-6 text-sm text-popover-foreground/70 [&:not(:first-child)]:mt-1">
-              {alreadyDisabled || !flag ? disabledInfo : enabledInfo}
-            </p>
-          </HoverCardContent>
-      </HoverCard>
-    );
-  };
+	const MakeHover: React.FC<MakeHoverProps> = ({ children }) => {
+		return (
+			<HoverCard>
+				<HoverCardTrigger>{children}</HoverCardTrigger>
+				<HoverCardContent
+					className={"w-80 mt-1 bg-popover text-popover-foreground border-border z-[9999]"}
+					align="start"
+				>
+					<h4 className="scroll-m-20 text-md font-semibold tracking-tight">
+						{t("AssetCommon:about")}: {id}
+					</h4>
+					<p className="leading-6 text-sm text-popover-foreground/70 [&:not(:first-child)]:mt-1">
+						{alreadyDisabled || !flag ? disabledInfo : enabledInfo}
+					</p>
+				</HoverCardContent>
+			</HoverCard>
+		);
+	};
 
-  return (
-    <span className="grid grid-cols-12 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent/30">
-      <span>
-        {alreadyDisabled || !permission ? (
-          <Checkbox
-            checked={false}
-            id={id}
-            disabled
-          />
-        ) : (
-          <Checkbox
-            onClick={(e) => {
-              const target = e.target as Element;
-              const isChecked = target.getAttribute("aria-checked") === "true";
-              setFlag(!isChecked);
-            }}
-            id={id}
-            className={disabledClass}
-            checked={flag}
-          />
-        )}
-      </span>
+	return (
+		<span className="grid grid-cols-12 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-accent/30">
+			<span>
+				{alreadyDisabled || !permission ? (
+					<Checkbox checked={false} id={id} disabled />
+				) : (
+					<Checkbox
+						onClick={(e) => {
+							const target = e.target as Element;
+							const isChecked = target.getAttribute("aria-checked") === "true";
+							setFlag(!isChecked);
+						}}
+						id={id}
+						className={disabledClass}
+						checked={flag}
+					/>
+				)}
+			</span>
 
-      <span className="col-span-10">
-        <MakeHover>
-          {alreadyDisabled ? (
-            <Label htmlFor={id} className="leading-relaxed">{permission || disabledText}</Label>
-          ) : (
-            <Label htmlFor={id} className="leading-relaxed">{flag ? allowedText : disabledText}</Label>
-          )}
-        </MakeHover>
-      </span>
-      <MakeHover>
-        <InfoCircledIcon className="text-muted-foreground" />
-      </MakeHover>
-    </span>
-  );
+			<span className="col-span-10">
+				<MakeHover>
+					{alreadyDisabled ? (
+						<Label htmlFor={id} className="leading-relaxed">
+							{permission || disabledText}
+						</Label>
+					) : (
+						<Label htmlFor={id} className="leading-relaxed">
+							{flag ? allowedText : disabledText}
+						</Label>
+					)}
+				</MakeHover>
+			</span>
+			<MakeHover>
+				<InfoCircledIcon className="text-muted-foreground" />
+			</MakeHover>
+		</span>
+	);
 }

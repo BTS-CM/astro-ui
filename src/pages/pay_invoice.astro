@@ -1,13 +1,12 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import PageFooter from "../components/PageFooter.tsx";
+import PageHeader from "../components/PageHeader.tsx";
+import UserPayInvoice from "../components/PayInvoice.tsx";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import UserPayInvoice from '../components/PayInvoice.tsx';
-import PageHeader from '../components/PageHeader.tsx';
-import PageFooter from '../components/PageFooter.tsx';
-
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
 const btsAssets = btsAllAssets.map((collection) => collection.data);
 const testAssets = testAllAssets.map((collection) => collection.data);

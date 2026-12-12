@@ -35,23 +35,23 @@ type Vec3 = [number, number, number];
 
 /** One line segment of an algorithm's geometry, tagged by drawing group. */
 interface GeometrySegment {
-  a: Vec3;
-  b: Vec3;
-  group?: string;
+	a: Vec3;
+	b: Vec3;
+	group?: string;
 }
 
 /** Geometry descriptor consumed by the 3-D visualiser. */
 interface AlgoGeometry {
-  type: "lines" | "points" | "spiral";
-  segments?: GeometrySegment[];
-  points?: Vec3[];
-  meta?: Record<string, unknown>;
+	type: "lines" | "points" | "spiral";
+	segments?: GeometrySegment[];
+	points?: Vec3[];
+	meta?: Record<string, unknown>;
 }
 
 /** Result of a geometric algorithm: its tickets plus the primitives drawn. */
 interface GeometryResult {
-  tickets: number[];
-  geometry: AlgoGeometry;
+	tickets: number[];
+	geometry: AlgoGeometry;
 }
 
 /**
@@ -63,71 +63,71 @@ type AlgoRawResult = (number[] & { geometry?: undefined }) | GeometryResult;
 
 /** Options forwarded to individual algorithms. */
 interface AlgoOptions {
-  bof_projectile?: string;
-  bof_splinter?: string;
-  bofProjectile?: string;
-  bofSplinter?: string;
-  relevantAssets?: unknown;
+	bof_projectile?: string;
+	bof_splinter?: string;
+	bofProjectile?: string;
+	bofSplinter?: string;
+	relevantAssets?: unknown;
 }
 
 /** One leaderboard entry as consumed by the lottery mapping. */
 interface LeaderboardRangeEntry {
-  id: string;
-  name?: string;
-  range: { from: number; to: number };
+	id: string;
+	name?: string;
+	range: { from: number; to: number };
 }
 
 /** One hit of an account by an algorithm. */
 interface WinningTicket {
-  ticket: number;
-  algo: string;
-  value: number;
+	ticket: number;
+	algo: string;
+	value: number;
 }
 
 /** Per-account aggregated result of a calculation run. */
 interface AlgoSummaryRow {
-  id: string;
-  name: string | undefined;
-  tickets: WinningTicket[];
-  qty: number;
-  ticketsValue: number;
-  percent: string;
+	id: string;
+	name: string | undefined;
+	tickets: WinningTicket[];
+	qty: number;
+	ticketsValue: number;
+	percent: string;
 }
 
 /** Result of {@link executeCalculation}. */
 interface CalculationResult {
-  summary: AlgoSummaryRow[];
-  generatedNumbers: Record<string, number[]>;
+	summary: AlgoSummaryRow[];
+	generatedNumbers: Record<string, number[]>;
 }
 
 /** One hit-count row of {@link runAllAccountsLottery}. */
 interface AllAccountsWinner {
-  id: string;
-  name: undefined;
-  qty: number;
-  ticketsValue: number;
-  tickets: WinningTicket[];
-  percent: string;
+	id: string;
+	name: undefined;
+	qty: number;
+	ticketsValue: number;
+	tickets: WinningTicket[];
+	percent: string;
 }
 
 /** One step of a ticket explanation. */
 interface ExplanationStep {
-  label: string;
-  math: string;
-  value: number;
+	label: string;
+	math: string;
+	value: number;
 }
 
 /** Wordy breakdown of how a ticket was produced. */
 interface Explanation {
-  steps: ExplanationStep[];
-  note: string;
+	steps: ExplanationStep[];
+	note: string;
 }
 
 /** A leaderboard range pre-indexed for binary-search lookup. */
 interface RangeIndexEntry {
-  from: number;
-  to: number;
-  idx: number;
+	from: number;
+	to: number;
+	idx: number;
 }
 
 /**
@@ -135,11 +135,8 @@ interface RangeIndexEntry {
  * form (a string or an array).
  */
 interface Chunkable {
-  readonly length: number;
-  toLocaleString(
-    locales?: string | string[],
-    options?: { useGrouping?: boolean },
-  ): string;
+	readonly length: number;
+	toLocaleString(locales?: string | string[], options?: { useGrouping?: boolean }): string;
 }
 
 /**
@@ -148,6 +145,8 @@ interface Chunkable {
  * signature only declares `string`.  This ambient overload mirrors the
  * actual runtime contract without changing the emitted call.
  */
+// eslint-disable-next-line no-shadow-restricted-names
+// biome-ignore lint/suspicious/noShadowRestrictedNames: module-local overload mirroring parseInt's runtime coercion
 declare function parseInt(string: string | number, radix?: number): number;
 
 // ---------------------------------------------------------------------------
@@ -161,49 +160,49 @@ declare function parseInt(string: string | number, radix?: number): number;
  * line parameterisation and distance calculations.
  */
 class Vector3 {
-  x: number;
-  y: number;
-  z: number;
+	x: number;
+	y: number;
+	z: number;
 
-  /**
-   * @param {number} [x=0] X component
-   * @param {number} [y=0] Y component
-   * @param {number} [z=0] Z component
-   */
-  constructor(x = 0, y = 0, z = 0) {
-    this.x = x;
-    this.y = y;
-    this.z = z;
-  }
+	/**
+	 * @param {number} [x=0] X component
+	 * @param {number} [y=0] Y component
+	 * @param {number} [z=0] Z component
+	 */
+	constructor(x = 0, y = 0, z = 0) {
+		this.x = x;
+		this.y = y;
+		this.z = z;
+	}
 
-  /**
-   * Return the vector as a plain `[x, y, z]` array.
-   * @returns {[number, number, number]}
-   */
-  toArray(): Vec3 {
-    return [this.x, this.y, this.z];
-  }
+	/**
+	 * Return the vector as a plain `[x, y, z]` array.
+	 * @returns {[number, number, number]}
+	 */
+	toArray(): Vec3 {
+		return [this.x, this.y, this.z];
+	}
 
-  /**
-   * Squared distance from the origin (0,0,0).
-   * Used as a normalisation bound for distance-based ticket extraction.
-   * @returns {number}
-   */
-  distanceSq() {
-    return this.x * this.x + this.y * this.y + this.z * this.z;
-  }
+	/**
+	 * Squared distance from the origin (0,0,0).
+	 * Used as a normalisation bound for distance-based ticket extraction.
+	 * @returns {number}
+	 */
+	distanceSq() {
+		return this.x * this.x + this.y * this.y + this.z * this.z;
+	}
 
-  /**
-   * Squared Euclidean distance to another vector.
-   * @param {Vector3} o
-   * @returns {number}
-   */
-  distanceToSquared(o: Vector3) {
-    const dx = this.x - o.x;
-    const dy = this.y - o.y;
-    const dz = this.z - o.z;
-    return dx * dx + dy * dy + dz * dz;
-  }
+	/**
+	 * Squared Euclidean distance to another vector.
+	 * @param {Vector3} o
+	 * @returns {number}
+	 */
+	distanceToSquared(o: Vector3) {
+		const dx = this.x - o.x;
+		const dy = this.y - o.y;
+		const dz = this.z - o.z;
+		return dx * dx + dy * dy + dz * dz;
+	}
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -212,42 +211,42 @@ class Vector3 {
  * Supports linear interpolation (`at`) and squared-length measurement.
  */
 class Line3 {
-  a: Vector3;
-  b: Vector3;
+	a: Vector3;
+	b: Vector3;
 
-  /**
-   * @param {Vector3} a Start point
-   * @param {Vector3} b End point
-   */
-  constructor(a: Vector3, b: Vector3) {
-    this.a = a;
-    this.b = b;
-  }
+	/**
+	 * @param {Vector3} a Start point
+	 * @param {Vector3} b End point
+	 */
+	constructor(a: Vector3, b: Vector3) {
+		this.a = a;
+		this.b = b;
+	}
 
-  /**
-   * Squared length of the segment (distance from `a` to `b`).
-   * @returns {number}
-   */
-  distanceSq() {
-    return this.a.distanceToSquared(this.b);
-  }
+	/**
+	 * Squared length of the segment (distance from `a` to `b`).
+	 * @returns {number}
+	 */
+	distanceSq() {
+		return this.a.distanceToSquared(this.b);
+	}
 
-  /**
-   * Linearly interpolate along the segment at parameter `t`.
-   *   t = 0 → point `a`,  t = 1 → point `b`.
-   * The result is written into `target` (mutated in place for performance).
-   *
-   * @param {number} t  Interpolation parameter in [0, 1].
-   * @param {Vector3} target  Pre-allocated vector to write the result into.
-   * @returns {Vector3} The same `target` reference, now filled with the
-   *   interpolated position.
-   */
-  at(t: number, target: Vector3): Vector3 {
-    target.x = this.a.x + (this.b.x - this.a.x) * t;
-    target.y = this.a.y + (this.b.y - this.a.y) * t;
-    target.z = this.a.z + (this.b.z - this.a.z) * t;
-    return target;
-  }
+	/**
+	 * Linearly interpolate along the segment at parameter `t`.
+	 *   t = 0 → point `a`,  t = 1 → point `b`.
+	 * The result is written into `target` (mutated in place for performance).
+	 *
+	 * @param {number} t  Interpolation parameter in [0, 1].
+	 * @param {Vector3} target  Pre-allocated vector to write the result into.
+	 * @returns {Vector3} The same `target` reference, now filled with the
+	 *   interpolated position.
+	 */
+	at(t: number, target: Vector3): Vector3 {
+		target.x = this.a.x + (this.b.x - this.a.x) * t;
+		target.y = this.a.y + (this.b.y - this.a.y) * t;
+		target.z = this.a.z + (this.b.z - this.a.z) * t;
+		return target;
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -264,7 +263,7 @@ class Line3 {
  * @returns {boolean}
  */
 function isCharNumber(c: string): boolean {
-  return c >= "0" && c <= "9";
+	return c >= "0" && c <= "9";
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -281,15 +280,15 @@ function isCharNumber(c: string): boolean {
  * @returns {number}  Parsed integer, or `0`.
  */
 function filterParseInt(parseTarget: string): number {
-  const vals = parseTarget.split("");
-  let finalValue: string | undefined;
-  for (let i = 0; i < vals.length; i++) {
-    if (parseInt(vals[i]!, 10) > 0) {
-      finalValue = parseTarget.substring(i, vals.length);
-      break;
-    }
-  }
-  return !finalValue ? 0 : parseInt(finalValue, 10);
+	const vals = parseTarget.split("");
+	let finalValue: string | undefined;
+	for (let i = 0; i < vals.length; i++) {
+		if (parseInt(vals[i]!, 10) > 0) {
+			finalValue = parseTarget.substring(i, vals.length);
+			break;
+		}
+	}
+	return !finalValue ? 0 : parseInt(finalValue, 10);
 }
 
 // ---------------------------------------------------------------------------
@@ -314,27 +313,27 @@ const CUBE_TICKETS = 1073741823;
 
 // @lat: [[lib#Airdrop algorithms]]
 function mortonEncode(x: number, y: number, z: number): number {
-  let code = 0;
-  for (let i = 0; i < 10; i++) {
-    code |= ((x >> i) & 1) << (3 * i);
-    code |= ((y >> i) & 1) << (3 * i + 1);
-    code |= ((z >> i) & 1) << (3 * i + 2);
-  }
-  return code;
+	let code = 0;
+	for (let i = 0; i < 10; i++) {
+		code |= ((x >> i) & 1) << (3 * i);
+		code |= ((y >> i) & 1) << (3 * i + 1);
+		code |= ((z >> i) & 1) << (3 * i + 2);
+	}
+	return code;
 }
 
 // @lat: [[lib#Airdrop algorithms]]
 function mortonDecode(t: number | string): Vec3 {
-  const ti = Math.trunc(Number(t)) || 0;
-  let x = 0;
-  let y = 0;
-  let z = 0;
-  for (let i = 0; i < 10; i++) {
-    x |= ((ti >> (3 * i)) & 1) << i;
-    y |= ((ti >> (3 * i + 1)) & 1) << i;
-    z |= ((ti >> (3 * i + 2)) & 1) << i;
-  }
-  return [x, y, z];
+	const ti = Math.trunc(Number(t)) || 0;
+	let x = 0;
+	let y = 0;
+	let z = 0;
+	for (let i = 0; i < 10; i++) {
+		x |= ((ti >> (3 * i)) & 1) << i;
+		y |= ((ti >> (3 * i + 1)) & 1) << i;
+		z |= ((ti >> (3 * i + 2)) & 1) << i;
+	}
+	return [x, y, z];
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -343,8 +342,8 @@ function mortonDecode(t: number | string): Vec3 {
 // reaches coordinate 999, leaving the top ~7% of Morton codes unused and the
 // holders assigned to them permanently unwinnable.
 function sigCoord(v: number | string) {
-  const n = Math.min(999, Math.max(0, Number(v) || 0));
-  return Math.round((n / 999) * COORD_MAX);
+	const n = Math.min(999, Math.max(0, Number(v) || 0));
+	return Math.round((n / 999) * COORD_MAX);
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -364,20 +363,20 @@ function sigCoord(v: number | string) {
  * @throws {Error} If `chunkSize` is invalid (≤ 0 or > input length).
  */
 function chunk(arr: Chunkable, chunkSize: number): string[] {
-  if (chunkSize <= 0 || chunkSize > arr.length) {
-    throw new Error("Invalid chunk size");
-  }
-  const refArr = arr.toLocaleString("fullwide", { useGrouping: false });
-  const producedChunks: string[] = [];
-  for (let i = 0; i < refArr.length; i += chunkSize) {
-    producedChunks.push(refArr.slice(i, i + chunkSize));
-  }
-  return producedChunks.filter((x) => x.length === chunkSize);
+	if (chunkSize <= 0 || chunkSize > arr.length) {
+		throw new Error("Invalid chunk size");
+	}
+	const refArr = arr.toLocaleString("fullwide", { useGrouping: false });
+	const producedChunks: string[] = [];
+	for (let i = 0; i < refArr.length; i += chunkSize) {
+		producedChunks.push(refArr.slice(i, i + chunkSize));
+	}
+	return producedChunks.filter((x) => x.length === chunkSize);
 }
 
 /**
  * Constant ticket density for line-based sampling, expressed as tickets per
-  * unit of Euclidean length in the `[0,1023]³` cube.
+ * unit of Euclidean length in the `[0,1023]³` cube.
  *
  * A spacing of `1 / TICKET_DENSITY` units between samples guarantees that
  * every integer coordinate point within half a unit of the line is captured
@@ -411,21 +410,21 @@ const TICKET_DENSITY = 2;
  * @returns {number[]}  Array of unique integer ticket numbers.
  */
 function extractTickets(quantity: number, targetLine: Line3): number[] {
-  const chosenTickets: number[] = [];
-  const seen = new Set<number>();
-  for (let i = 1; i <= quantity; i++) {
-    const resultPlaceholder = new Vector3(0, 0, 0);
-    const calculated = targetLine.at(i / (quantity + 1), resultPlaceholder);
-    const x = Math.round(Math.max(0, Math.min(COORD_MAX, calculated.x)));
-    const y = Math.round(Math.max(0, Math.min(COORD_MAX, calculated.y)));
-    const z = Math.round(Math.max(0, Math.min(COORD_MAX, calculated.z)));
-    const ticket = mortonEncode(x, y, z);
-    if (!seen.has(ticket)) {
-      seen.add(ticket);
-      chosenTickets.push(ticket);
-    }
-  }
-  return chosenTickets;
+	const chosenTickets: number[] = [];
+	const seen = new Set<number>();
+	for (let i = 1; i <= quantity; i++) {
+		const resultPlaceholder = new Vector3(0, 0, 0);
+		const calculated = targetLine.at(i / (quantity + 1), resultPlaceholder);
+		const x = Math.round(Math.max(0, Math.min(COORD_MAX, calculated.x)));
+		const y = Math.round(Math.max(0, Math.min(COORD_MAX, calculated.y)));
+		const z = Math.round(Math.max(0, Math.min(COORD_MAX, calculated.z)));
+		const ticket = mortonEncode(x, y, z);
+		if (!seen.has(ticket)) {
+			seen.add(ticket);
+			chosenTickets.push(ticket);
+		}
+	}
+	return chosenTickets;
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -437,9 +436,9 @@ function extractTickets(quantity: number, targetLine: Line3): number[] {
  * @returns {number[]} Unique integer ticket numbers along the line.
  */
 function lineTickets(line: Line3): number[] {
-  const len = Math.sqrt(line.distanceSq());
-  const qty = Math.max(1, Math.round(TICKET_DENSITY * len));
-  return extractTickets(qty, line);
+	const len = Math.sqrt(line.distanceSq());
+	const qty = Math.max(1, Math.round(TICKET_DENSITY * len));
+	return extractTickets(qty, line);
 }
 
 // ---------------------------------------------------------------------------
@@ -460,7 +459,7 @@ function lineTickets(line: Line3): number[] {
  * @returns {number[]}  Parsed integer tickets.
  */
 function forward(chunks: string[]): number[] {
-  return chunks.map((x) => filterParseInt(x));
+	return chunks.map((x) => filterParseInt(x));
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -475,7 +474,7 @@ function forward(chunks: string[]): number[] {
  * @returns {number[]}  Parsed integer tickets from reversed chunks.
  */
 function reverse(chunks: string[]): number[] {
-  return chunks.map((x) => filterParseInt(x.split("").reverse().join("")));
+	return chunks.map((x) => filterParseInt(x.split("").reverse().join("")));
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -503,18 +502,16 @@ function reverse(chunks: string[]): number[] {
  * @returns {number[]}  π-mixed integer tickets.
  */
 function reverse_pi(chunks: string[]): number[] {
-  const piChunks: number[] = [];
-  const reversedChunks = chunks.map((x) =>
-    filterParseInt(x.split("").reverse().join("")),
-  );
-  for (let i = 0; i < reversedChunks.length; i++) {
-    const current = parseInt(Math.sqrt(reversedChunks[i]!), 10);
-    for (let y = i; y < reversedChunks.length - y; y++) {
-      const nextValue = parseInt(Math.sqrt(reversedChunks[y]!), 10);
-      piChunks.push(parseInt((current * nextValue * Math.PI), 10));
-    }
-  }
-  return piChunks;
+	const piChunks: number[] = [];
+	const reversedChunks = chunks.map((x) => filterParseInt(x.split("").reverse().join("")));
+	for (let i = 0; i < reversedChunks.length; i++) {
+		const current = parseInt(Math.sqrt(reversedChunks[i]!), 10);
+		for (let y = i; y < reversedChunks.length - y; y++) {
+			const nextValue = parseInt(Math.sqrt(reversedChunks[y]!), 10);
+			piChunks.push(parseInt(current * nextValue * Math.PI, 10));
+		}
+	}
+	return piChunks;
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -541,15 +538,15 @@ function reverse_pi(chunks: string[]): number[] {
  * @returns {number[]}  π-mixed integer tickets (forward order).
  */
 function forward_pi(chunks: string[]): number[] {
-  const piChunks: number[] = [];
-  for (let i = 0; i < chunks.length; i++) {
-    const current = parseInt(Math.sqrt(filterParseInt(chunks[i]!)), 10);
-    for (let y = i; y < chunks.length - i; y++) {
-      const nextValue = parseInt(Math.sqrt(filterParseInt(chunks[y]!)), 10);
-      piChunks.push(parseInt((current * nextValue * Math.PI), 10));
-    }
-  }
-  return piChunks;
+	const piChunks: number[] = [];
+	for (let i = 0; i < chunks.length; i++) {
+		const current = parseInt(Math.sqrt(filterParseInt(chunks[i]!)), 10);
+		for (let y = i; y < chunks.length - i; y++) {
+			const nextValue = parseInt(Math.sqrt(filterParseInt(chunks[y]!)), 10);
+			piChunks.push(parseInt(current * nextValue * Math.PI, 10));
+		}
+	}
+	return piChunks;
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -565,10 +562,8 @@ function forward_pi(chunks: string[]): number[] {
  * @returns {number[]}  Cubed integer tickets.
  */
 function cubed(filtered_signature: string): number[] {
-  const smallerChunks = chunk(filtered_signature, 3).map((x) =>
-    filterParseInt(x),
-  );
-  return smallerChunks.map((x) => parseInt((x * x * x), 10));
+	const smallerChunks = chunk(filtered_signature, 3).map((x) => filterParseInt(x));
+	return smallerChunks.map((x) => parseInt(x * x * x, 10));
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -593,47 +588,47 @@ function cubed(filtered_signature: string): number[] {
  * @returns {number[]}  Extracted integer tickets.
  */
 function avg_point_lines(chunks: string[]): GeometryResult {
-  const vectorChunks = chunks.map((initialChunk) => chunk(initialChunk, 3));
-  let xTally = 0;
-  let yTally = 0;
-  let zTally = 0;
-  for (let i = 0; i < vectorChunks.length; i++) {
-    const current = vectorChunks[i]!;
-    xTally += sigCoord(filterParseInt(current[0]!));
-    yTally += sigCoord(filterParseInt(current[1]!));
-    zTally += sigCoord(filterParseInt(current[2]!));
-  }
-  const avgVector = new Vector3(
-    parseInt((xTally / vectorChunks.length), 10),
-    parseInt((yTally / vectorChunks.length), 10),
-    parseInt((zTally / vectorChunks.length), 10),
-  );
-  const avg_lines = vectorChunks.map((vector) => {
-    const current = new Vector3(
-      sigCoord(filterParseInt(vector[0]!)),
-      sigCoord(filterParseInt(vector[1]!)),
-      sigCoord(filterParseInt(vector[2]!)),
-    );
-    return new Line3(current, avgVector);
-  });
-  let chosenTickets: number[] = [];
-  for (let i = 0; i < avg_lines.length; i++) {
-    const currentLine = avg_lines[i]!;
-    const currentChosenTickets = lineTickets(currentLine);
-    chosenTickets.push(...currentChosenTickets);
-  }
-  return {
-    tickets: chosenTickets,
-    geometry: {
-      type: "lines",
-      segments: avg_lines.map((l) => ({
-        a: l.a.toArray(),
-        b: l.b.toArray(),
-        group: "main",
-      })),
-      meta: { centroid: avgVector.toArray() },
-    },
-  };
+	const vectorChunks = chunks.map((initialChunk) => chunk(initialChunk, 3));
+	let xTally = 0;
+	let yTally = 0;
+	let zTally = 0;
+	for (let i = 0; i < vectorChunks.length; i++) {
+		const current = vectorChunks[i]!;
+		xTally += sigCoord(filterParseInt(current[0]!));
+		yTally += sigCoord(filterParseInt(current[1]!));
+		zTally += sigCoord(filterParseInt(current[2]!));
+	}
+	const avgVector = new Vector3(
+		parseInt(xTally / vectorChunks.length, 10),
+		parseInt(yTally / vectorChunks.length, 10),
+		parseInt(zTally / vectorChunks.length, 10),
+	);
+	const avg_lines = vectorChunks.map((vector) => {
+		const current = new Vector3(
+			sigCoord(filterParseInt(vector[0]!)),
+			sigCoord(filterParseInt(vector[1]!)),
+			sigCoord(filterParseInt(vector[2]!)),
+		);
+		return new Line3(current, avgVector);
+	});
+	const chosenTickets: number[] = [];
+	for (let i = 0; i < avg_lines.length; i++) {
+		const currentLine = avg_lines[i]!;
+		const currentChosenTickets = lineTickets(currentLine);
+		chosenTickets.push(...currentChosenTickets);
+	}
+	return {
+		tickets: chosenTickets,
+		geometry: {
+			type: "lines",
+			segments: avg_lines.map((l) => ({
+				a: l.a.toArray(),
+				b: l.b.toArray(),
+				group: "main",
+			})),
+			meta: { centroid: avgVector.toArray() },
+		},
+	};
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -654,32 +649,32 @@ function avg_point_lines(chunks: string[]): GeometryResult {
  * @returns {number[]}  Extracted integer tickets.
  */
 function alien_blood(filtered_signature: string): GeometryResult {
-  const initHullChunks = chunk(filtered_signature, 6);
-  const corrasionLines: Line3[] = [];
-  let corrasionTickets: number[] = [];
-  for (let i = 0; i < initHullChunks.length; i++) {
-    const currentHullChunk = initHullChunks[i]!;
-    const hullFragments = chunk(currentHullChunk, 3);
-    const splatX = sigCoord(filterParseInt(hullFragments[0]!));
-    const splatY = sigCoord(filterParseInt(hullFragments[1]!));
-    const splatterPoint = new Vector3(splatX, 0, splatY);
-    const coolingZone = new Vector3(splatX, COORD_MAX, splatY);
-    const corrasion = new Line3(splatterPoint, coolingZone);
-    corrasionLines.push(corrasion);
-    const currentChosenTickets = lineTickets(corrasion);
-    corrasionTickets = [...corrasionTickets, ...currentChosenTickets];
-  }
-  return {
-    tickets: corrasionTickets,
-    geometry: {
-      type: "lines",
-      segments: corrasionLines.map((l) => ({
-        a: l.a.toArray(),
-        b: l.b.toArray(),
-        group: "main",
-      })),
-    },
-  };
+	const initHullChunks = chunk(filtered_signature, 6);
+	const corrasionLines: Line3[] = [];
+	let corrasionTickets: number[] = [];
+	for (let i = 0; i < initHullChunks.length; i++) {
+		const currentHullChunk = initHullChunks[i]!;
+		const hullFragments = chunk(currentHullChunk, 3);
+		const splatX = sigCoord(filterParseInt(hullFragments[0]!));
+		const splatY = sigCoord(filterParseInt(hullFragments[1]!));
+		const splatterPoint = new Vector3(splatX, 0, splatY);
+		const coolingZone = new Vector3(splatX, COORD_MAX, splatY);
+		const corrasion = new Line3(splatterPoint, coolingZone);
+		corrasionLines.push(corrasion);
+		const currentChosenTickets = lineTickets(corrasion);
+		corrasionTickets = [...corrasionTickets, ...currentChosenTickets];
+	}
+	return {
+		tickets: corrasionTickets,
+		geometry: {
+			type: "lines",
+			segments: corrasionLines.map((l) => ({
+				a: l.a.toArray(),
+				b: l.b.toArray(),
+				group: "main",
+			})),
+		},
+	};
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -705,60 +700,60 @@ function alien_blood(filtered_signature: string): GeometryResult {
  * @returns {number[]}  Extracted integer tickets.
  */
 function bouncing_ball(initialChunks: string[]): GeometryResult | number[] {
-  // A path needs at least two signature vectors.  A single chunk cannot form
-  // one, and leaving `bouncingVectors` empty would crash when the final
-  // vector is resolved below.
-  if (!initialChunks || initialChunks.length < 2) return [];
+	// A path needs at least two signature vectors.  A single chunk cannot form
+	// one, and leaving `bouncingVectors` empty would crash when the final
+	// vector is resolved below.
+	if (!initialChunks || initialChunks.length < 2) return [];
 
-  const vectors = initialChunks.map((nineDigits) => {
-    const vectorChunks = chunk(nineDigits, 3);
-    return new Vector3(
-      sigCoord(filterParseInt(vectorChunks[0]!)),
-      sigCoord(filterParseInt(vectorChunks[1]!)),
-      sigCoord(filterParseInt(vectorChunks[2]!)),
-    );
-  });
-  const bouncingVectors: Vector3[] = [];
-  for (let i = 0; i < vectors.length; i++) {
-    const currentVector = vectors[i]!;
-    const cvArray = currentVector.toArray();
-    const nextVector = vectors[i + 1];
-    if (!nextVector) continue;
-    const nvArray = nextVector.toArray();
-    if (nvArray[2] <= cvArray[2]) {
-      const xAxis = (parseInt(nvArray[0], 10) + parseInt(cvArray[0], 10)) / 2;
-      const yAxis = (parseInt(nvArray[1], 10) + parseInt(cvArray[1], 10)) / 2;
-      bouncingVectors.push(new Vector3(xAxis, yAxis, 0));
-    }
-    bouncingVectors.push(nextVector);
-  }
-  const lastVector = bouncingVectors.slice(-1)[0]!.toArray();
-  lastVector[2] = 0;
-  const finalVector = new Vector3(lastVector[0], lastVector[1], lastVector[2]);
-  bouncingVectors.push(finalVector);
-  const pathOfBall: Line3[] = [];
-  for (let i = 0; i < bouncingVectors.length - 1; i++) {
-    const currentVector = bouncingVectors[i]!;
-    const nextVector = bouncingVectors[i + 1]!;
-    pathOfBall.push(new Line3(currentVector, nextVector));
-  }
-  let chosenTickets: number[] = [];
-  for (let i = 0; i < pathOfBall.length; i++) {
-    const currentLine = pathOfBall[i]!;
-    const currentChosenTickets = lineTickets(currentLine);
-    chosenTickets.push(...currentChosenTickets);
-  }
-  return {
-    tickets: chosenTickets,
-    geometry: {
-      type: "lines",
-      segments: pathOfBall.map((p) => ({
-        a: p.a.toArray(),
-        b: p.b.toArray(),
-        group: "main",
-      })),
-    },
-  };
+	const vectors = initialChunks.map((nineDigits) => {
+		const vectorChunks = chunk(nineDigits, 3);
+		return new Vector3(
+			sigCoord(filterParseInt(vectorChunks[0]!)),
+			sigCoord(filterParseInt(vectorChunks[1]!)),
+			sigCoord(filterParseInt(vectorChunks[2]!)),
+		);
+	});
+	const bouncingVectors: Vector3[] = [];
+	for (let i = 0; i < vectors.length; i++) {
+		const currentVector = vectors[i]!;
+		const cvArray = currentVector.toArray();
+		const nextVector = vectors[i + 1];
+		if (!nextVector) continue;
+		const nvArray = nextVector.toArray();
+		if (nvArray[2] <= cvArray[2]) {
+			const xAxis = (parseInt(nvArray[0], 10) + parseInt(cvArray[0], 10)) / 2;
+			const yAxis = (parseInt(nvArray[1], 10) + parseInt(cvArray[1], 10)) / 2;
+			bouncingVectors.push(new Vector3(xAxis, yAxis, 0));
+		}
+		bouncingVectors.push(nextVector);
+	}
+	const lastVector = bouncingVectors.slice(-1)[0]!.toArray();
+	lastVector[2] = 0;
+	const finalVector = new Vector3(lastVector[0], lastVector[1], lastVector[2]);
+	bouncingVectors.push(finalVector);
+	const pathOfBall: Line3[] = [];
+	for (let i = 0; i < bouncingVectors.length - 1; i++) {
+		const currentVector = bouncingVectors[i]!;
+		const nextVector = bouncingVectors[i + 1]!;
+		pathOfBall.push(new Line3(currentVector, nextVector));
+	}
+	const chosenTickets: number[] = [];
+	for (let i = 0; i < pathOfBall.length; i++) {
+		const currentLine = pathOfBall[i]!;
+		const currentChosenTickets = lineTickets(currentLine);
+		chosenTickets.push(...currentChosenTickets);
+	}
+	return {
+		tickets: chosenTickets,
+		geometry: {
+			type: "lines",
+			segments: pathOfBall.map((p) => ({
+				a: p.a.toArray(),
+				b: p.b.toArray(),
+				group: "main",
+			})),
+		},
+	};
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -796,51 +791,50 @@ function bouncing_ball(initialChunks: string[]): GeometryResult | number[] {
  * @returns {number[]}  Extracted integer tickets.
  */
 function barrel_of_fish(
-  initialChunks: string[],
-  projectile: string | undefined,
-  splinter: string | undefined,
+	initialChunks: string[],
+	projectile: string | undefined,
+	splinter: string | undefined,
 ): GeometryResult {
-  const pointOfImpact = chunk(initialChunks[0]!, 3);
-  const poiVector = new Vector3(
-    sigCoord(filterParseInt(pointOfImpact[0]!)),
-    sigCoord(filterParseInt(pointOfImpact[1]!)),
-    sigCoord(filterParseInt(pointOfImpact[2]!)),
-  );
-  const nextChunks = initialChunks.slice(1);
-  const endVectors =
-    splinter === "yes" ? nextChunks : nextChunks.length ? [nextChunks[0]] : [];
-  const truncation = projectile === "beam" ? 1 : 1 / 3;
-  const fishLines: Line3[] = [];
-  let obliteratedFish: number[] = [];
-  for (let y = 0; y < endVectors.length; y++) {
-    const end = chunk(endVectors[y]!, 3);
-    const rawEnd = new Vector3(
-      sigCoord(filterParseInt(end[0]!)),
-      sigCoord(filterParseInt(end[1]!)),
-      sigCoord(filterParseInt(end[2]!)),
-    );
-    const endPoint = new Vector3(
-      poiVector.x + (rawEnd.x - poiVector.x) * truncation,
-      poiVector.y + (rawEnd.y - poiVector.y) * truncation,
-      poiVector.z + (rawEnd.z - poiVector.z) * truncation,
-    );
-    const path = new Line3(poiVector, endPoint);
-    fishLines.push(path);
-    const currentChosenTickets = lineTickets(path);
-    obliteratedFish = [...obliteratedFish, ...currentChosenTickets];
-  }
-  return {
-    tickets: obliteratedFish,
-    geometry: {
-      type: "lines",
-      segments: fishLines.map((l, y) => ({
-        a: l.a.toArray(),
-        b: l.b.toArray(),
-        group: y === 0 ? "main" : "splinter",
-      })),
-      meta: { origin: poiVector.toArray() },
-    },
-  };
+	const pointOfImpact = chunk(initialChunks[0]!, 3);
+	const poiVector = new Vector3(
+		sigCoord(filterParseInt(pointOfImpact[0]!)),
+		sigCoord(filterParseInt(pointOfImpact[1]!)),
+		sigCoord(filterParseInt(pointOfImpact[2]!)),
+	);
+	const nextChunks = initialChunks.slice(1);
+	const endVectors = splinter === "yes" ? nextChunks : nextChunks.length ? [nextChunks[0]] : [];
+	const truncation = projectile === "beam" ? 1 : 1 / 3;
+	const fishLines: Line3[] = [];
+	let obliteratedFish: number[] = [];
+	for (let y = 0; y < endVectors.length; y++) {
+		const end = chunk(endVectors[y]!, 3);
+		const rawEnd = new Vector3(
+			sigCoord(filterParseInt(end[0]!)),
+			sigCoord(filterParseInt(end[1]!)),
+			sigCoord(filterParseInt(end[2]!)),
+		);
+		const endPoint = new Vector3(
+			poiVector.x + (rawEnd.x - poiVector.x) * truncation,
+			poiVector.y + (rawEnd.y - poiVector.y) * truncation,
+			poiVector.z + (rawEnd.z - poiVector.z) * truncation,
+		);
+		const path = new Line3(poiVector, endPoint);
+		fishLines.push(path);
+		const currentChosenTickets = lineTickets(path);
+		obliteratedFish = [...obliteratedFish, ...currentChosenTickets];
+	}
+	return {
+		tickets: obliteratedFish,
+		geometry: {
+			type: "lines",
+			segments: fishLines.map((l, y) => ({
+				a: l.a.toArray(),
+				b: l.b.toArray(),
+				group: y === 0 ? "main" : "splinter",
+			})),
+			meta: { origin: poiVector.toArray() },
+		},
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -876,29 +870,29 @@ function barrel_of_fish(
  * @returns {number[]}  Array of integer tickets (one per lattice point).
  */
 function golden(filtered_signature: string): GeometryResult {
-  const chunks = chunk(filtered_signature, 9);
-  // Number of lattice points — scales with the signature length but is
-  // capped so very long signatures don't explode the ticket count.
-  const n = Math.min(chunks.length * 100, 5000);
-  const phi = (1 + Math.sqrt(5)) / 2;
-  const root2 = Math.sqrt(2);
-  const root3 = Math.sqrt(3);
-  const tickets: number[] = [];
-  const points: Vec3[] = [];
-  for (let i = 1; i <= n; i++) {
-    const x = (i * phi) % 1;
-    const y = (i * root2) % 1;
-    const z = (i * root3) % 1;
-    const xi = Math.floor(x * 1024);
-    const yi = Math.floor(y * 1024);
-    const zi = Math.floor(z * 1024);
-    tickets.push(mortonEncode(xi, yi, zi));
-    points.push([xi, yi, zi]);
-  }
-  return {
-    tickets,
-    geometry: { type: "points", points, meta: { lattice: "fibonacci" } },
-  };
+	const chunks = chunk(filtered_signature, 9);
+	// Number of lattice points — scales with the signature length but is
+	// capped so very long signatures don't explode the ticket count.
+	const n = Math.min(chunks.length * 100, 5000);
+	const phi = (1 + Math.sqrt(5)) / 2;
+	const root2 = Math.sqrt(2);
+	const root3 = Math.sqrt(3);
+	const tickets: number[] = [];
+	const points: Vec3[] = [];
+	for (let i = 1; i <= n; i++) {
+		const x = (i * phi) % 1;
+		const y = (i * root2) % 1;
+		const z = (i * root3) % 1;
+		const xi = Math.floor(x * 1024);
+		const yi = Math.floor(y * 1024);
+		const zi = Math.floor(z * 1024);
+		tickets.push(mortonEncode(xi, yi, zi));
+		points.push([xi, yi, zi]);
+	}
+	return {
+		tickets,
+		geometry: { type: "points", points, meta: { lattice: "fibonacci" } },
+	};
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -923,66 +917,58 @@ function golden(filtered_signature: string): GeometryResult {
  * @returns {number[]}  Extracted integer tickets.
  */
 function walk(initialChunks: string[]): GeometryResult | number[] {
-  // A path needs at least two signature vectors (a start point + one step).
-  if (!initialChunks || initialChunks.length < 2) return [];
+	// A path needs at least two signature vectors (a start point + one step).
+	if (!initialChunks || initialChunks.length < 2) return [];
 
-  const parts = initialChunks.map((c) => chunk(c, 3));
+	const parts = initialChunks.map((c) => chunk(c, 3));
 
-  // Start point from the first chunk's three 3-digit groups.
-  const start = parts[0]!;
-  let current = new Vector3(
-    sigCoord(filterParseInt(start[0]!)),
-    sigCoord(filterParseInt(start[1]!)),
-    sigCoord(filterParseInt(start[2]!)),
-  );
+	// Start point from the first chunk's three 3-digit groups.
+	const start = parts[0]!;
+	let current = new Vector3(
+		sigCoord(filterParseInt(start[0]!)),
+		sigCoord(filterParseInt(start[1]!)),
+		sigCoord(filterParseInt(start[2]!)),
+	);
 
-  const maxStep = 60; // cap on a single step's length (≈ 6% of the cube)
-  const chosenTickets: number[] = [];
-  const walkLines: Line3[] = [];
+	const maxStep = 60; // cap on a single step's length (≈ 6% of the cube)
+	const chosenTickets: number[] = [];
+	const walkLines: Line3[] = [];
 
-  for (let i = 1; i < parts.length; i++) {
-    const dx = sigCoord(filterParseInt(parts[i]![0]!));
-    const dy = sigCoord(filterParseInt(parts[i]![1]!));
-    const dz = sigCoord(filterParseInt(parts[i]![2]!));
+	for (let i = 1; i < parts.length; i++) {
+		const dx = sigCoord(filterParseInt(parts[i]![0]!));
+		const dy = sigCoord(filterParseInt(parts[i]![1]!));
+		const dz = sigCoord(filterParseInt(parts[i]![2]!));
 
-    // Vary the step length (5..65 units) from the same digits so steps differ.
-    const magRaw = (dx + dy + dz) % 1024;
-    const mag = 5 + (magRaw / COORD_MAX) * maxStep;
+		// Vary the step length (5..65 units) from the same digits so steps differ.
+		const magRaw = (dx + dy + dz) % 1024;
+		const mag = 5 + (magRaw / COORD_MAX) * maxStep;
 
-    const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-    const step = new Vector3(
-      (dx / len) * mag,
-      (dy / len) * mag,
-      (dz / len) * mag,
-    );
+		const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+		const step = new Vector3((dx / len) * mag, (dy / len) * mag, (dz / len) * mag);
 
-    const next = new Vector3(
-      current.x + step.x,
-      current.y + step.y,
-      current.z + step.z,
-    );
-    // Reflect off the cube walls so the walk stays inside [0,1023]³.
-    next.x = Math.max(0, Math.min(COORD_MAX, next.x));
-    next.y = Math.max(0, Math.min(COORD_MAX, next.y));
-    next.z = Math.max(0, Math.min(COORD_MAX, next.z));
+		const next = new Vector3(current.x + step.x, current.y + step.y, current.z + step.z);
+		// Reflect off the cube walls so the walk stays inside [0,1023]³.
+		next.x = Math.max(0, Math.min(COORD_MAX, next.x));
+		next.y = Math.max(0, Math.min(COORD_MAX, next.y));
+		next.z = Math.max(0, Math.min(COORD_MAX, next.z));
 
-    const line = new Line3(current, next);
-    walkLines.push(line);
-    chosenTickets.push(...lineTickets(line));
-    current = next;
-  }
+		const line = new Line3(current, next);
+		walkLines.push(line);
+		chosenTickets.push(...lineTickets(line));
+		current = next;
+	}
 
-  return {
-    tickets: chosenTickets,
-    geometry: {
-      type: "lines",
-      segments: walkLines.map((l) => ({
-        a: l.a.toArray(),
-        b: l.b.toArray(),
-        group: "main",
-      })),
-    },
-  };
+	return {
+		tickets: chosenTickets,
+		geometry: {
+			type: "lines",
+			segments: walkLines.map((l) => ({
+				a: l.a.toArray(),
+				b: l.b.toArray(),
+				group: "main",
+			})),
+		},
+	};
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1005,52 +991,51 @@ function walk(initialChunks: string[]): GeometryResult | number[] {
  * @returns {number[]}  Array of integer tickets sampled along the helix.
  */
 function helix(filtered_signature: string): GeometryResult | number[] {
-  const chunks = chunk(filtered_signature, 9);
-  if (!chunks.length) return [];
+	const chunks = chunk(filtered_signature, 9);
+	if (!chunks.length) return [];
 
-  const p1 = chunk(chunks[0]!, 3);
-  const p2 = chunks[1] ? chunk(chunks[1], 3) : p1;
-  const p3 = chunks[2] ? chunk(chunks[2], 3) : p1;
+	const p1 = chunk(chunks[0]!, 3);
+	const p2 = chunks[1] ? chunk(chunks[1], 3) : p1;
+	const p3 = chunks[2] ? chunk(chunks[2], 3) : p1;
 
-  // Centre near the middle of the cube; radius/phase/turns from more chunks.
-  const cx = (filterParseInt(p1[0]!) % 500) + 250;
-  const cy = (filterParseInt(p1[1]!) % 500) + 250;
-  const maxR = Math.max(1, Math.min(cx, COORD_MAX - cx, cy, COORD_MAX - cy));
-  const turns = (filterParseInt(p1[2]!) % 4) + 2; // 2..5 turns
-  const R = Math.min((filterParseInt(p2[0]!) % 400) + 50, maxR);
-  const phase = (filterParseInt(p2[1]!) / COORD_MAX) * Math.PI * 2;
-  const zBias = (filterParseInt(p3[2]!) % 100) / 100; // small vertical offset
+	// Centre near the middle of the cube; radius/phase/turns from more chunks.
+	const cx = (filterParseInt(p1[0]!) % 500) + 250;
+	const cy = (filterParseInt(p1[1]!) % 500) + 250;
+	const maxR = Math.max(1, Math.min(cx, COORD_MAX - cx, cy, COORD_MAX - cy));
+	const turns = (filterParseInt(p1[2]!) % 4) + 2; // 2..5 turns
+	const R = Math.min((filterParseInt(p2[0]!) % 400) + 50, maxR);
+	const phase = (filterParseInt(p2[1]!) / COORD_MAX) * Math.PI * 2;
+	const zBias = (filterParseInt(p3[2]!) % 100) / 100; // small vertical offset
 
-  const n = Math.min(chunks.length * 100, 2000);
-  const tickets: number[] = [];
-  const points: Vec3[] = [];
-  for (let i = 0; i < n; i++) {
-    const t = n > 1 ? i / (n - 1) : 0; // 0..1
-    const theta = phase + turns * 2 * Math.PI * t;
-    const x = cx + R * Math.cos(theta);
-    const y = cy + R * Math.sin(theta);
-    const z = Math.max(0, Math.min(COORD_MAX, zBias * COORD_MAX + t * COORD_MAX * (1 - zBias)));
-    const xi = Math.max(0, Math.min(COORD_MAX, Math.floor(x)));
-    const yi = Math.max(0, Math.min(COORD_MAX, Math.floor(y)));
-    const zi = Math.max(0, Math.min(COORD_MAX, Math.floor(z)));
-    tickets.push(mortonEncode(xi, yi, zi));
-    points.push([xi, yi, zi]);
-  }
-  const segments: Array<{ a: Vec3; b: Vec3 }> = [];
-  for (let i = 1; i < points.length; i++) {
-    segments.push({ a: points[i - 1]!, b: points[i]! });
-  }
-  return {
-    tickets,
-    geometry: {
-      type: "spiral",
-      segments,
-      points,
-      meta: { center: [cx, cy], radius: R, turns },
-    },
-  };
+	const n = Math.min(chunks.length * 100, 2000);
+	const tickets: number[] = [];
+	const points: Vec3[] = [];
+	for (let i = 0; i < n; i++) {
+		const t = n > 1 ? i / (n - 1) : 0; // 0..1
+		const theta = phase + turns * 2 * Math.PI * t;
+		const x = cx + R * Math.cos(theta);
+		const y = cy + R * Math.sin(theta);
+		const z = Math.max(0, Math.min(COORD_MAX, zBias * COORD_MAX + t * COORD_MAX * (1 - zBias)));
+		const xi = Math.max(0, Math.min(COORD_MAX, Math.floor(x)));
+		const yi = Math.max(0, Math.min(COORD_MAX, Math.floor(y)));
+		const zi = Math.max(0, Math.min(COORD_MAX, Math.floor(z)));
+		tickets.push(mortonEncode(xi, yi, zi));
+		points.push([xi, yi, zi]);
+	}
+	const segments: Array<{ a: Vec3; b: Vec3 }> = [];
+	for (let i = 1; i < points.length; i++) {
+		segments.push({ a: points[i - 1]!, b: points[i]! });
+	}
+	return {
+		tickets,
+		geometry: {
+			type: "spiral",
+			segments,
+			points,
+			meta: { center: [cx, cy], radius: R, turns },
+		},
+	};
 }
-
 
 // @lat: [[lib#Airdrop algorithms]]
 /**
@@ -1072,24 +1057,24 @@ function helix(filtered_signature: string): GeometryResult | number[] {
  * @returns {number[]}  Array of uniformly distributed integer tickets.
  */
 function hash(filtered_signature: string): number[] {
-  // FNV-1a 32-bit hash of the signature → deterministic, well-mixed seed.
-  let h = 0x811c9dc5;
-  for (let i = 0; i < filtered_signature.length; i++) {
-    h ^= filtered_signature.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  // xorshift32 PRNG (non-zero seed guaranteed).
-  let state = h >>> 0 || 0x9e3779b9;
-  const n = Math.min(filtered_signature.length * 100, 5000);
-  const tickets = [];
-  for (let i = 0; i < n; i++) {
-    state ^= state << 13;
-    state ^= state >>> 17;
-    state ^= state << 5;
-    state = state >>> 0;
-    tickets.push(state % (CUBE_TICKETS + 1));
-  }
-  return tickets;
+	// FNV-1a 32-bit hash of the signature → deterministic, well-mixed seed.
+	let h = 0x811c9dc5;
+	for (let i = 0; i < filtered_signature.length; i++) {
+		h ^= filtered_signature.charCodeAt(i);
+		h = Math.imul(h, 0x01000193);
+	}
+	// xorshift32 PRNG (non-zero seed guaranteed).
+	let state = h >>> 0 || 0x9e3779b9;
+	const n = Math.min(filtered_signature.length * 100, 5000);
+	const tickets = [];
+	for (let i = 0; i < n; i++) {
+		state ^= state << 13;
+		state ^= state >>> 17;
+		state ^= state << 5;
+		state = state >>> 0;
+		tickets.push(state % (CUBE_TICKETS + 1));
+	}
+	return tickets;
 }
 
 // ---------------------------------------------------------------------------
@@ -1110,7 +1095,7 @@ function hash(filtered_signature: string): number[] {
  * @returns {number[]}  One ticket per account (the account's range start).
  */
 function freebie(leaderboardJSON: LeaderboardRangeEntry[]): number[] {
-  return leaderboardJSON.map((user) => user.range.from);
+	return leaderboardJSON.map((user) => user.range.from);
 }
 
 // ---------------------------------------------------------------------------
@@ -1146,56 +1131,50 @@ function freebie(leaderboardJSON: LeaderboardRangeEntry[]): number[] {
  *   signature is too short.
  */
 function getTickets(
-  algoType: string,
-  filtered_signature: string,
-  leaderboardJSON: LeaderboardRangeEntry[],
-  opts: AlgoOptions = {},
+	algoType: string,
+	filtered_signature: string,
+	leaderboardJSON: LeaderboardRangeEntry[],
+	opts: AlgoOptions = {},
 ): number[] {
-  const LOTTERY = [
-    "forward",
-    "reverse",
-    "pi",
-    "reverse_pi",
-    "cubed",
-    "avg_point_lines",
-    "alien_blood",
-    "bouncing_ball",
-    "barrel_of_fish",
-    "golden",
-    "hash",
-    "walk",
-    "helix",
-  ];
-  const isLottery = LOTTERY.includes(algoType);
-  if (isLottery && (!filtered_signature || filtered_signature.length < 9)) {
-    return [];
-  }
-  const initialChunks = isLottery ? chunk(filtered_signature, 9) : [];
-  const raw = dispatchAlgo(
-    algoType,
-    filtered_signature,
-    initialChunks,
-    leaderboardJSON,
-    opts,
-  );
-  // Geometric algos now return {tickets, geometry}; legacy/non-geometric
-  // algos still return a bare array.  Normalise to a ticket array here.
-  const tickets = Array.isArray(raw) ? raw : raw.tickets;
-  // Bring every ticket into the cube ticket space `[0, CUBE_TICKETS]` so it is
-  // guaranteed to fall inside some holder's range (the normalization tiles the
-  // space with no gaps).  Geometric algos already emit valid Morton codes, so
-  // this is a no-op for them; it only rescues the arithmetic algos (e.g.
-  // forward_pi / reverse_pi multiply by π and overflow `CUBE_TICKETS`).
-  const M = CUBE_TICKETS + 1;
-  const inRange = tickets.map((t) => {
-    const n = Math.trunc(Number(t)) || 0;
-    return ((n % M) + M) % M;
-  });
-  // De-duplicate so the same integer coordinate is never rewarded more than
-  // once across the (potentially many) lines of a single algorithm run —
-  // whether the duplicate came from two samples landing on the same point
-  // along one line or from two different lines crossing at that point.
-  return [...new Set(inRange)];
+	const LOTTERY = [
+		"forward",
+		"reverse",
+		"pi",
+		"reverse_pi",
+		"cubed",
+		"avg_point_lines",
+		"alien_blood",
+		"bouncing_ball",
+		"barrel_of_fish",
+		"golden",
+		"hash",
+		"walk",
+		"helix",
+	];
+	const isLottery = LOTTERY.includes(algoType);
+	if (isLottery && (!filtered_signature || filtered_signature.length < 9)) {
+		return [];
+	}
+	const initialChunks = isLottery ? chunk(filtered_signature, 9) : [];
+	const raw = dispatchAlgo(algoType, filtered_signature, initialChunks, leaderboardJSON, opts);
+	// Geometric algos now return {tickets, geometry}; legacy/non-geometric
+	// algos still return a bare array.  Normalise to a ticket array here.
+	const tickets = Array.isArray(raw) ? raw : raw.tickets;
+	// Bring every ticket into the cube ticket space `[0, CUBE_TICKETS]` so it is
+	// guaranteed to fall inside some holder's range (the normalization tiles the
+	// space with no gaps).  Geometric algos already emit valid Morton codes, so
+	// this is a no-op for them; it only rescues the arithmetic algos (e.g.
+	// forward_pi / reverse_pi multiply by π and overflow `CUBE_TICKETS`).
+	const M = CUBE_TICKETS + 1;
+	const inRange = tickets.map((t) => {
+		const n = Math.trunc(Number(t)) || 0;
+		return ((n % M) + M) % M;
+	});
+	// De-duplicate so the same integer coordinate is never rewarded more than
+	// once across the (potentially many) lines of a single algorithm run —
+	// whether the duplicate came from two samples landing on the same point
+	// along one line or from two different lines crossing at that point.
+	return [...new Set(inRange)];
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1213,49 +1192,49 @@ function getTickets(
  * @returns {number[]|{tickets:number[], geometry:object}}
  */
 function dispatchAlgo(
-  algoType: string,
-  filtered_signature: string,
-  initialChunks: string[],
-  leaderboardJSON: LeaderboardRangeEntry[],
-  opts: AlgoOptions,
+	algoType: string,
+	filtered_signature: string,
+	initialChunks: string[],
+	leaderboardJSON: LeaderboardRangeEntry[],
+	opts: AlgoOptions,
 ): AlgoRawResult {
-  switch (algoType) {
-    case "forward":
-      return forward(initialChunks);
-    case "reverse":
-      return reverse(initialChunks);
-    case "pi":
-      return forward_pi(initialChunks);
-    case "reverse_pi":
-      return reverse_pi(initialChunks);
-    case "cubed":
-      return cubed(filtered_signature);
-    case "avg_point_lines":
-      return avg_point_lines(initialChunks);
-    case "alien_blood":
-      return alien_blood(filtered_signature);
-    case "bouncing_ball":
-      return bouncing_ball(initialChunks);
-    case "barrel_of_fish":
-      return barrel_of_fish(
-        initialChunks,
-        opts.bof_projectile ?? opts.bofProjectile,
-        opts.bof_splinter ?? opts.bofSplinter,
-      );
-    case "golden":
-      return golden(filtered_signature);
-    case "hash":
-      return hash(filtered_signature);
-    case "walk":
-      return walk(initialChunks);
-    case "helix":
-      return helix(filtered_signature);
+	switch (algoType) {
+		case "forward":
+			return forward(initialChunks);
+		case "reverse":
+			return reverse(initialChunks);
+		case "pi":
+			return forward_pi(initialChunks);
+		case "reverse_pi":
+			return reverse_pi(initialChunks);
+		case "cubed":
+			return cubed(filtered_signature);
+		case "avg_point_lines":
+			return avg_point_lines(initialChunks);
+		case "alien_blood":
+			return alien_blood(filtered_signature);
+		case "bouncing_ball":
+			return bouncing_ball(initialChunks);
+		case "barrel_of_fish":
+			return barrel_of_fish(
+				initialChunks,
+				opts.bof_projectile ?? opts.bofProjectile,
+				opts.bof_splinter ?? opts.bofSplinter,
+			);
+		case "golden":
+			return golden(filtered_signature);
+		case "hash":
+			return hash(filtered_signature);
+		case "walk":
+			return walk(initialChunks);
+		case "helix":
+			return helix(filtered_signature);
 
-    case "freebie":
-      return freebie(leaderboardJSON);
-    default:
-      return [];
-  }
+		case "freebie":
+			return freebie(leaderboardJSON);
+		default:
+			return [];
+	}
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1278,20 +1257,14 @@ function dispatchAlgo(
  *   is non-geometric / unknown.
  */
 function getGeometry(
-  algoType: string,
-  filtered_signature: string,
-  opts: AlgoOptions = {},
+	algoType: string,
+	filtered_signature: string,
+	opts: AlgoOptions = {},
 ): AlgoGeometry | null {
-  if (!filtered_signature || filtered_signature.length < 9) return null;
-  const initialChunks = chunk(filtered_signature, 9);
-  const raw = dispatchAlgo(
-    algoType,
-    filtered_signature,
-    initialChunks,
-    [],
-    opts,
-  );
-  return raw && raw.geometry ? raw.geometry : null;
+	if (!filtered_signature || filtered_signature.length < 9) return null;
+	const initialChunks = chunk(filtered_signature, 9);
+	const raw = dispatchAlgo(algoType, filtered_signature, initialChunks, [], opts);
+	return raw && raw.geometry ? raw.geometry : null;
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1306,7 +1279,7 @@ function getGeometry(
  * @returns {[number, number, number]}  `[x, y, z]` coordinates in the cube.
  */
 function ticketToCoords(ticket: number): Vec3 {
-  return mortonDecode(ticket);
+	return mortonDecode(ticket);
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1330,186 +1303,190 @@ function ticketToCoords(ticket: number): Vec3 {
  * @returns {object|null}  The explanation, or `null` for geometric algos.
  */
 function explainHit(
-  algoType: string,
-  ticket: number,
-  filtered_signature: string,
+	algoType: string,
+	ticket: number,
+	filtered_signature: string,
 ): Explanation | null {
-  const t = Math.trunc(Number(ticket) || 0);
-  switch (algoType) {
-    case "forward": {
-      const chunks = chunk(filtered_signature, 9);
-      const idx = chunks.findIndex((c) => Math.trunc(filterParseInt(c)) === t);
-      const steps: ExplanationStep[] = [];
-      if (idx >= 0) {
-        steps.push({
-          label: `Signature chunk #${idx + 1}`,
-          math: `"${chunks[idx]}"`,
-          value: Math.trunc(filterParseInt(chunks[idx]!)),
-        });
-        steps.push({
-          label: "Read digits directly (filterParseInt)",
-          math: `→ ${Math.trunc(filterParseInt(chunks[idx]!))}`,
-          value: Math.trunc(filterParseInt(chunks[idx]!)),
-        });
-      }
-      steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
-      return {
-        steps,
-        note: "Forward reads each 9-digit signature chunk straight as a ticket number — no transformation.",
-      };
-    }
-    case "reverse": {
-      const chunks = chunk(filtered_signature, 9);
-      const idx = chunks.findIndex(
-        (c) => Math.trunc(filterParseInt(c.split("").reverse().join(""))) === t,
-      );
-      const steps: ExplanationStep[] = [];
-      if (idx >= 0) {
-        const rev = chunks[idx]!.split("").reverse().join("");
-        steps.push({
-          label: `Signature chunk #${idx + 1} (reversed)`,
-          math: `"${chunks[idx]}" → "${rev}"`,
-          value: Math.trunc(filterParseInt(rev)),
-        });
-        steps.push({
-          label: "Read reversed digits (filterParseInt)",
-          math: `→ ${Math.trunc(filterParseInt(rev))}`,
-          value: Math.trunc(filterParseInt(rev)),
-        });
-      }
-      steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
-      return {
-        steps,
-        note: "Reverse mirrors each chunk before reading it, so a change at one end of the signature still shifts the draw.",
-      };
-    }
-    case "cubed": {
-      const groups = chunk(filtered_signature, 3).map((x) => filterParseInt(x));
-      const idx = groups.findIndex((x) => Math.trunc(x * x * x) === t);
-      const steps: ExplanationStep[] = [];
-      if (idx >= 0) {
-        const x = groups[idx]!;
-        steps.push({
-          label: `3-digit group #${idx + 1}`,
-          math: `"${chunk(filtered_signature, 3)[idx]}" → x = ${x}`,
-          value: x,
-        });
-        steps.push({ label: "Cube it", math: `${x}³ = ${Math.trunc(x * x * x)}`, value: Math.trunc(x * x * x) });
-      }
-      steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
-      return {
-        steps,
-        note: "Cubing amplifies tiny signature differences: a one-digit change in the input produces a vastly different ticket.",
-      };
-    }
-    case "pi":
-    case "reverse_pi": {
-      const chunks = chunk(filtered_signature, 9);
-      const reversed = algoType === "reverse_pi";
-      // Re-derive every (i, j) product to locate which pair produced `t`.
-      // Must mirror the algorithm exactly:
-      //   • forward_pi: chunk → filterParseInt → integer √ ; inner bound y < L - i
-      //   • reverse_pi: chunk → reverse → filterParseInt → integer √ ;
-      //     inner bound y < L - y  (asymmetric truncation, NOT L - i)
-      const baseVals = reversed
-        ? chunks.map((x) => filterParseInt(x.split("").reverse().join("")))
-        : chunks.map((x) => filterParseInt(x));
-      const L = baseVals.length;
-      const pairs: Array<{ i: number; j: number; value: number }> = [];
-      for (let i = 0; i < L; i++) {
-        const current = parseInt(Math.sqrt(baseVals[i]!), 10);
-        for (let y = i; y < (reversed ? L - y : L - i); y++) {
-          const nextValue = parseInt(Math.sqrt(baseVals[y]!), 10);
-          pairs.push({ i, j: y, value: parseInt((current * nextValue * Math.PI), 10) });
-        }
-      }
-      const match = pairs.find((p) => p.value === t);
-      const steps: ExplanationStep[] = [];
-      if (match) {
-        const rawI = chunks[match.i]!;
-        const rawJ = chunks[match.j]!;
-        const parsedI = baseVals[match.i]!;
-        const parsedJ = baseVals[match.j]!;
-        if (reversed) {
-          steps.push({
-            label: `Reversed chunk #${match.i + 1}`,
-            math: `"${rawI}" → "${rawI.split("").reverse().join("")}" → parsed ${parsedI}`,
-            value: parsedI,
-          });
-          steps.push({
-            label: `Reversed chunk #${match.j + 1}`,
-            math: `"${rawJ}" → "${rawJ.split("").reverse().join("")}" → parsed ${parsedJ}`,
-            value: parsedJ,
-          });
-        } else {
-          steps.push({
-            label: `Chunk #${match.i + 1}`,
-            math: `"${rawI}" → parsed ${parsedI}`,
-            value: parsedI,
-          });
-          steps.push({
-            label: `Chunk #${match.j + 1}`,
-            math: `"${rawJ}" → parsed ${parsedJ}`,
-            value: parsedJ,
-          });
-        }
-        steps.push({
-          label: "(integer) √ each, then × π",
-          math: `${parseInt(Math.sqrt(parsedI), 10)} × ${parseInt(Math.sqrt(parsedJ), 10)} × π = ${match.value}`,
-          value: match.value,
-        });
-      }
-      steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
-      return {
-        steps,
-        note: reversed
-          ? "Reverse-π reverses each chunk (then parses it) and uses an asymmetric inner bound before the π product."
-          : "π mixes pairs of signature chunks via √a × √b × π to spread draws across the range.",
-      };
-    }
-    case "hash": {
-      let h = 0x811c9dc5;
-      for (let i = 0; i < filtered_signature.length; i++) {
-        h ^= filtered_signature.charCodeAt(i);
-        h = Math.imul(h, 0x01000193);
-      }
-      const seed = h >>> 0;
-      return {
-        steps: [
-          {
-            label: "FNV-1a seed of the signature",
-            math: `= ${seed}`,
-            value: seed,
-          },
-          {
-            label: "xorshift32 PRNG (period 2³²−1)",
-            math: "deterministic stream seeded above",
-            value: seed,
-          },
-          {
-            label: "Your ticket",
-            math: `state mod 1 073 741 824 = ${t}`,
-            value: t,
-          },
-        ],
-        note: "Hash uses a signature-seeded PRNG, so a specific ticket can't be reversed to a single input step — but the whole sequence is fully reproducible from the signature.",
-      };
-    }
-    case "freebie": {
-      return {
-        steps: [
-          {
-            label: "Every account gets one ticket at its range start",
-            math: `range.from = ${t}`,
-            value: t,
-          },
-        ],
-        note: "Freebie is not seeded by the signature — each pool member simply receives a guaranteed ticket.",
-      };
-    }
-    default:
-      return null;
-  }
+	const t = Math.trunc(Number(ticket) || 0);
+	switch (algoType) {
+		case "forward": {
+			const chunks = chunk(filtered_signature, 9);
+			const idx = chunks.findIndex((c) => Math.trunc(filterParseInt(c)) === t);
+			const steps: ExplanationStep[] = [];
+			if (idx >= 0) {
+				steps.push({
+					label: `Signature chunk #${idx + 1}`,
+					math: `"${chunks[idx]}"`,
+					value: Math.trunc(filterParseInt(chunks[idx]!)),
+				});
+				steps.push({
+					label: "Read digits directly (filterParseInt)",
+					math: `→ ${Math.trunc(filterParseInt(chunks[idx]!))}`,
+					value: Math.trunc(filterParseInt(chunks[idx]!)),
+				});
+			}
+			steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
+			return {
+				steps,
+				note: "Forward reads each 9-digit signature chunk straight as a ticket number — no transformation.",
+			};
+		}
+		case "reverse": {
+			const chunks = chunk(filtered_signature, 9);
+			const idx = chunks.findIndex(
+				(c) => Math.trunc(filterParseInt(c.split("").reverse().join(""))) === t,
+			);
+			const steps: ExplanationStep[] = [];
+			if (idx >= 0) {
+				const rev = chunks[idx]!.split("").reverse().join("");
+				steps.push({
+					label: `Signature chunk #${idx + 1} (reversed)`,
+					math: `"${chunks[idx]}" → "${rev}"`,
+					value: Math.trunc(filterParseInt(rev)),
+				});
+				steps.push({
+					label: "Read reversed digits (filterParseInt)",
+					math: `→ ${Math.trunc(filterParseInt(rev))}`,
+					value: Math.trunc(filterParseInt(rev)),
+				});
+			}
+			steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
+			return {
+				steps,
+				note: "Reverse mirrors each chunk before reading it, so a change at one end of the signature still shifts the draw.",
+			};
+		}
+		case "cubed": {
+			const groups = chunk(filtered_signature, 3).map((x) => filterParseInt(x));
+			const idx = groups.findIndex((x) => Math.trunc(x * x * x) === t);
+			const steps: ExplanationStep[] = [];
+			if (idx >= 0) {
+				const x = groups[idx]!;
+				steps.push({
+					label: `3-digit group #${idx + 1}`,
+					math: `"${chunk(filtered_signature, 3)[idx]}" → x = ${x}`,
+					value: x,
+				});
+				steps.push({
+					label: "Cube it",
+					math: `${x}³ = ${Math.trunc(x * x * x)}`,
+					value: Math.trunc(x * x * x),
+				});
+			}
+			steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
+			return {
+				steps,
+				note: "Cubing amplifies tiny signature differences: a one-digit change in the input produces a vastly different ticket.",
+			};
+		}
+		case "pi":
+		case "reverse_pi": {
+			const chunks = chunk(filtered_signature, 9);
+			const reversed = algoType === "reverse_pi";
+			// Re-derive every (i, j) product to locate which pair produced `t`.
+			// Must mirror the algorithm exactly:
+			//   • forward_pi: chunk → filterParseInt → integer √ ; inner bound y < L - i
+			//   • reverse_pi: chunk → reverse → filterParseInt → integer √ ;
+			//     inner bound y < L - y  (asymmetric truncation, NOT L - i)
+			const baseVals = reversed
+				? chunks.map((x) => filterParseInt(x.split("").reverse().join("")))
+				: chunks.map((x) => filterParseInt(x));
+			const L = baseVals.length;
+			const pairs: Array<{ i: number; j: number; value: number }> = [];
+			for (let i = 0; i < L; i++) {
+				const current = parseInt(Math.sqrt(baseVals[i]!), 10);
+				for (let y = i; y < (reversed ? L - y : L - i); y++) {
+					const nextValue = parseInt(Math.sqrt(baseVals[y]!), 10);
+					pairs.push({ i, j: y, value: parseInt(current * nextValue * Math.PI, 10) });
+				}
+			}
+			const match = pairs.find((p) => p.value === t);
+			const steps: ExplanationStep[] = [];
+			if (match) {
+				const rawI = chunks[match.i]!;
+				const rawJ = chunks[match.j]!;
+				const parsedI = baseVals[match.i]!;
+				const parsedJ = baseVals[match.j]!;
+				if (reversed) {
+					steps.push({
+						label: `Reversed chunk #${match.i + 1}`,
+						math: `"${rawI}" → "${rawI.split("").reverse().join("")}" → parsed ${parsedI}`,
+						value: parsedI,
+					});
+					steps.push({
+						label: `Reversed chunk #${match.j + 1}`,
+						math: `"${rawJ}" → "${rawJ.split("").reverse().join("")}" → parsed ${parsedJ}`,
+						value: parsedJ,
+					});
+				} else {
+					steps.push({
+						label: `Chunk #${match.i + 1}`,
+						math: `"${rawI}" → parsed ${parsedI}`,
+						value: parsedI,
+					});
+					steps.push({
+						label: `Chunk #${match.j + 1}`,
+						math: `"${rawJ}" → parsed ${parsedJ}`,
+						value: parsedJ,
+					});
+				}
+				steps.push({
+					label: "(integer) √ each, then × π",
+					math: `${parseInt(Math.sqrt(parsedI), 10)} × ${parseInt(Math.sqrt(parsedJ), 10)} × π = ${match.value}`,
+					value: match.value,
+				});
+			}
+			steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
+			return {
+				steps,
+				note: reversed
+					? "Reverse-π reverses each chunk (then parses it) and uses an asymmetric inner bound before the π product."
+					: "π mixes pairs of signature chunks via √a × √b × π to spread draws across the range.",
+			};
+		}
+		case "hash": {
+			let h = 0x811c9dc5;
+			for (let i = 0; i < filtered_signature.length; i++) {
+				h ^= filtered_signature.charCodeAt(i);
+				h = Math.imul(h, 0x01000193);
+			}
+			const seed = h >>> 0;
+			return {
+				steps: [
+					{
+						label: "FNV-1a seed of the signature",
+						math: `= ${seed}`,
+						value: seed,
+					},
+					{
+						label: "xorshift32 PRNG (period 2³²−1)",
+						math: "deterministic stream seeded above",
+						value: seed,
+					},
+					{
+						label: "Your ticket",
+						math: `state mod 1 073 741 824 = ${t}`,
+						value: t,
+					},
+				],
+				note: "Hash uses a signature-seeded PRNG, so a specific ticket can't be reversed to a single input step — but the whole sequence is fully reproducible from the signature.",
+			};
+		}
+		case "freebie": {
+			return {
+				steps: [
+					{
+						label: "Every account gets one ticket at its range start",
+						math: `range.from = ${t}`,
+						value: t,
+					},
+				],
+				note: "Freebie is not seeded by the signature — each pool member simply receives a guaranteed ticket.",
+			};
+		}
+		default:
+			return null;
+	}
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1529,10 +1506,10 @@ function explainHit(
  * @returns {string}  A string consisting only of digits.
  */
 function filterSignature(witnessSignature: string): string {
-  return witnessSignature
-    .split("")
-    .map((char) => (isCharNumber(char) ? char : char.charCodeAt(0).toString()))
-    .join("");
+	return witnessSignature
+		.split("")
+		.map((char) => (isCharNumber(char) ? char : char.charCodeAt(0).toString()))
+		.join("");
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1578,9 +1555,9 @@ function filterSignature(witnessSignature: string): string {
  */
 // Pre-index holder ranges once for O(log N) ticket -> holder lookup.
 function buildRangeIndex(leaderboardJSON: LeaderboardRangeEntry[]): RangeIndexEntry[] {
-  return leaderboardJSON
-    .map((u, i) => ({ from: u.range.from, to: u.range.to, idx: i }))
-    .sort((a, b) => a.from - b.from);
+	return leaderboardJSON
+		.map((u, i) => ({ from: u.range.from, to: u.range.to, idx: i }))
+		.sort((a, b) => a.from - b.from);
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1592,140 +1569,127 @@ function buildRangeIndex(leaderboardJSON: LeaderboardRangeEntry[]): RangeIndexEn
 // tie-break is needed).  O(log N) via binary search — replaces the previous
 // O(N) linear scan that ran for every winning ticket.
 function findHolderIndex(rangeIndex: RangeIndexEntry[], ticket: number): number {
-  let lo = 0;
-  let hi = rangeIndex.length - 1;
-  let ans = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (rangeIndex[mid]!.from <= ticket) {
-      ans = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  if (ans < 0) return -1;
-  // Ranges are half-open (`to_i === from_{i+1}`, so `to` is exclusive and
-  // `from` inclusive). A ticket equal to a shared boundary therefore belongs to
-  // the later holder whose inclusive `from` starts there — which is exactly the
-  // `ans` the binary search already selected above, so no tie-break override is
-  // needed. (The previous tie-break wrongly returned the earlier holder.)
-  const r = rangeIndex[ans]!;
-  return ticket <= r.to ? r.idx : -1;
+	let lo = 0;
+	let hi = rangeIndex.length - 1;
+	let ans = -1;
+	while (lo <= hi) {
+		const mid = (lo + hi) >> 1;
+		if (rangeIndex[mid]!.from <= ticket) {
+			ans = mid;
+			lo = mid + 1;
+		} else {
+			hi = mid - 1;
+		}
+	}
+	if (ans < 0) return -1;
+	// Ranges are half-open (`to_i === from_{i+1}`, so `to` is exclusive and
+	// `from` inclusive). A ticket equal to a shared boundary therefore belongs to
+	// the later holder whose inclusive `from` starts there — which is exactly the
+	// `ans` the binary search already selected above, so no tie-break override is
+	// needed. (The previous tie-break wrongly returned the earlier holder.)
+	const r = rangeIndex[ans]!;
+	return ticket <= r.to ? r.idx : -1;
 }
 
 // @lat: [[lib#Airdrop algorithms]]
 function executeCalculation(
-  filtered_signature: string,
-  distributions: string[],
-  deduplicate: string,
-  leaderboardJSON: LeaderboardRangeEntry[],
-  opts: AlgoOptions = {},
+	filtered_signature: string,
+	distributions: string[],
+	deduplicate: string,
+	leaderboardJSON: LeaderboardRangeEntry[],
+	opts: AlgoOptions = {},
 ): CalculationResult {
-  const generatedNumbers: Record<string, number[]> = {};
-  let winningTickets: number[] = [];
-  const winners: Record<string, WinningTicket[]> = {};
+	const generatedNumbers: Record<string, number[]> = {};
+	let winningTickets: number[] = [];
+	const winners: Record<string, WinningTicket[]> = {};
 
-  // Index holder ranges once and build an id -> name map so we never re-scan
-  // the (potentially huge) leaderboard per ticket or per winner.
-  const rangeIndex = buildRangeIndex(leaderboardJSON);
-  const nameById = new Map(leaderboardJSON.map((u) => [u.id, u.name]));
+	// Index holder ranges once and build an id -> name map so we never re-scan
+	// the (potentially huge) leaderboard per ticket or per winner.
+	const rangeIndex = buildRangeIndex(leaderboardJSON);
+	const nameById = new Map(leaderboardJSON.map((u) => [u.id, u.name]));
 
-  // Freebie emits each holder's own `range.from`, so it maps 1:1 to that
-  // holder without going through the cube ticket-space lookup (which only
-  // exists to resolve arbitrary drawn coordinates back to a weighted range).
-  const fromToIdx = new Map(
-    leaderboardJSON.map((u, i) => [u.range.from, i]),
-  );
+	// Freebie emits each holder's own `range.from`, so it maps 1:1 to that
+	// holder without going through the cube ticket-space lookup (which only
+	// exists to resolve arbitrary drawn coordinates back to a weighted range).
+	const fromToIdx = new Map(leaderboardJSON.map((u, i) => [u.range.from, i]));
 
-  for (let i = 0; i < distributions.length; i++) {
-    const algoType = distributions[i]!;
-    let algoTickets = getTickets(
-      algoType,
-      filtered_signature,
-      leaderboardJSON,
-      opts,
-    );
+	for (let i = 0; i < distributions.length; i++) {
+		const algoType = distributions[i]!;
+		let algoTickets = getTickets(algoType, filtered_signature, leaderboardJSON, opts);
 
-    if (deduplicate === "Yes") {
-      // Drop tickets an earlier algorithm already drew (cross-algo dedupe).
-      const seen = new Set(winningTickets);
-      algoTickets = algoTickets.filter((item) => !seen.has(item));
-    }
+		if (deduplicate === "Yes") {
+			// Drop tickets an earlier algorithm already drew (cross-algo dedupe).
+			const seen = new Set(winningTickets);
+			algoTickets = algoTickets.filter((item) => !seen.has(item));
+		}
 
-    winningTickets = winningTickets.concat(algoTickets);
-    generatedNumbers[algoType] = algoTickets;
-  }
+		winningTickets = winningTickets.concat(algoTickets);
+		generatedNumbers[algoType] = algoTickets;
+	}
 
-  for (const [key, value] of Object.entries(generatedNumbers)) {
-    const algo = key;
-    const ticketNumbers = value;
+	for (const [key, value] of Object.entries(generatedNumbers)) {
+		const algo = key;
+		const ticketNumbers = value;
 
-    for (let i = 0; i < ticketNumbers.length; i++) {
-      const currentNumber = ticketNumbers[i]!;
-      const idx =
-        algo === "freebie"
-          ? fromToIdx.has(currentNumber)
-            ? fromToIdx.get(currentNumber)!
-            : -1
-          : findHolderIndex(rangeIndex, currentNumber);
+		for (let i = 0; i < ticketNumbers.length; i++) {
+			const currentNumber = ticketNumbers[i]!;
+			const idx =
+				algo === "freebie"
+					? fromToIdx.has(currentNumber)
+						? fromToIdx.get(currentNumber)!
+						: -1
+					: findHolderIndex(rangeIndex, currentNumber);
 
-      if (idx >= 0) {
-        const foundUser = leaderboardJSON[idx]!;
-        const winningTicket: WinningTicket = { ticket: currentNumber, algo, value: 1 };
-        winners[foundUser.id] = Object.prototype.hasOwnProperty.call(
-          winners,
-          foundUser.id,
-        )
-          ? [...winners[foundUser.id]!, winningTicket]
-          : [winningTicket];
-      }
-    }
-  }
+			if (idx >= 0) {
+				const foundUser = leaderboardJSON[idx]!;
+				const winningTicket: WinningTicket = { ticket: currentNumber, algo, value: 1 };
+				winners[foundUser.id] = Object.hasOwn(winners, foundUser.id)
+					? [...winners[foundUser.id]!, winningTicket]
+					: [winningTicket];
+			}
+		}
+	}
 
-  const summary: AlgoSummaryRow[] = [];
-  for (const [key, value] of Object.entries(winners)) {
-    const currentPercent = (
-      (value.length / winningTickets.length) *
-      100
-    ).toFixed(5);
-    summary.push({
-      id: key,
-      name: nameById.get(key),
-      tickets: value.sort((a, b) => a.ticket - b.ticket),
-      qty: value.length,
-      ticketsValue: value.reduce((a, b) => a + b.value, 0),
-      percent: currentPercent,
-    });
-  }
+	const summary: AlgoSummaryRow[] = [];
+	for (const [key, value] of Object.entries(winners)) {
+		const currentPercent = ((value.length / winningTickets.length) * 100).toFixed(5);
+		summary.push({
+			id: key,
+			name: nameById.get(key),
+			tickets: value.sort((a, b) => a.ticket - b.ticket),
+			qty: value.length,
+			ticketsValue: value.reduce((a, b) => a + b.value, 0),
+			percent: currentPercent,
+		});
+	}
 
-  return { summary, generatedNumbers };
+	return { summary, generatedNumbers };
 }
 
 export {
-  executeCalculation,
-  filterSignature,
-  getTickets,
-  getGeometry,
-  ticketToCoords,
-  mortonEncode,
-  mortonDecode,
-  explainHit,
-  runAllAccountsLottery,
-  freebie,
-  forward,
-  reverse,
-  forward_pi,
-  reverse_pi,
-  cubed,
-  avg_point_lines,
-  alien_blood,
-  bouncing_ball,
-  barrel_of_fish,
-  golden,
-  hash,
-  walk,
-  helix,
+	alien_blood,
+	avg_point_lines,
+	barrel_of_fish,
+	bouncing_ball,
+	cubed,
+	executeCalculation,
+	explainHit,
+	filterSignature,
+	forward,
+	forward_pi,
+	freebie,
+	getGeometry,
+	getTickets,
+	golden,
+	hash,
+	helix,
+	mortonDecode,
+	mortonEncode,
+	reverse,
+	reverse_pi,
+	runAllAccountsLottery,
+	ticketToCoords,
+	walk,
 };
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -1763,35 +1727,35 @@ export {
  *   `"0"` (no leaderboard weighting in this mode).
  */
 function runAllAccountsLottery(
-  algoTypes: string[],
-  filtered_signature: string,
-  maxAccountId: number,
-  opts: AlgoOptions = {},
+	algoTypes: string[],
+	filtered_signature: string,
+	maxAccountId: number,
+	opts: AlgoOptions = {},
 ): AllAccountsWinner[] {
-  const winners: Record<string, { hits: number; tickets: WinningTicket[] }> = {};
-  const seenTickets = new Set<number>();
-  for (const algoType of algoTypes) {
-    const nums: number[] = getTickets(algoType, filtered_signature, [], opts);
-    for (const n of nums) {
-      if (!Number.isFinite(n)) continue;
-      // A ticket drawn by more than one algorithm still represents the same
-      // single coordinate, so it must win at most once across the whole run.
-      if (seenTickets.has(n)) continue;
-      seenTickets.add(n);
-      let accountNum = ((n % maxAccountId) + maxAccountId) % maxAccountId;
-      if (accountNum === 0) accountNum = maxAccountId;
-      const id = `1.2.${accountNum}`;
-      if (!winners[id]) winners[id] = { hits: 0, tickets: [] };
-      winners[id].hits += 1;
-      winners[id].tickets.push({ ticket: n, algo: algoType, value: 1 });
-    }
-  }
-  return Object.entries(winners).map(([id, w]) => ({
-    id,
-    name: undefined,
-    qty: w.hits,
-    ticketsValue: w.hits,
-    tickets: w.tickets,
-    percent: "0",
-  }));
+	const winners: Record<string, { hits: number; tickets: WinningTicket[] }> = {};
+	const seenTickets = new Set<number>();
+	for (const algoType of algoTypes) {
+		const nums: number[] = getTickets(algoType, filtered_signature, [], opts);
+		for (const n of nums) {
+			if (!Number.isFinite(n)) continue;
+			// A ticket drawn by more than one algorithm still represents the same
+			// single coordinate, so it must win at most once across the whole run.
+			if (seenTickets.has(n)) continue;
+			seenTickets.add(n);
+			let accountNum = ((n % maxAccountId) + maxAccountId) % maxAccountId;
+			if (accountNum === 0) accountNum = maxAccountId;
+			const id = `1.2.${accountNum}`;
+			if (!winners[id]) winners[id] = { hits: 0, tickets: [] };
+			winners[id].hits += 1;
+			winners[id].tickets.push({ ticket: n, algo: algoType, value: 1 });
+		}
+	}
+	return Object.entries(winners).map(([id, w]) => ({
+		id,
+		name: undefined,
+		qty: w.hits,
+		ticketsValue: w.hits,
+		tickets: w.tickets,
+		percent: "0",
+	}));
 }

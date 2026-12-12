@@ -13,39 +13,33 @@ import assert from "assert";
 
 // @lat: [[bts-chain#Object model helpers]]
 const NumberUtils = {
-  toImpliedDecimal(number: string | number, precision: number): string {
-    if (typeof number === "number") {
-      assert(number <= 9007199254740991, "overflow");
-      number = "" + number;
-    } else if (number && number.toString) number = number.toString();
+	toImpliedDecimal(number: string | number, precision: number): string {
+		if (typeof number === "number") {
+			assert(number <= 9007199254740991, "overflow");
+			number = "" + number;
+		} else if (number && number.toString) number = number.toString();
 
-    assert(
-      typeof number === "string",
-      "number should be an actual number or string: " + typeof number
-    );
-    number = (number as string).trim();
-    assert(
-      /^[0-9]*\.?[0-9]*$/.test(number),
-      "Invalid decimal number " + number
-    );
+		assert(
+			typeof number === "string",
+			"number should be an actual number or string: " + typeof number,
+		);
+		number = (number as string).trim();
+		assert(/^[0-9]*\.?[0-9]*$/.test(number), "Invalid decimal number " + number);
 
-    let [whole = "", decimal = ""] = number.split(".");
+		let [whole = "", decimal = ""] = number.split(".");
 
-    const padding = precision - decimal.length;
-    assert(
-      padding >= 0,
-      "Too many decimal digits in " +
-        number +
-        " to create an implied decimal of " +
-        precision
-    );
+		const padding = precision - decimal.length;
+		assert(
+			padding >= 0,
+			"Too many decimal digits in " + number + " to create an implied decimal of " + precision,
+		);
 
-    for (let i = 0; i < padding; i++) decimal += "0";
+		for (let i = 0; i < padding; i++) decimal += "0";
 
-    while (whole.charAt(0) === "0") whole = whole.substring(1);
+		while (whole.charAt(0) === "0") whole = whole.substring(1);
 
-    return whole + decimal;
-  },
+		return whole + decimal;
+	},
 };
 
 export default NumberUtils;

@@ -1,4 +1,5 @@
 import { nanoquery } from "@nanostores/query";
+import type { FeeSchedule, GlobalProperties } from "@/types/chain";
 import { getObjects } from "./src/common";
 
 /**
@@ -25,32 +26,32 @@ import { getObjects } from "./src/common";
  */
 // @lat: [[data-layer#System and network]]
 const [createChainParametersStore] = nanoquery({
-  fetcher: async (...args: unknown[]) => {
-    const chain = args[0] as string;
-    const specificNode = args[1] ? (args[1] as string) : null;
+	fetcher: async (...args: unknown[]) => {
+		const chain = args[0] as string;
+		const specificNode = args[1] ? (args[1] as string) : null;
 
-    let response;
-    try {
-      response = await getObjects(chain, ["2.0.0"], specificNode);
-    } catch (error) {
-      console.log({ error });
-      return;
-    }
+		let response: GlobalProperties[];
+		try {
+			response = await getObjects(chain, ["2.0.0"], specificNode);
+		} catch (error) {
+			console.log({ error });
+			return;
+		}
 
-    if (!response || !response[0] || !response[0].parameters) {
-      console.log("Failed to fetch chain parameters");
-      return;
-    }
+		if (!response || !response[0] || !response[0].parameters) {
+			console.log("Failed to fetch chain parameters");
+			return;
+		}
 
-    const parameters = response[0].parameters;
-    const transferFee = parameters.current_fees?.parameters?.[0]?.[1];
+		const parameters = response[0].parameters;
+		const transferFee = parameters.current_fees?.parameters?.[0]?.[1] as FeeSchedule | undefined;
 
-    return {
-      maxBytes: parameters.maximum_transaction_size || 0,
-      transferFeeSat: transferFee?.fee || 0,
-      pricePerKbyteSat: transferFee?.price_per_kbyte || 0,
-    };
-  },
+		return {
+			maxBytes: parameters.maximum_transaction_size || 0,
+			transferFeeSat: transferFee?.fee || 0,
+			pricePerKbyteSat: transferFee?.price_per_kbyte || 0,
+		};
+	},
 });
 
 export { createChainParametersStore };

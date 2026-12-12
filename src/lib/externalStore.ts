@@ -7,5 +7,5 @@
  * store's value type. Centralizing it keeps the unsoundness in one place.
  */
 export function getServerSnapshot<T>(): T {
-  return true as T;
+	return true as T;
 }

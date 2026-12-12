@@ -1,28 +1,27 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import PoolList from "../components/PoolList.tsx";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import PoolList from '../components/PoolList.tsx';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
+const btsPools = await getCollection("btsPools");
+const testPools = await getCollection("testPools");
 
-const btsPools = await getCollection('btsPools');
-const testPools = await getCollection('testPools');
+const poolsBTS = btsPools.map((collection) => collection.data);
+const poolsTEST = testPools.map((collection) => collection.data);
 
-const poolsBTS = btsPools.map(collection => collection.data);
-const poolsTEST = testPools.map(collection => collection.data);
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
 
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
+const btsMarketData = await getCollection("btsMarketData");
+const testMarketData = await getCollection("testMarketData");
 
-const btsMarketData = await getCollection('btsMarketData');
-const testMarketData = await getCollection('testMarketData');
-
-const marketSearchBTS = btsMarketData.map(collection => collection.data);
-const marketSearchTEST = testMarketData.map(collection => collection.data);
+const marketSearchBTS = btsMarketData.map((collection) => collection.data);
+const marketSearchTEST = testMarketData.map((collection) => collection.data);
 ---
 
 <Layout title="Custom Pool Overview">

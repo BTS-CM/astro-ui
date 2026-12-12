@@ -1,26 +1,25 @@
 ---
-import { getCollection } from 'astro:content';
+import { getCollection } from "astro:content";
+import CreditDeals from "../components/CreditDeals.tsx";
+import PageFooter from "../components/PageFooter";
+import PageHeader from "../components/PageHeader";
+import Layout from "../layouts/Layout.astro";
 
-import Layout from '../layouts/Layout.astro';
-import CreditDeals from '../components/CreditDeals.tsx';
-import PageHeader from '../components/PageHeader';
-import PageFooter from '../components/PageFooter';
+const btsAllAssets = await getCollection("btsAllAssets");
+const testAllAssets = await getCollection("testAllAssets");
 
-const btsAllAssets = await getCollection('btsAllAssets');
-const testAllAssets = await getCollection('testAllAssets');
+const btsFeeSchedule = await getCollection("btsFeeSchedule");
+const testFeeSchedule = await getCollection("testFeeSchedule");
 
-const btsFeeSchedule = await getCollection('btsFeeSchedule');
-const testFeeSchedule = await getCollection('testFeeSchedule');
+const btsPools = await getCollection("btsPools");
+const testPools = await getCollection("testPools");
 
-const btsPools = await getCollection('btsPools');
-const testPools = await getCollection('testPools');
-
-const btsAssets = btsAllAssets.map(collection => collection.data);
-const testAssets = testAllAssets.map(collection => collection.data);
-const feeScheduleBTS = btsFeeSchedule.map(collection => collection.data);
-const feeScheduleTEST = testFeeSchedule.map(collection => collection.data);
-const poolsBTS = btsPools.map(collection => collection.data);
-const poolsTEST = testPools.map(collection => collection.data);
+const btsAssets = btsAllAssets.map((collection) => collection.data);
+const testAssets = testAllAssets.map((collection) => collection.data);
+const feeScheduleBTS = btsFeeSchedule.map((collection) => collection.data);
+const feeScheduleTEST = testFeeSchedule.map((collection) => collection.data);
+const poolsBTS = btsPools.map((collection) => collection.data);
+const poolsTEST = testPools.map((collection) => collection.data);
 ---
 <Layout title="Bitshares credit deal listings">
 	<main>

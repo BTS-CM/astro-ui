@@ -32,15 +32,15 @@ const ES_BASE = "https://es.bitshares.dev";
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function esSearch<T = any>(index: string, body: object): Promise<T> {
-  const resp = await fetch(`${ES_BASE}/${index}/_search`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (!resp.ok) {
-    throw new Error(`Elasticsearch query failed (${resp.status})`);
-  }
-  return resp.json();
+	const resp = await fetch(`${ES_BASE}/${index}/_search`, {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(body),
+	});
+	if (!resp.ok) {
+		throw new Error(`Elasticsearch query failed (${resp.status})`);
+	}
+	return resp.json();
 }
 
-export { esSearch, ES_BASE };
+export { ES_BASE, esSearch };
