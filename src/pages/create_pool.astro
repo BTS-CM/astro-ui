@@ -24,8 +24,8 @@ const marketSearchTEST = testMarketData.map(collection => collection.data);
 		<PageHeader client:only="react" page="create_pool" backURL="" />
 		<CreateLiquidityPool
 			client:only="react"
-			_assetsBTS={btsAssets as unknown as ComponentProps<typeof CreateLiquidityPool>["_assetsBTS"]}
-			_assetsTEST={testAssets as unknown as ComponentProps<typeof CreateLiquidityPool>["_assetsTEST"]}
+			_assetsBTS={btsAssets as unknown as NonNullable<ComponentProps<typeof CreateLiquidityPool>["_assetsBTS"]>}
+			_assetsTEST={testAssets as unknown as NonNullable<ComponentProps<typeof CreateLiquidityPool>["_assetsTEST"]>}
 			_marketSearchBTS={marketSearchBTS}
 			_marketSearchTEST={marketSearchTEST}
 		/>

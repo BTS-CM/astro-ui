@@ -102,7 +102,7 @@ function chunkedGetBlocks(
     for (let i = 0; i < nums.length; i += chunkSize) {
       const chunkResults = await runChunk(nums.slice(i, i + chunkSize));
       chunkResults.forEach((blk, idx) => {
-        results.push(blk ? { ...blk, block: nums[i + idx] } : null);
+        results.push(blk ? { ...blk, block: nums[i + idx]! } : null);
       });
     }
     return results;

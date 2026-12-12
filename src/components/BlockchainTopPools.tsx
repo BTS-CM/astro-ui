@@ -26,19 +26,21 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 
 import btsPools from "@/data/bitshares/pools.json";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopPoolSwapsStore, type TopPoolSwap } from "@/nanoeffects/TopPoolSwaps.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One ranked pool row rendered in the table and the detail dialog. */
 interface TopPool {
   id: string;
   assetASymbol: string;
   assetBSymbol: string;
-  assetAId?: string;
-  assetBId?: string;
+  assetAId?: string | undefined;
+  assetBId?: string | undefined;
   count: number;
 }
 
@@ -59,8 +61,6 @@ interface PoolAssets {
   assetBId: string;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-
 // @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopPools() {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
@@ -68,7 +68,7 @@ export default function BlockchainTopPools() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const _chain = useMemo(

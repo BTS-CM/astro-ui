@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
 
 import {
   Dialog,
@@ -56,9 +55,10 @@ import {
   type BarterLegEntry,
   type PoolLike,
 } from "@/lib/trollboxAttach.ts";
-import type { Account, CreditOffer } from "@/types/chain";
+import type { Account, CreditOffer, MarketSearchAsset } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 
-type User = ReturnType<typeof $currentUser.get>;
 type CreditOfferWithOwner = CreditOffer & { owner_name: string };
 
 /** `1.3.x` asset as cached in the collections. */
@@ -67,20 +67,12 @@ interface AttachAsset {
   id: string;
   symbol: string;
   precision: number;
-  issuer?: string;
+  issuer?: string | undefined;
   options?: {
-    flags?: number;
-    max_supply?: string | number | null;
+    flags?: number | undefined;
+    max_supply?: string | number | null | undefined;
   } | null;
-  max_supply?: string | number | null;
-}
-
-/** Compressed market-search row (id, symbol, issuer name, precision). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
+  max_supply?: string | number | null | undefined;
 }
 
 /** Liquidity pool enriched with the fields this dialog reads. */
@@ -127,7 +119,7 @@ interface TrollboxAttachDialogProps {
   onOpenChange: (open: boolean) => void;
   chain: string;
   nodeUrl: string;
-  usr: User;
+  usr: CurrentUser;
   assets: AttachAsset[];
   marketSearch: MarketSearchAsset[];
   pools: AttachPool[];
@@ -135,24 +127,6 @@ interface TrollboxAttachDialogProps {
   initialValue: AttachmentValue | null;
   onAttach: (picked: AttachmentValue) => void;
 }
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number | string | ((index: number, props: RowProps) => number);
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 
 const ATTACH_TYPES = [
   { id: "asset", icon: Coins },
@@ -334,7 +308,7 @@ interface BarterLegEditorProps {
   entries: BarterUiEntry[];
   marketSearch: MarketSearchAsset[];
   chain: string;
-  balances?: AccountBalanceAmount[];
+  balances?: AccountBalanceAmount[] | undefined;
   assets: AttachAsset[];
   excludeIds: string[];
   capToBalance?: boolean;
@@ -425,7 +399,7 @@ function BarterLegEditor(properties: BarterLegEditorProps) {
       : null;
   const stagedBalanceHuman =
     stagedBalanceEntry && stagedAsset
-      ? humanReadableFloat(stagedBalanceEntry.amount as unknown as number, stagedAsset.precision)
+      ? humanReadableFloat(stagedBalanceEntry.amount as number & string, stagedAsset.precision)
       : 0;
   const amountValid =
     stagedAsset &&
@@ -468,12 +442,12 @@ function BarterLegEditor(properties: BarterLegEditorProps) {
               assetData={null}
               storeCallback={handleStoreStaged}
               otherAssets={excludeIds}
-              allowedIds={ownedIds ? [...ownedIds] : undefined}
-              initialMode={capToBalance ? "balances" : undefined}
-              balancesOnly={capToBalance}
+              allowedIds={(ownedIds ? [...ownedIds] : undefined) as Exclude<React.ComponentProps<typeof AssetDropDown>["allowedIds"], undefined>}
+              initialMode={(capToBalance ? "balances" : undefined) as Exclude<React.ComponentProps<typeof AssetDropDown>["initialMode"], undefined>}
+              balancesOnly={capToBalance as NonNullable<React.ComponentProps<typeof AssetDropDown>["balancesOnly"]>}
               marketSearch={marketSearch}
               chain={chain}
-              balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+              balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
               triggerLabel={addAssetLabel}
               triggerVariant="outline"
             />
@@ -514,7 +488,7 @@ function BarterLegEditor(properties: BarterLegEditorProps) {
                   {balanceLabel}:{" "}
                   {stagedBalanceEntry
                     ? humanReadableFloat(
-                        stagedBalanceEntry.amount as unknown as number,
+                        stagedBalanceEntry.amount as number & string,
                         stagedAsset.precision
                       )
                     : 0}{" "}
@@ -538,7 +512,7 @@ function BarterLegEditor(properties: BarterLegEditorProps) {
         </div>
       ) : null}
       {entries.length > 0 ? (
-        <ListAny
+        <LegacyList<Omit<BarterLegRowProps, "index" | "style">>
           rowComponent={BarterLegRow}
           rowCount={entries.length}
           rowHeight={BARTER_LEG_ROW_HEIGHT}
@@ -1093,7 +1067,7 @@ export default function TrollboxAttachDialog(properties: TrollboxAttachDialogPro
             {view === "types"
               ? t("Trollbox:attachTitle", "Attach to message")
               : `${t("Trollbox:attachTitle", "Attach to message")} - ${t(
-                  `Trollbox:attachType${view[0].toUpperCase()}${view.slice(1)}`,
+                  `Trollbox:attachType${view[0]!.toUpperCase()}${view.slice(1)}`,
                   view
                 )}`}
           </DialogTitle>
@@ -1125,11 +1099,11 @@ export default function TrollboxAttachDialog(properties: TrollboxAttachDialogPro
                 <Icon className="mr-2 h-5 w-5 shrink-0" />
                 <span className="text-left">
                   <span className="block text-sm font-semibold">
-                    {t(`Trollbox:attachType${id[0].toUpperCase()}${id.slice(1)}`, id)}
+                    {t(`Trollbox:attachType${id[0]!.toUpperCase()}${id.slice(1)}`, id)}
                   </span>
                   <span className="block text-xs font-normal text-muted-foreground">
                     {t(
-                      `Trollbox:attachType${id[0].toUpperCase()}${id.slice(1)}Hint`,
+                      `Trollbox:attachType${id[0]!.toUpperCase()}${id.slice(1)}Hint`,
                       ""
                     )}
                   </span>
@@ -1147,7 +1121,7 @@ export default function TrollboxAttachDialog(properties: TrollboxAttachDialogPro
               storeCallback={(symbol) => pickAsset(symbol, null)}
               marketSearch={marketSearch}
               chain={chain}
-              balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+              balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
               triggerLabel={
                 picked
                   ? picked.label
@@ -1171,10 +1145,10 @@ export default function TrollboxAttachDialog(properties: TrollboxAttachDialogPro
                   assetSymbol={assetA ? assetA.symbol : ""}
                   assetData={null}
                   storeCallback={(symbol) => pickAsset(symbol, "A")}
-                  otherAsset={assetB ? assetB.symbol : undefined}
+                  otherAsset={(assetB ? assetB.symbol : undefined) as Exclude<React.ComponentProps<typeof AssetDropDown>["otherAsset"], undefined>}
                   marketSearch={marketSearch}
                   chain={chain}
-                  balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+                  balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                   triggerLabel={
                     assetA
                       ? assetA.symbol
@@ -1190,10 +1164,10 @@ export default function TrollboxAttachDialog(properties: TrollboxAttachDialogPro
                   assetSymbol={assetB ? assetB.symbol : ""}
                   assetData={null}
                   storeCallback={(symbol) => pickAsset(symbol, "B")}
-                  otherAsset={assetA ? assetA.symbol : undefined}
+                  otherAsset={(assetA ? assetA.symbol : undefined) as Exclude<React.ComponentProps<typeof AssetDropDown>["otherAsset"], undefined>}
                   marketSearch={marketSearch}
                   chain={chain}
-                  balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+                  balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                   triggerLabel={
                     assetB
                       ? assetB.symbol
@@ -1269,7 +1243,7 @@ export default function TrollboxAttachDialog(properties: TrollboxAttachDialogPro
             </div>
             {assetA && assetB ? (
               finalPools.length > 0 ? (
-                <ListAny
+                <LegacyList<Omit<TrollboxPoolRowProps, "index" | "style">>
                   rowComponent={TrollboxPoolRow}
                   rowCount={finalPools.length}
                   rowHeight={POOL_ROW_HEIGHT}

@@ -131,7 +131,7 @@ const CreateAccount = () => {
         const usernameStore = createUserSearchStore([
           usr.chain,
           username,
-          currentNode ? currentNode.url : (null as unknown as string),
+          (currentNode ? currentNode.url : null) as string,
         ]);
         usernameStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
@@ -208,7 +208,7 @@ const CreateAccount = () => {
           DONATIONS_LOOKBACK_DAYS
         );
         if (cancelled) return;
-        const id = donors && donors.length ? donors[0].id : null;
+        const id = donors && donors.length ? donors[0]!.id : null;
         setTopDonatorID(id);
         if (id) {
           const objs = await getObjects<Account>(
@@ -218,7 +218,7 @@ const CreateAccount = () => {
           );
           if (!cancelled) {
             setTopDonatorName(
-              objs && objs.length && objs[0].name ? objs[0].name : id
+              objs && objs.length && objs[0]!.name ? objs[0]!.name : id
             );
           }
         } else {
@@ -269,7 +269,7 @@ const CreateAccount = () => {
     !/[^a-zA-Z0-9-.]/.test(username) &&
     (method === "ltm" ||
       (method === "faucet" &&
-        !isNaN(username[username.length - 1] as unknown as number) &&
+        !isNaN(username[username.length - 1] as number & string) &&
         username[username.length - 1] !== ".")) &&
     password &&
     generatedPassword &&
@@ -283,7 +283,7 @@ const CreateAccount = () => {
     username &&
     username.length &&
     (username.length > 63 ||
-      (method === "faucet" && isNaN(username[username.length - 1] as unknown as number)) ||
+      (method === "faucet" && isNaN(username[username.length - 1] as number & string)) ||
       username[username.length - 1] === "." ||
       username.includes("--") ||
       username.split(".").length > 2 ||

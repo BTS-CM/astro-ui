@@ -41,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import {
@@ -56,7 +57,7 @@ import {
 } from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
-import type { Account } from "@/types/chain";
+import type { Account, FeeScheduleEntry, MarketSearchAsset } from "@/types/chain";
 
 import { Avatar } from "./Avatar.tsx";
 import AccountSearch from "./AccountSearch.tsx";
@@ -69,29 +70,15 @@ import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 import { ArrowRight, Send } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { getServerSnapshot } from "@/lib/externalStore";
 
-type User = ReturnType<typeof $currentUser.get>;
-
-/** Compressed market-search row (id, symbol, issuer name, precision). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
 
 /** Asset row from the `allAssets` content collection. */
 interface TransferAssetSummary {
   id: string;
   symbol: string;
   precision: number;
-  bitasset_data_id?: string;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: { fee?: number; price_per_kbyte?: number };
+  bitasset_data_id?: string | undefined;
 }
 
 interface TransferProps {
@@ -164,7 +151,7 @@ export default function Transfer(properties: TransferProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const {
@@ -215,13 +202,13 @@ export default function Transfer(properties: TransferProps) {
   // bothUsers and foundAsset must be declared before the fee effect
   // otherwise they are referenced in the dependency array before initialization
   // The sentinel initial value `false` is pre-existing; it is never read as an array.
-  const [bothUsers, setBothUsers] = useState<Account[]>(false as unknown as Account[]);
+  const [bothUsers, setBothUsers] = useState<Account[]>(false as Account[] & false);
   useEffect(() => {
     if (usr && usr.chain && currentNodeUrl && targetUser) {
       const userStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify([usr.id, targetUser.id]),
-        currentNodeUrl || null as unknown as string,
+        (currentNodeUrl || null) as string,
       ]);
       userStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -305,7 +292,7 @@ export default function Transfer(properties: TransferProps) {
     if (!foundAsset || !balances) return null;
     const _balance = balances.find((x) => x.asset_id === foundAsset.id);
     return _balance
-      ? humanReadableFloat(_balance.amount as unknown as number, foundAsset.precision)
+      ? humanReadableFloat(_balance.amount as number & string, foundAsset.precision)
       : "0";
   }, [foundAsset, balances]);
 
@@ -380,8 +367,8 @@ export default function Transfer(properties: TransferProps) {
       // its single operation element. Kept as-is to preserve runtime behavior.
       (_data as TransferOperation[] & { memo?: MemoPayload })["memo"] = {
         // clear-text until processed by beeteos!
-        from: bothUsers[0].options.memo_key,
-        to: bothUsers[1].options.memo_key,
+        from: bothUsers[0]!.options.memo_key,
+        to: bothUsers[1]!.options.memo_key,
         nonce: String(Date.now()),
         message: memoContents,
       };
@@ -622,10 +609,10 @@ export default function Transfer(properties: TransferProps) {
                               assetData={null}
                               storeCallback={setSelectedAsset}
                               otherAsset={null}
-                              marketSearch={marketSearch}
+                              marketSearch={marketSearch as NonNullable<React.ComponentProps<typeof AssetDropDown>["marketSearch"]>}
                               type={null}
                               chain={usr && usr.chain ? usr.chain : "bitshares"}
-                              balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+                              balances={balances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
                               initialMode="balances"
                               balancesOnly
                               triggerVariant="outline"

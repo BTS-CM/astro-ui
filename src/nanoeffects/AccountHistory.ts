@@ -1,4 +1,5 @@
 import { nanoquery } from "@nanostores/query";
+import type { AccountHistoryQuery } from "@/types/electron";
 
 // @lat: [[data-layer#Account and user data]]
 /**
@@ -45,7 +46,7 @@ async function getAccountHistory(
         sort_by,
         type,
         agg_field,
-      });
+      } as AccountHistoryQuery);
     } catch (error) {
       console.log({ error });
     }

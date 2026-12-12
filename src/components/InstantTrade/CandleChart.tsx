@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { LegacyList } from "@/components/common/legacyList";
 import { TrendingUp, TrendingDown, Clock } from "lucide-react";
 import {
   Select,
@@ -25,7 +26,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { EnterFullScreenIcon, ExitFullScreenIcon } from "@radix-ui/react-icons";
 import type { ReactElement } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type {
   ChartSeriesInput,
@@ -40,12 +41,6 @@ import type {
   Timeframe,
 } from "@pairlens/fast-financial-charts";
 import type { CandleDatum } from "@/nanoeffects/MarketCandleHistory";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here: the old
-// v1 `height`/`width` props are no longer part of `ListProps`.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
 
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
@@ -235,7 +230,7 @@ const DRAWING_TOOLS = [
 
 // Translate known English parameter words inside an indicator's desc string
 // (e.g. "period (20)" -> "Periode (20)"). Acronyms/numbers are left untouched.
-const PARAM_TOKENS = [
+const PARAM_TOKENS: [string, string][] = [
   ["stdDev", "param_stddav"],
   ["period", "param_period"],
   ["fast", "param_fast"],
@@ -491,7 +486,7 @@ export default function CandleChart({
     crosshair: chartTheme.crosshair,
     gridRows: 6,
     gridColumns: 8,
-  }), [chartTheme]);
+  } as ChartThemeInput), [chartTheme]);
 
   return (
     <>
@@ -584,7 +579,7 @@ export default function CandleChart({
               <Spinner className="size-6 text-[hsl(var(--accent-1-fg))]" />
               <span className="text-xs text-muted-foreground">{t("Charts:loading_candles")}</span>
             </div>
-          ) : !series.length || !series[0].bars.length ? (
+          ) : !series.length || !series[0]!.bars.length ? (
             <div className="h-[340px] flex flex-col items-center justify-center gap-2 rounded-lg border border-border/40 bg-card/30 text-center p-4">
               <TrendingUp className="h-6 w-6 text-muted-foreground/40" />
               <p className="text-sm text-muted-foreground/70">
@@ -718,13 +713,13 @@ export default function CandleChart({
                     </Button>
                   </div>
                   <div className="h-[400px] border-t border-border/40 overflow-hidden">
-                    <ListAny<IndicatorRowProps>
+                    <LegacyList<IndicatorRowProps>
                       height={400}
                       width="100%"
                       rowCount={ALL_INDICATORS.length}
                       rowHeight={44}
                       rowProps={{ indicators: ALL_INDICATORS, enabledSet, toggle: toggleIndicator, t }}
-                      rowComponent={IndicatorRow as unknown as RowComponent<IndicatorRowProps>}
+                      rowComponent={IndicatorRow as RowComponent<IndicatorRowProps>}
                     />
                   </div>
                 </DialogContent>

@@ -6,6 +6,7 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { Avatar } from "@/components/Avatar.tsx";
+import type { VirtualRowComponent } from "@/types/ui";
 
 // @lat: [[ui-components#Asset creation forms]]
 /** An account entry shown in an authority row. */
@@ -21,14 +22,8 @@ interface AuthorityRowProps {
   onRemove: (id: string) => void;
 }
 
-/**
- * The `List` row contract. The memoized exports return `ReactNode` in React 19
- * types, while react-window expects `ReactElement | null`; the cast below is
- * type-only and leaves the memoized component untouched at runtime.
- */
-type AuthorityRowComponent = (
-  props: RowComponentProps<AuthorityRowProps>
-) => React.ReactElement | null;
+/** The `List` row contract: a component taking react-window v2 row props. */
+type AuthorityRowComponent = VirtualRowComponent<AuthorityRowProps>;
 
 const AVATAR_COLORS = [
   "#92A1C6",
@@ -51,7 +46,7 @@ export const FeeSharingWhitelistRow: AuthorityRowComponent = React.memo(
             <span className="col-span-1 flex items-center justify-center">
               <Avatar
                 size={36}
-                name={res.name}
+                name={res.name as NonNullable<React.ComponentProps<typeof Avatar>["name"]>}
                 extra="Borrower"
                 expression={{ eye: "normal", mouth: "open" }}
                 colors={AVATAR_COLORS}
@@ -76,7 +71,7 @@ export const FeeSharingWhitelistRow: AuthorityRowComponent = React.memo(
       </Card>
     </div>
   );
-}) as unknown as AuthorityRowComponent;
+});
 
 export const WhitelistAuthorityRow: AuthorityRowComponent = React.memo(
   ({ index, style, items, onRemove }: RowComponentProps<AuthorityRowProps>) => {
@@ -91,7 +86,7 @@ export const WhitelistAuthorityRow: AuthorityRowComponent = React.memo(
             <span className="col-span-1 flex items-center justify-center">
               <Avatar
                 size={36}
-                name={res.name}
+                name={res.name as NonNullable<React.ComponentProps<typeof Avatar>["name"]>}
                 extra="Borrower"
                 expression={{ eye: "normal", mouth: "open" }}
                 colors={AVATAR_COLORS}
@@ -116,7 +111,7 @@ export const WhitelistAuthorityRow: AuthorityRowComponent = React.memo(
       </Card>
     </div>
   );
-}) as unknown as AuthorityRowComponent;
+});
 
 export const BlacklistAuthorityRow: AuthorityRowComponent = React.memo(
   ({ index, style, items, onRemove }: RowComponentProps<AuthorityRowProps>) => {
@@ -158,4 +153,4 @@ export const BlacklistAuthorityRow: AuthorityRowComponent = React.memo(
       </Card>
     </div>
   );
-}) as unknown as AuthorityRowComponent;
+});

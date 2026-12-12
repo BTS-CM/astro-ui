@@ -247,7 +247,7 @@ export default function ConfigureVisuals() {
                   min={3}
                   max={15}
                   step={1}
-                  onValueChange={(v) => setVisualSetting("waveCount", v[0])}
+                  onValueChange={(v) => setVisualSetting("waveCount", v[0]!)}
                   className="flex-1"
                   variant="violet"
                 />
@@ -266,7 +266,7 @@ export default function ConfigureVisuals() {
                   max={200}
                   step={5}
                   onValueChange={(v) =>
-                    setVisualSetting("waveSpeed", v[0] / 100)
+                    setVisualSetting("waveSpeed", v[0]! / 100)
                   }
                   className="flex-1"
                   variant="cyan"
@@ -288,7 +288,7 @@ export default function ConfigureVisuals() {
                   max={200}
                   step={5}
                   onValueChange={(v) =>
-                    setVisualSetting("waveThickness", v[0] / 100)
+                    setVisualSetting("waveThickness", v[0]! / 100)
                   }
                   className="flex-1"
                   variant="emerald"
@@ -316,7 +316,7 @@ export default function ConfigureVisuals() {
                       p.id === "custom"
                         ? [[customColor1, customColor2]]
                         : PRESET_PALETTES[p.id as keyof typeof PRESET_PALETTES] || [];
-                    const dots = pairs.slice(0, 3).map((pair) => pair[0]);
+                    const dots = pairs.slice(0, 3).map((pair) => pair[0]!);
                     return (
                       <SelectItem key={p.id} value={p.id} className="text-foreground/70 focus:bg-accent focus:text-foreground">
                         <span className="flex items-center gap-2">
@@ -373,7 +373,7 @@ export default function ConfigureVisuals() {
                   max={200}
                   step={5}
                   onValueChange={(v) =>
-                    setVisualSetting("auroraIntensity", v[0] / 100)
+                    setVisualSetting("auroraIntensity", v[0]! / 100)
                   }
                   className="flex-1"
                   variant="amber"
@@ -395,7 +395,7 @@ export default function ConfigureVisuals() {
                   max={5}
                   step={1}
                   onValueChange={(v) =>
-                    setVisualSetting("blurAmount", v[0])
+                    setVisualSetting("blurAmount", v[0]!)
                   }
                   className="flex-1"
                   variant="rose"

@@ -51,8 +51,8 @@ export function listEqual<T>(a: T[] | null | undefined, b: T[] | null | undefine
   if (a === b) return true;
   if (!a || !b || a.length !== b.length) return false;
   for (let i = 0; i < b.length; i++) {
-    const x = a[i];
-    const y = b[i];
+    const x = a[i]!;
+    const y = b[i]!;
     if (idFn(x) !== undefined || idFn(y) !== undefined) {
       if (idFn(x) !== idFn(y)) return false;
     }

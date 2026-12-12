@@ -23,7 +23,7 @@ function setCurrentNode(chain: string, url?: string) {
 
   $currentNode.set({
     chain,
-    url: url ?? chains[chain as keyof typeof chains].nodeList[0].url,
+    url: url ?? chains[chain as keyof typeof chains].nodeList[0]!.url,
   });
 }
 

@@ -10,6 +10,10 @@
       "node"
     ],
     "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "allowJs": false,
     "checkJs": false,

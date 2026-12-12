@@ -202,8 +202,8 @@ function debounce<TFunc extends (...args: never[]) => void>(
  * @returns {boolean}
  */
 function isInvertedMarket(_baseID: string, _quoteID: string): boolean {
-  const baseID = parseInt(_baseID.split(".")[2], 10);
-  const quoteID = parseInt(_quoteID.split(".")[2], 10);
+  const baseID = parseInt(_baseID.split(".")[2]!, 10);
+  const quoteID = parseInt(_quoteID.split(".")[2]!, 10);
   return baseID > quoteID;
 }
 

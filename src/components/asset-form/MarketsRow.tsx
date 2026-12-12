@@ -1,27 +1,12 @@
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
+import type { AssetSummary, MarketSearchAsset } from "@/types/chain";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardHeader,
 } from "@/components/ui/card";
-
-/** Compressed market-search entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Asset summary entry (`allAssets` content collection). */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  issuer: string;
-  precision?: number;
-}
 
 /** Row props shared by {@link AllowedMarketsRow} / {@link BannedMarketsRow}. */
 interface MarketsRowProps {

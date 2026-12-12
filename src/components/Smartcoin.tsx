@@ -45,13 +45,17 @@ import { useDexOrderBookLive } from "@/hooks/useDexLiveSubscriptions";
 import DepthChart from "./InstantTrade/DepthChart.tsx";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl, $currentNodeChain } from "@/stores/node.ts";
 import type {
   Asset,
   AssetAmount,
   AssetBitassetData,
+  AssetSummary,
   CallOrder,
+  FeeScheduleEntry,
   Int64,
+  MarketSearchAsset,
   SettleOrder,
 } from "@/types/chain";
 import type { OrderBook, OrderBookRow } from "@/nanoeffects/src/common";
@@ -77,21 +81,7 @@ import {
   SettleOrdersCard,
   PriceFeedsCard,
 } from "@/components/Smartcoin/DataCards.tsx";
-
-/** Asset summary entry (`allAssets` content collection). */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
-
-/** Compressed market-search entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Minimal bitasset entry (`minBitassetData` content collection). */
 interface MinBitasset {
@@ -103,12 +93,6 @@ interface MinBitasset {
   mcr: number;
   mssr: number;
   icr: number;
-}
-
-/** Fee-schedule entry (`fees` content collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: Record<string, number>;
 }
 
 /** Pool row from the pools content collection. */
@@ -144,7 +128,6 @@ type SmartcoinStoreData = [
   OrderBook,
 ] & { error?: unknown; loading?: unknown };
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type FullAssetInfo = React.ComponentProps<typeof AboutAssetCard>["fullAssetInfo"];
 
 interface SmartcoinProps {
@@ -188,7 +171,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const {
@@ -405,7 +388,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
           : "",
         usr.id,
         matchedNodeUrl,
-      ] as unknown as KeyInput);
+      ] as KeyInput);
       unsub = smartcoinDataStore.subscribe(({data}: { data?: SmartcoinStoreData }) => {
         if (data && !data.error && !data.loading) {
           const filteredData = data[0].filter((balance) =>
@@ -417,7 +400,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
           setFinalBitasset(data[3] as FullBitasset);
           if (data[4].id) {
             setFinalCollateralBitasset(
-              data[4] as unknown as React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"]
+              data[4] as React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"]
             );
           }
           setUsrMarginPositions(data[5]);
@@ -723,7 +706,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
   useEffect(() => {
     if (parsedBitasset) {
       if (usrMarginPositions && usrMarginPositions.length) {
-        const res = usrMarginPositions[0];
+        const res = usrMarginPositions[0]!;
         const collateralAmount = humanReadableFloat(
           res.collateral as number,
           parsedCollateralAsset!.p
@@ -779,7 +762,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
           parseFloat(
             (
               (currentFeedSettlementPrice as number) *
-              ((_collateralAmount as unknown as number) /
+              ((_collateralAmount as string & number) /
                 (debtAmount * ((currentFeedSettlementPrice as number) * _mcr)))
             ).toFixed(parsedCollateralAsset!.p)
           )
@@ -904,7 +887,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         const _minCollateral = humanReadableFloat(1, collateralPrecision);
 
         let parsedDebtAmount = Math.max(parseFloat(input), _minDebt);
-        let parsedCollateralAmount = parseFloat(current_collateral_amount as unknown as string);
+        let parsedCollateralAmount = parseFloat(current_collateral_amount as number & string);
 
         const _requiredCollateral = parseFloat(
           (parsedDebtAmount * current_feed_price * current_ratio_value).toFixed(
@@ -980,7 +963,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         const _minDebt = humanReadableFloat(1, debtPrecision);
         const _minCollateral = humanReadableFloat(1, collateralPrecision);
 
-        const existingDebtAmount = parseFloat(current_debt_amount as unknown as string);
+        const existingDebtAmount = parseFloat(current_debt_amount as number & string);
 
         let parsedCollateralAmount = Math.max(
           parseFloat(parseFloat(input).toFixed(collateralPrecision)),
@@ -1041,7 +1024,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         if (parsedRatioAmount < mcr / 1000) {
           parsedRatioAmount = mcr / 1000;
         }
-        const _collateralAmount = parseFloat(current_collateral_amount as unknown as string);
+        const _collateralAmount = parseFloat(current_collateral_amount as number & string);
 
         if (_ratioLock === "locked" || _collateralLock === "locked") {
           const finalDebt = parseFloat(
@@ -1054,7 +1037,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         }
 
         if (_debtLock === "locked") {
-          const _debtAmount = parseFloat(current_debt_amount as unknown as string);
+          const _debtAmount = parseFloat(current_debt_amount as number & string);
           const newCollateralAmount = parseFloat(
             (_debtAmount * current_feed_price * parsedRatioAmount).toFixed(
               collateralPrecision
@@ -1090,8 +1073,8 @@ export default function Smartcoin(properties: SmartcoinProps) {
     if (!usrMarginPositions || !usrMarginPositions.length) {
       return null;
     }
-    const _debtPosition = usrMarginPositions[0].debt;
-    const _collateralPosition = usrMarginPositions[0].collateral;
+    const _debtPosition = usrMarginPositions[0]!.debt;
+    const _collateralPosition = usrMarginPositions[0]!.collateral;
     return {
       funding_account: usr.id,
       delta_collateral: {
@@ -1111,14 +1094,14 @@ export default function Smartcoin(properties: SmartcoinProps) {
       return null;
     }
     if (usrMarginPositions && usrMarginPositions.length) {
-      const _debtPosition = usrMarginPositions[0].debt;
-      const _collateralPosition = usrMarginPositions[0].collateral;
+      const _debtPosition = usrMarginPositions[0]!.debt;
+      const _collateralPosition = usrMarginPositions[0]!.collateral;
 
       const newDebtPosition = parseInt(
-        blockchainFloat(debtAmount, parsedAsset.p) as unknown as string
+        blockchainFloat(debtAmount, parsedAsset.p) as number & string
       );
       const newCollateralPosition = parseInt(
-        blockchainFloat(collateralAmount as number, parsedCollateralAsset.p) as unknown as string
+        blockchainFloat(collateralAmount as number, parsedCollateralAsset.p) as number & string
       );
 
       let finalDebtPosition = 0;
@@ -1161,12 +1144,12 @@ export default function Smartcoin(properties: SmartcoinProps) {
         funding_account: usr.id,
         delta_collateral: {
           amount: parseInt(
-            blockchainFloat(collateralAmount as number, parsedCollateralAsset!.p) as unknown as string
+            blockchainFloat(collateralAmount as number, parsedCollateralAsset!.p) as number & string
           ),
           asset_id: parsedBitasset!.collateral,
         },
         delta_debt: {
-          amount: parseInt(blockchainFloat(debtAmount, parsedAsset.p) as unknown as string),
+          amount: parseInt(blockchainFloat(debtAmount, parsedAsset.p) as number & string),
           asset_id: parsedBitasset!.assetID,
         },
         extensions:
@@ -1233,8 +1216,8 @@ export default function Smartcoin(properties: SmartcoinProps) {
             tcrEnabled={tcrEnabled}
             setTCREnabled={setTCREnabled}
             tcrValue={tcrValue}
-            debtAssetHoldings={debtAssetHoldings}
-            collateralAssetHoldings={collateralAssetHoldings}
+            debtAssetHoldings={debtAssetHoldings as Exclude<React.ComponentProps<typeof CDPForm>["debtAssetHoldings"], undefined>}
+            collateralAssetHoldings={collateralAssetHoldings as Exclude<React.ComponentProps<typeof CDPForm>["collateralAssetHoldings"], undefined>}
             debouncedDebtAmount={debouncedDebtAmount}
             debouncedCollateralAmount={debouncedCollateralAmount}
             debouncedSetRatioValue={debouncedSetRatioValue}
@@ -1244,6 +1227,8 @@ export default function Smartcoin(properties: SmartcoinProps) {
         ) : null}
 
         {!invalidUrlParams && !parsedBitasset ? (
+          // react-hook-form: `UseFormReturn<T>` is invariant, and PlaceholderForm
+          // erases the form to `Record<string, unknown>` via PlaceholderFormValues.
           <PlaceholderForm form={form as unknown as React.ComponentProps<typeof PlaceholderForm>["form"]} ratioValue={ratioValue} />
         ) : null}
 
@@ -1274,11 +1259,11 @@ export default function Smartcoin(properties: SmartcoinProps) {
 
         {usrMarginPositions && usrMarginPositions.length ? (
           <UsrMarginPositionCard
-            usrMarginPositions={usrMarginPositions as unknown as React.ComponentProps<typeof UsrMarginPositionCard>["usrMarginPositions"]}
-            parsedCollateralAsset={parsedCollateralAsset as React.ComponentProps<typeof UsrMarginPositionCard>["parsedCollateralAsset"]}
-            parsedAsset={parsedAsset as React.ComponentProps<typeof UsrMarginPositionCard>["parsedAsset"]}
+            usrMarginPositions={usrMarginPositions as Exclude<React.ComponentProps<typeof UsrMarginPositionCard>["usrMarginPositions"], undefined>}
+            parsedCollateralAsset={parsedCollateralAsset as Exclude<React.ComponentProps<typeof UsrMarginPositionCard>["parsedCollateralAsset"], undefined> & MarketSearchAsset}
+            parsedAsset={parsedAsset as Exclude<React.ComponentProps<typeof UsrMarginPositionCard>["parsedAsset"], undefined> & NonNullable<typeof parsedAsset>}
             currentFeedSettlementPrice={(currentFeedSettlementPrice as number)}
-            debtAssetHoldings={debtAssetHoldings}
+            debtAssetHoldings={debtAssetHoldings as Exclude<React.ComponentProps<typeof UsrMarginPositionCard>["debtAssetHoldings"], undefined>}
             usr={usr}
             exitJSON={exitJSON}
             onRefreshLists={refreshPositionLists}
@@ -1292,11 +1277,11 @@ export default function Smartcoin(properties: SmartcoinProps) {
               assetInfo={parsedAsset}
               bitassetInfo={parsedBitasset}
               fullAssetInfo={finalAsset}
-              fullBitassetInfo={finalBitasset as unknown as React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"]}
+              fullBitassetInfo={finalBitasset as React.ComponentProps<typeof AboutAssetCard>["fullBitassetInfo"] & FullBitasset}
               type="debt"
-              assetInfoFlags={parsedAssetFlags}
-              assetPermissions={debtPermissions}
-              parsedCollateralAsset={parsedCollateralAsset}
+              assetInfoFlags={parsedAssetFlags as Exclude<React.ComponentProps<typeof AboutAssetCard>["assetInfoFlags"], undefined>}
+              assetPermissions={debtPermissions as Exclude<React.ComponentProps<typeof AboutAssetCard>["assetPermissions"], undefined>}
+              parsedCollateralAsset={parsedCollateralAsset as Exclude<React.ComponentProps<typeof AboutAssetCard>["parsedCollateralAsset"], undefined>}
               usr={usr}
             />
           ) : null}
@@ -1377,8 +1362,8 @@ export default function Smartcoin(properties: SmartcoinProps) {
               fullAssetInfo={finalCollateralAsset}
               fullBitassetInfo={finalCollateralBitasset ?? {}}
               type="collateral"
-              assetInfoFlags={collateralFlags}
-              assetPermissions={collateralPermissions}
+              assetInfoFlags={collateralFlags as Exclude<React.ComponentProps<typeof AboutAssetCard>["assetInfoFlags"], undefined>}
+              assetPermissions={collateralPermissions as Exclude<React.ComponentProps<typeof AboutAssetCard>["assetPermissions"], undefined>}
               parsedCollateralAsset={parsedCollateralAsset}
               usr={usr}
             />
@@ -1460,8 +1445,8 @@ export default function Smartcoin(properties: SmartcoinProps) {
           parsedCollateralAsset={parsedCollateralAsset}
           activeOrderTab={activeOrderTab}
           setActiveOrderTab={setActiveOrderTab}
-          buyOrders={buyOrders}
-          sellOrders={sellOrders}
+          buyOrders={buyOrders as Exclude<React.ComponentProps<typeof OrderBookCard>["buyOrders"], undefined>}
+          sellOrders={sellOrders as Exclude<React.ComponentProps<typeof OrderBookCard>["sellOrders"], undefined>}
           swapPool={swapPool}
         />
       ) : null}
@@ -1485,7 +1470,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         <CallOrdersCard
           parsedAsset={parsedAsset}
           parsedCollateralAsset={parsedCollateralAsset}
-          assetCallOrders={assetCallOrders}
+          assetCallOrders={assetCallOrders as Exclude<React.ComponentProps<typeof CallOrdersCard>["assetCallOrders"], undefined>}
           currentFeedSettlementPrice={(currentFeedSettlementPrice as number)}
           onRefreshLists={refreshPositionLists}
           listsRefreshing={listsRefreshing}
@@ -1496,7 +1481,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         <SettleOrdersCard
           parsedAsset={parsedAsset}
           parsedCollateralAsset={parsedCollateralAsset}
-          assetSettleOrders={assetSettleOrders}
+          assetSettleOrders={assetSettleOrders as Exclude<React.ComponentProps<typeof SettleOrdersCard>["assetSettleOrders"], undefined>}
           onRefreshLists={refreshPositionLists}
           listsRefreshing={listsRefreshing}
         />
@@ -1506,7 +1491,7 @@ export default function Smartcoin(properties: SmartcoinProps) {
         <PriceFeedsCard
           parsedAsset={parsedAsset}
           parsedCollateralAsset={parsedCollateralAsset}
-          finalBitasset={finalBitasset as unknown as React.ComponentProps<typeof PriceFeedsCard>["finalBitasset"]}
+          finalBitasset={finalBitasset as Exclude<React.ComponentProps<typeof PriceFeedsCard>["finalBitasset"], undefined>}
         />
       ) : null}
 

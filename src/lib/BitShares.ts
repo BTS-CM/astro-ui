@@ -114,7 +114,7 @@ async function extractObjects(
   ];
 
   for (let k = 0; k < idKeys.length; k++) {
-    const id = get(operationObject, idKeys[k]);
+    const id = get(operationObject, idKeys[k]!);
     if (id && typeof id === "string" && !seenAccounts.has(id)) {
       seenAccounts.add(id);
       accountsToFetch.push(id);
@@ -122,7 +122,7 @@ async function extractObjects(
   }
 
   for (let z = 0; z < assetKeys.length; z++) {
-    const id = get<string>(operationObject, assetKeys[z]);
+    const id = get<string>(operationObject, assetKeys[z]!);
     if (id && !seenAssets.has(id)) {
       seenAssets.add(id);
       assetsToFetch.push(id);

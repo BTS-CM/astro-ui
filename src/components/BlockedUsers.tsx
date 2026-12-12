@@ -4,26 +4,10 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { HiddenForumTopic } from "@/stores/forum.ts";
-
-// react-window v2 dropped the v1-style `height`/`width` props and types rows
-// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
-// the prop type locally while keeping the runtime `List` untouched.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import { LegacyList } from "@/components/common/legacyList";
 
 /** A blocked account entry as persisted by the blocklist store. */
 interface BlockedUserEntry {
@@ -104,6 +88,7 @@ import { $currentUser } from "@/stores/users.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import AccountSearch from "@/components/AccountSearch.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Settings and theming components]]
 function RemoveButton({ onClick, label }: { onClick: () => void; label: string }) {
@@ -205,21 +190,21 @@ export default function BlockedUsers() {
     $blockList.subscribe,
     $blockList.get,
     // Pre-existing quirk: the server snapshot returns `true`, not the store value.
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
 
   const userBlockList = useSyncExternalStore(
     $userBlockList.subscribe,
     $userBlockList.get,
     // Pre-existing quirk: the server snapshot returns `true`, not the store value.
-    () => true as unknown as ReturnType<typeof $userBlockList.get>
+    () => getServerSnapshot<ReturnType<typeof $userBlockList.get>>()
   );
 
   const currentUser = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not the store value.
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const _chain = useMemo(() => {
@@ -243,7 +228,7 @@ export default function BlockedUsers() {
     $hiddenForumTopics.subscribe,
     $hiddenForumTopics.get,
     // Pre-existing quirk: the server snapshot returns `true`, not the store value.
-    () => true as unknown as ReturnType<typeof $hiddenForumTopics.get>
+    () => getServerSnapshot<ReturnType<typeof $hiddenForumTopics.get>>()
   );
 
   const chainHiddenTopics = useMemo(() => {
@@ -375,7 +360,7 @@ export default function BlockedUsers() {
             {chainUserBlockList && chainUserBlockList.length ? (
               <div className="rounded-xl border border-[hsl(var(--accent-danger)/0.25)] bg-[hsl(var(--accent-danger)/0.04)] p-3 sm:p-4">
                 <div className="w-full h-[420px] block md:hidden">
-                  <ListAny
+                  <LegacyList<Omit<BlockedUserRowProps, "index" | "style">>
                     rowComponent={BlockedUserRow}
                     rowCount={chainUserBlockList.length}
                     rowHeight={88}
@@ -385,7 +370,7 @@ export default function BlockedUsers() {
                   />
                 </div>
                 <div className="w-full h-[420px] hidden md:block">
-                  <ListAny
+                  <LegacyList<Omit<BlockedUserRowProps, "index" | "style">>
                     rowComponent={BlockedUserRow}
                     rowCount={chainUserBlockList.length}
                     rowHeight={72}
@@ -443,7 +428,7 @@ export default function BlockedUsers() {
             {chainHiddenTopics && chainHiddenTopics.length ? (
               <div className="rounded-xl border border-border/60 bg-accent/20 p-3 sm:p-4">
                 <div className="w-full h-[320px]">
-                  <ListAny
+                  <LegacyList<Omit<HiddenTopicRowProps, "index" | "style">>
                     rowComponent={HiddenTopicRow}
                     rowCount={chainHiddenTopics.length}
                     rowHeight={72}

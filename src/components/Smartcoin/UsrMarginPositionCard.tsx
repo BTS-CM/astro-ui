@@ -85,7 +85,7 @@ export default function UsrMarginPositionCard({
       !parsedCollateralAsset
     )
       return null;
-    const res = usrMarginPositions[0];
+    const res = usrMarginPositions[0]!;
     const collateralAmount = humanReadableFloat(
       res.collateral,
       parsedCollateralAsset.p
@@ -177,7 +177,7 @@ export default function UsrMarginPositionCard({
               {t("Smartcoin:debt")}
             </div>
             <div className="font-mono text-sm tabular-nums dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))] font-semibold">
-              {humanReadableFloat(usrMarginPositions![0].debt, parsedAsset!.p)} {parsedAsset!.s}
+              {humanReadableFloat(usrMarginPositions![0]!.debt, parsedAsset!.p)} {parsedAsset!.s}
             </div>
           </div>
           <div className="rounded-lg border border-border/60 bg-card/40 p-2.5">
@@ -186,7 +186,7 @@ export default function UsrMarginPositionCard({
             </div>
             <div className="font-mono text-sm tabular-nums dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))] font-semibold">
               {humanReadableFloat(
-                usrMarginPositions![0].collateral,
+                usrMarginPositions![0]!.collateral,
                 parsedCollateralAsset!.p
               )} {parsedCollateralAsset!.s}
             </div>
@@ -227,7 +227,7 @@ export default function UsrMarginPositionCard({
 
         <div className="flex flex-wrap gap-2">
           {debtAssetHoldings! >=
-          humanReadableFloat(usrMarginPositions![0].debt, parsedAsset!.p) ? (
+          humanReadableFloat(usrMarginPositions![0]!.debt, parsedAsset!.p) ? (
             <Button
               className="bg-gradient-to-r from-[hsl(var(--accent-danger))] to-[hsl(var(--accent-danger))] text-[hsl(var(--accent-danger-gradFg))] shadow-[0_4px_14px_-4px_rgba(244,63,94,0.5)] hover:shadow-[0_6px_20px_-4px_rgba(244,63,94,0.6)] hover:from-[hsl(var(--accent-danger))] hover:to-[hsl(var(--accent-danger))] transition-all"
               onClick={() => setShowClosePositionDialog(true)}

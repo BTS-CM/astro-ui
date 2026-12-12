@@ -15,7 +15,7 @@ function getLimitOrders(
   return new Promise<LimitOrder[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {

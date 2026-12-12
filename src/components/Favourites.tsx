@@ -1,3 +1,4 @@
+import type { KeyInput } from "@nanostores/query";
 import React, {
   useMemo,
   useState,
@@ -6,7 +7,6 @@ import React, {
 } from "react";
 import { useStore } from "@nanostores/react";
 import type { CSSProperties } from "react";
-import { List } from "react-window";
 import type { TFunction } from "i18next";
 
 import { useTranslation } from "react-i18next";
@@ -94,60 +94,14 @@ import type {
   Asset,
   AssetBitassetData,
   AssetDynamicData,
+  AssetSummary,
+  MarketSearchAsset,
+  PoolSummary,
 } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Liquidity pool entry from the `pools` content collection. */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-}
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type CurrentNode = ReturnType<typeof $currentNode.get>;
 type FavouriteAssetEntry = ReturnType<typeof $favouriteAssets.get>[string][number];
 type FavouriteUsers = ReturnType<typeof $favouriteUsers.get>;
@@ -523,8 +477,8 @@ const FavouriteAssetRow = React.memo(function FavouriteAssetRow({
                 chain={_chain}
                 currentUser={currentUser}
                 node={currentNode}
-                dynamicAssetData={relevantDynamicData}
-                bitassetData={relevantBitassetData}
+                dynamicAssetData={relevantDynamicData as Exclude<React.ComponentProps<typeof AssetIssuerActions>["dynamicAssetData"], undefined>}
+                bitassetData={relevantBitassetData as Exclude<React.ComponentProps<typeof AssetIssuerActions>["bitassetData"], undefined>}
                 priceFeederAccounts={priceFeederAccounts}
                 buttonVariant="outline"
                 buttonSize="sm"
@@ -632,7 +586,7 @@ const FavouriteUserRowMobile = React.memo(function FavouriteUserRowMobile({
   t,
   currentUser,
 }: FavouriteUserRowProps) {
-  const user = favouriteUsers[_chain][index];
+  const user = favouriteUsers[_chain]![index];
   if (!user) return null;
   return (
     <div style={{ ...style, padding: "0 10px 10px 0", overflow: "hidden" }}>
@@ -672,7 +626,7 @@ const FavouriteUserRowDesktop = React.memo(function FavouriteUserRowDesktop({
   t,
   currentUser,
 }: FavouriteUserRowProps) {
-  const user = favouriteUsers[_chain][index];
+  const user = favouriteUsers[_chain]![index];
   if (!user) return null;
   return (
     <div style={{ ...style, padding: "0 10px 10px 0", overflow: "hidden" }}>
@@ -725,7 +679,7 @@ export default function Favourites(properties: FavouritesProps) {
   const currentUser = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const _chain = useMemo(() => {
@@ -768,8 +722,8 @@ export default function Favourites(properties: FavouritesProps) {
       const requiredStore = createObjectStore<Asset[]>([
         _chain,
         JSON.stringify(favouriteAssets.map((asset) => asset.id)),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -796,8 +750,8 @@ export default function Favourites(properties: FavouritesProps) {
         JSON.stringify(
           favouriteAssets.map((asset) => asset.id.replace("1.3.", "2.3."))
         ),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -826,8 +780,8 @@ export default function Favourites(properties: FavouritesProps) {
             .filter((asset) => asset.bitasset_data_id)
             .map((asset) => asset.bitasset_data_id)
         ),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -869,8 +823,8 @@ export default function Favourites(properties: FavouritesProps) {
       const requiredStore = createObjectStore<Account[]>([
         _chain,
         JSON.stringify(priceFeederAccountIDs),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       requiredStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -912,7 +866,7 @@ export default function Favourites(properties: FavouritesProps) {
       addFavouriteAsset(_chain, {
         symbol: found.symbol,
         id: found.id,
-        issuer: found.issuer,
+        issuer: found.issuer!,
       });
     }
     setAddSelection(undefined);
@@ -1092,7 +1046,7 @@ export default function Favourites(properties: FavouritesProps) {
               ) : (
                 <>
                   <div className="w-full h-[420px] block md:hidden">
-                    <ListAny
+                    <LegacyList<Omit<FavouriteAssetRowProps, "index" | "style">>
                       rowComponent={FavouriteAssetRow}
                       rowCount={chainFavourites.length}
                       rowHeight={120}
@@ -1102,7 +1056,7 @@ export default function Favourites(properties: FavouritesProps) {
                     />
                   </div>
                   <div className="w-full h-[420px] hidden md:block">
-                    <ListAny
+                    <LegacyList<Omit<FavouriteAssetRowProps, "index" | "style">>
                       rowComponent={FavouriteAssetRow}
                       rowCount={chainFavourites.length}
                       rowHeight={84}
@@ -1164,10 +1118,10 @@ export default function Favourites(properties: FavouritesProps) {
               </DialogHeader>
               <div className="flex flex-col gap-3">
                 <AssetDropDown
-                  assetSymbol={pairBaseSelection}
+                  assetSymbol={pairBaseSelection as Exclude<React.ComponentProps<typeof AssetDropDown>["assetSymbol"], undefined>}
                   assetData={null}
                   storeCallback={setPairBaseSelection}
-                  otherAsset={pairQuoteSelection}
+                  otherAsset={pairQuoteSelection as Exclude<React.ComponentProps<typeof AssetDropDown>["otherAsset"], undefined>}
                   marketSearch={marketSearch}
                   type="base"
                   chain={_chain}
@@ -1180,10 +1134,10 @@ export default function Favourites(properties: FavouritesProps) {
                   triggerVariant="outline"
                 />
                 <AssetDropDown
-                  assetSymbol={pairQuoteSelection}
+                  assetSymbol={pairQuoteSelection as Exclude<React.ComponentProps<typeof AssetDropDown>["assetSymbol"], undefined>}
                   assetData={null}
                   storeCallback={setPairQuoteSelection}
-                  otherAsset={pairBaseSelection}
+                  otherAsset={pairBaseSelection as Exclude<React.ComponentProps<typeof AssetDropDown>["otherAsset"], undefined>}
                   marketSearch={marketSearch}
                   type="quote"
                   chain={_chain}
@@ -1237,7 +1191,7 @@ export default function Favourites(properties: FavouritesProps) {
           {chainPairs && chainPairs.length ? (
             <div className="mt-1 rounded-xl border border-[hsl(var(--accent-2)/0.2)] bg-[hsl(var(--accent-2)/0.04)] px-3 pt-3">
               <div className="w-full h-[420px] block md:hidden">
-                <ListAny
+                <LegacyList<Omit<FavouritePairRowProps, "index" | "style">>
                   rowComponent={FavouritePairRowMobile}
                   rowCount={chainPairs.length}
                   rowHeight={100}
@@ -1248,7 +1202,7 @@ export default function Favourites(properties: FavouritesProps) {
               </div>
 
               <div className="w-full h-[420px] hidden md:block">
-                <ListAny
+                <LegacyList<Omit<FavouritePairRowProps, "index" | "style">>
                   rowComponent={FavouritePairRowDesktop}
                   rowCount={chainPairs.length}
                   rowHeight={68}
@@ -1318,9 +1272,9 @@ export default function Favourites(properties: FavouritesProps) {
           {favouriteUsers && (favouriteUsers[_chain] ?? []).length ? (
             <div className="mt-1 rounded-xl border border-[hsl(var(--accent-2)/0.2)] bg-[hsl(var(--accent-2)/0.04)] px-3 pt-3">
               <div className="w-full h-[420px] block md:hidden">
-                <ListAny
+                <LegacyList<Omit<FavouriteUserRowProps, "index" | "style">>
                   rowComponent={FavouriteUserRowMobile}
-                  rowCount={favouriteUsers[_chain].length}
+                  rowCount={favouriteUsers[_chain]!.length}
                   rowHeight={100}
                   height={420}
                   width="100%"
@@ -1329,9 +1283,9 @@ export default function Favourites(properties: FavouritesProps) {
               </div>
 
               <div className="w-full h-[420px] hidden md:block">
-                <ListAny
+                <LegacyList<Omit<FavouriteUserRowProps, "index" | "style">>
                   rowComponent={FavouriteUserRowDesktop}
-                  rowCount={favouriteUsers[_chain].length}
+                  rowCount={favouriteUsers[_chain]!.length}
                   rowHeight={68}
                   height={420}
                   width="100%"

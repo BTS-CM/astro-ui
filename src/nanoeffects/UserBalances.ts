@@ -1,10 +1,9 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type { AssetAmount, ObjectId } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 /**
  * `get_account_balances` row. The node serializes 64-bit `share_type`
@@ -34,7 +33,7 @@ async function getAccountBalances(
   return new Promise<AccountBalanceAmount[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi | undefined;
     try {
@@ -118,7 +117,7 @@ const [createUsersCoreBalanceStore] = nanoquery({
 
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi | undefined;
     try {
@@ -136,7 +135,7 @@ const [createUsersCoreBalanceStore] = nanoquery({
 
     let userBalances: UserCoreBalance[] = [];
     for (let i = 0; i < accountIDs.length; i++) {
-      const accountID = accountIDs[i];
+      const accountID = accountIDs[i]!;
       let response: AccountBalanceAmount[] | undefined;
       try {
         response = await getAccountBalances(

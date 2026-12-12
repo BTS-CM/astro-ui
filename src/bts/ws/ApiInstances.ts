@@ -1,6 +1,16 @@
 import ChainWebSocket from "./ChainWebSocket";
 import GrapheneApi from "./GrapheneApi";
 import ChainConfig from "./ChainConfig";
+import type {
+  CryptoApi,
+  DatabaseApi,
+  HistoryApi,
+  LazyApi,
+  NetworkApi,
+  OrdersApi,
+} from "@/types/rpc";
+
+export type { LazyApi };
 
 // Faithful port of bitsharesjs-ws `src/ApiInstances.js`.
 //
@@ -56,11 +66,6 @@ export type CloseCallback = (...args: never[]) => void;
  * `exec` defaults to `any` at this boundary; callers that know the shape pass
  * a type argument (see ChainStore).
  */
-export interface LazyApi {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  exec<T = any>(method: string, params: unknown[]): Promise<T>;
-}
-
 /** Handle for the optional `custom_operations` plugin API. */
 export interface CustomOperationsApi {
   exec<T = unknown>(method: string, args: unknown[]): Promise<T>;
@@ -151,11 +156,11 @@ export const destroy = async () => {
 const get = (name: string): LazyApi =>
   new Proxy([] as unknown[], {
     get: (_, method) => (...args: unknown[]) =>
-      (Apis as unknown as Record<string, LazyApi>)[name].exec(
+      (Apis as typeof Apis & Record<string, LazyApi>)[name]!.exec(
         method as string,
         [...args]
       ),
-  }) as unknown as LazyApi;
+  }) as LazyApi & unknown[];
 
 export const db = get("_db");
 export const network = get("_net");
@@ -422,7 +427,7 @@ const newApis = (
   // Lazy getter that waits for init_promise before invoking `.exec`, so
   // callers that don't await init_promise themselves stay race-free.
   type ApiKey = "_db" | "_net" | "_hist" | "_crypt" | "_orders";
-  const lazyApi = (key: ApiKey): LazyApi =>
+  const lazyApi = <Api>(key: ApiKey): Api =>
     new Proxy({}, {
       get: (_, prop) => {
         if (prop === "exec") {
@@ -445,7 +450,7 @@ const newApis = (
           return api ? api[prop as keyof GrapheneApi] : undefined;
         };
       },
-    }) as unknown as LazyApi;
+    }) as Api;
 
   return {
     retain: () => {
@@ -470,11 +475,11 @@ const newApis = (
     },
     hardClose,
     connect: doConnect,
-    db_api: () => lazyApi("_db"),
-    network_api: () => lazyApi("_net"),
-    history_api: () => lazyApi("_hist"),
-    crypto_api: () => lazyApi("_crypt"),
-    orders_api: () => lazyApi("_orders"),
+    db_api: () => lazyApi<DatabaseApi>("_db"),
+    network_api: () => lazyApi<NetworkApi>("_net"),
+    history_api: () => lazyApi<HistoryApi>("_hist"),
+    crypto_api: () => lazyApi<CryptoApi>("_crypt"),
+    orders_api: () => lazyApi<OrdersApi>("_orders"),
     // Optional trollbox storage API. Like lazyApi, this waits for the
     // shared init_promise FIRST — otherwise exec() could run before the
     // login roundtrip has even created the best-effort handshake promise,
@@ -519,6 +524,9 @@ const newApis = (
 interface WindowLike {
   location?: { protocol?: string };
 }
+
+/** The shared API handle returned by `instance()`. */
+export type BtsApi = ReturnType<typeof instance>;
 
 const ApisExport = {
   instance,

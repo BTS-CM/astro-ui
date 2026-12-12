@@ -37,7 +37,7 @@ class Manager {
   closeCb: (() => void) | null;
   optionalApis: OptionalApis;
   isConnected: boolean;
-  urlChangeCallback?: (url: string) => void;
+  urlChangeCallback?: ((url: string) => void) | undefined;
 
   constructor({
     url,
@@ -153,7 +153,7 @@ class Manager {
     try {
       return await this.connect(connect, url);
     } catch (err) {
-      if (this.urlChangeCallback) this.urlChangeCallback(this.urls[index]);
+      if (this.urlChangeCallback) this.urlChangeCallback(this.urls[index]!);
       return this.connectWithFallback(
         connect,
         this.urls[index],
@@ -182,14 +182,14 @@ class Manager {
         await conn.login(rpc_user, rpc_password);
 
         let result = {
-          [url]: new Date().getTime() - connectionStartTimes[url],
+          [url]: new Date().getTime() - connectionStartTimes[url]!,
         };
         await conn.close();
 
         return result;
       } catch (err) {
         if (url === this.url) {
-          this.url = this.urls[0];
+          this.url = this.urls[0]!;
         } else {
           this.urls = this.urls.filter((a) => a !== url);
         }
@@ -204,11 +204,11 @@ class Manager {
       let final = res
         .filter((a): a is { [url: string]: number } => !!a)
         .sort((a, b) => {
-          return Object.values(a)[0] - Object.values(b)[0];
+          return Object.values(a)[0]! - Object.values(b)[0]!;
         })
         .reduce((f, a) => {
-          let key = Object.keys(a)[0];
-          f[key] = a[key];
+          let key = Object.keys(a)[0]!;
+          f[key] = a[key]!;
           return f;
         }, {} as { [url: string]: number });
 

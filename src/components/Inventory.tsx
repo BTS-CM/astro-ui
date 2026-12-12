@@ -7,18 +7,18 @@ import React, {
   useCallback,
 } from "react";
 import type { ReactElement } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { FetcherValue } from "@nanostores/query";
-import type { Int64 } from "@/types/chain";
+import type {
+  AssetSummary,
+  Int64,
+  MarketSearchAsset,
+} from "@/types/chain";
 import type {
   InventoryItem,
   PriceOption,
 } from "@/stores/inventory";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps>
-) => ReactElement | null;
+import { LegacyList } from "@/components/common/legacyList";
 
 /** Row props for lists whose rows only read the injected index/style. */
 type EmptyRowProps = Record<string, never>;
@@ -28,35 +28,11 @@ type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
 
-/** Asset summary passed from the page's content collections. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  max_supply?: Int64;
-}
-
-/** Compressed market-search entry (`marketData` collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
 /** Account balance row (`get_account_balances`). */
 interface UsrBalance {
   asset_id: string;
   amount: string;
   [key: string]: unknown;
-}
-
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
 }
 import { useStore } from "@nanostores/react";
 import {
@@ -117,6 +93,7 @@ import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
 import { debounce, assetAmountRegex } from "@/lib/common";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import {
   $inventoryStorage,
@@ -145,6 +122,7 @@ import {
 import { Input } from "@/components/ui/input";
 import BarcodeScanner from "react-qr-barcode-scanner";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 interface InventoryProps {
   _assetsBTS: AssetSummary[];
@@ -159,7 +137,7 @@ export default function Inventory(properties: InventoryProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   function timeAgo(dateString: string) {
@@ -296,10 +274,10 @@ export default function Inventory(properties: InventoryProps) {
             <div title={it.category}>
               {_category}
             </div>
-            <div title={it.quantity as unknown as string}>
+            <div title={it.quantity as string & number}>
               {it.quantity ?? 0}
             </div>
-            <div title={it.reorderLevel as unknown as string}>
+            <div title={it.reorderLevel as string & number}>
               {it.reorderLevel ?? 0}
             </div>
             <div title={it.location}>
@@ -462,7 +440,7 @@ export default function Inventory(properties: InventoryProps) {
                 <div title={it.description}>
                   {_description}
                 </div>
-                <div title={it.quantity as unknown as string}>
+                <div title={it.quantity as string & number}>
                   {it.quantity ?? 0}
                 </div>
               </div>
@@ -812,7 +790,7 @@ export default function Inventory(properties: InventoryProps) {
       }
     }
 
-    const payload: InventoryItem = {
+    const payload = {
       barcode: formBarcode ? String(formBarcode).trim() : undefined,
       name: String(formName).trim(),
       category: value || formItemType || "General",
@@ -824,7 +802,7 @@ export default function Inventory(properties: InventoryProps) {
       supplier: formSupplier ? String(formSupplier).trim() : undefined,
       unit: formUnit ? String(formUnit).trim() : undefined,
       prices,
-    };
+    } as InventoryItem;
 
     if (editingItemId) {
       // update existing item
@@ -924,14 +902,14 @@ export default function Inventory(properties: InventoryProps) {
             <div className="text-center">
               <AssetDropDown
                 assetSymbol={selectedAsset ?? ""}
-                assetData={chosenAssetData}
+                assetData={chosenAssetData as Exclude<React.ComponentProps<typeof AssetDropDown>["assetData"], undefined>}
                 otherAssets={allPriceRowAssets ?? []}
                 storeCallback={(sym: string) => setSelectedAsset(sym)}
                 marketSearch={marketSearch}
                 type={"quote"}
                 size="small"
                 chain={usr && usr.chain ? usr.chain : "bitshares"}
-                balances={balances}
+                balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
               />
             </div>
             <div className="col-span-3 text-left mt-4">
@@ -1039,7 +1017,7 @@ export default function Inventory(properties: InventoryProps) {
                       return;
                     }
                     const text =
-                      (result as unknown as { text?: string } | undefined)?.text ??
+                      (result as { text?: string } | undefined)?.text ??
                       (result && typeof result.getText === "function"
                         ? result.getText()
                         : null);
@@ -1198,7 +1176,7 @@ export default function Inventory(properties: InventoryProps) {
       if (removed) {
         if (selected === value) {
           const remaining = storedItemCategories.filter((c) => c !== selected);
-          setValue(remaining.length ? remaining[0] : "");
+          setValue(remaining.length ? remaining[0]! : "");
         }
         setSelected("");
         setOpen(false);
@@ -1394,7 +1372,7 @@ export default function Inventory(properties: InventoryProps) {
                     </div>
                     <div className="w-full max-h-[500px] min-h-[500px] overflow-auto">
                       <div className="hidden lg:block">
-                        <ListAny
+                        <LegacyList
                           rowComponent={Row}
                           rowCount={items.length}
                           rowHeight={60}
@@ -1402,8 +1380,8 @@ export default function Inventory(properties: InventoryProps) {
                         />
                       </div>
                       <div className="block lg:hidden">
-                        <ListAny<EmptyRowProps>
-                          rowComponent={SmallRow as unknown as RowComponent<EmptyRowProps>}
+                          <LegacyList<EmptyRowProps>
+                          rowComponent={SmallRow as RowComponent<EmptyRowProps>}
                           rowCount={items.length}
                           rowHeight={60}
                           rowProps={{}}
@@ -1646,8 +1624,8 @@ export default function Inventory(properties: InventoryProps) {
                       </div>
                       <div className="space-y-2 mt-2">
                         <div className="w-full max-h-[300px] min-h-[300px] overflow-auto">
-                          <ListAny<EmptyRowProps>
-                            rowComponent={PriceRow as unknown as RowComponent<EmptyRowProps>}
+                        <LegacyList<EmptyRowProps>
+                            rowComponent={PriceRow as RowComponent<EmptyRowProps>}
                             rowCount={formPrices.length}
                             rowHeight={48}
                             rowProps={{}}

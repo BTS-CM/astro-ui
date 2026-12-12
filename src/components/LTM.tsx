@@ -30,6 +30,7 @@ import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One LTM perk card. `title` is a legacy fallback kept for the key below. */
 interface LtmBenefit {
@@ -51,7 +52,7 @@ export default function LTM(properties: LtmProps) {
     $currentUser.get,
     // Pre-existing quirk: the server snapshot is the literal `true`, cast to
     // the store's value type so the hook signature stays satisfied.
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);

@@ -6,25 +6,7 @@ import React, {
   useCallback,
 } from "react";
 import { useStore } from "@nanostores/react";
-import { List } from "react-window";
 
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ripemd160 } from "@noble/hashes/legacy.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -70,14 +52,11 @@ import HtlcCreateDialog from "./HtlcCreateDialog.tsx";
 
 import { Lock, Unlock, Key, Shield, Clock, Hash, Send, CheckCircle2, XCircle, LockKeyhole } from "lucide-react";
 
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
-
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
+import { LegacyList } from "@/components/common/legacyList";
+import type { CurrentUser } from "@/stores/users";
+import type { Translator } from "@/types/ui";
+import type { AssetSummary } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 interface HtlcRow {
   id: ObjectId;
@@ -148,12 +127,12 @@ interface SenderHtlcRowProps {
   htlcAccounts: Record<string, string>;
   assets: AssetSummary[];
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   chain: string;
 }
 
 function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr, chain }: SenderHtlcRowProps) {
-    const htlc = senderHtlcs[index];
+    const htlc = senderHtlcs[index]!;
     const {
       id,
       transfer: { to, amount, asset_id },
@@ -166,7 +145,7 @@ function SenderHtlcRow({ index, style, senderHtlcs, htlcAccounts, assets, t, usr
     const toAccountName = htlcAccounts[to] || to;
     const asset = assets.find((a) => a.id === asset_id);
     const formattedAmount = asset
-      ? humanReadableFloat(amount as unknown as number, asset.precision)
+      ? humanReadableFloat(amount as number, asset.precision)
       : amount;
     const hashAlgorithm = getHashAlgorithmName(preimage_hash[0]);
     const hashValue = preimage_hash[1];
@@ -300,12 +279,12 @@ interface ReceiverHtlcRowProps {
   htlcAccounts: Record<string, string>;
   assets: AssetSummary[];
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   chain: string;
 }
 
 function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t, usr, chain }: ReceiverHtlcRowProps) {
-    const htlc = receiverHtlcs[index];
+    const htlc = receiverHtlcs[index]!;
     const {
       id,
       transfer: { from, amount, asset_id },
@@ -322,7 +301,7 @@ function ReceiverHtlcRow({ index, style, receiverHtlcs, htlcAccounts, assets, t,
     const fromAccountName = htlcAccounts[from] || from;
     const asset = assets.find((a) => a.id === asset_id);
     const formattedAmount = asset
-      ? humanReadableFloat(amount as unknown as number, asset.precision)
+      ? humanReadableFloat(amount as number, asset.precision)
       : amount;
     const hashAlgorithm = getHashAlgorithmName(preimage_hash[0]);
     const hashValue = preimage_hash[1];
@@ -534,7 +513,7 @@ export default function Htlc(properties: HtlcProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User,
+    () => getServerSnapshot<CurrentUser>(),
   );
 
   const [showCreateDialog, setShowCreateDialog] = useState(false);
@@ -747,7 +726,7 @@ export default function Htlc(properties: HtlcProps) {
                       </div>
                     </div>
                     <div className="w-full h-[300px]">
-                      <ListAny
+                      <LegacyList<Omit<SenderHtlcRowProps, "index" | "style">>
                         height={300}
                         width="100%"
                         rowHeight={75}
@@ -786,7 +765,7 @@ export default function Htlc(properties: HtlcProps) {
                       </div>
                     </div>
                     <div className="w-full h-[300px]">
-                      <ListAny
+                      <LegacyList<Omit<ReceiverHtlcRowProps, "index" | "style">>
                         height={300}
                         width="100%"
                         rowHeight={75}
@@ -810,7 +789,7 @@ export default function Htlc(properties: HtlcProps) {
         {showCreateDialog ? (
           <HtlcCreateDialog
             usr={usr}
-            assets={assets}
+            assets={assets as Exclude<React.ComponentProps<typeof HtlcCreateDialog>["assets"], undefined>}
             marketSearch={marketSearch}
             globalParams={globalParams}
             showDialog={showCreateDialog}

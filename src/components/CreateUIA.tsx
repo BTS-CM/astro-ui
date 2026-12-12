@@ -26,6 +26,7 @@ import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
@@ -50,30 +51,17 @@ import {
 } from "@/components/asset-form/index.ts";
 
 import SectionHeader from "@/components/asset-form/SectionHeader.tsx";
-import type { ChainObject } from "@/types/chain";
+import type {
+  AssetSummary,
+  ChainObject,
+  MarketSearchAsset,
+} from "@/types/chain";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  issuer: string;
-  precision: number;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
 
 /** Account balance row. */
 interface BalanceEntry {
   asset_id: string;
-  amount: number;
+  amount: string | number;
   [key: string]: unknown;
 }
 
@@ -162,8 +150,6 @@ interface CreateUIAProps {
   length?: unknown;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-
 import {
   Hash,
   ShieldCheck,
@@ -172,6 +158,7 @@ import {
   Gem,
   Send,
 } from "lucide-react";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Trading and market components]]
 function getImages(nft_object: NftObjectLike): { url: string; type: string }[] {
@@ -185,7 +172,7 @@ function getImages(nft_object: NftObjectLike): { url: string; type: string }[] {
         .filter((key) => key.includes("media_") && key.includes("_multihashes"))
         .map((key) => {
           const current = nft_object[key] as { url: string }[];
-          const type = key.split("_")[1].toUpperCase();
+          const type = key.split("_")[1]!.toUpperCase();
           return current.map((image) => ({ url: image.url, type }));
         })
         .flat() || []
@@ -197,7 +184,7 @@ function getImages(nft_object: NftObjectLike): { url: string; type: string }[] {
       .filter((key) => key.includes("media_") && !key.includes("_multihash"))
       .map((key) => {
         const current = nft_object[key] as string;
-        const type = key.split("_")[1].toUpperCase();
+        const type = key.split("_")[1]!.toUpperCase();
         return { url: current, type };
       })
       .flat() || []
@@ -211,7 +198,7 @@ export default function UIA(properties: CreateUIAProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -259,7 +246,7 @@ export default function UIA(properties: CreateUIAProps) {
             const filteredData = data.filter((balance) =>
               assets.find((x) => x.id === balance.asset_id)
             );
-            setBalances(filteredData as unknown as BalanceEntry[]);
+            setBalances(filteredData as BalanceEntry[]);
           }
         });
       }
@@ -528,7 +515,7 @@ export default function UIA(properties: CreateUIAProps) {
       const _store = createObjectStore<ChainObject[]>([
         _chain,
         JSON.stringify([params.id]),
-        currentNodeUrl || (null as unknown as string),
+        (currentNodeUrl || null) as string,
       ]);
 
       _store.subscribe(({ data, error, loading }) => {
@@ -694,7 +681,7 @@ export default function UIA(properties: CreateUIAProps) {
 
           if (propsAsset.options.extensions.whitelist_market_fee_sharing) {
             setEnabledFeeSharingWhitelist(true);
-            setFeeSharingWhitelist(propsAsset.options.extensions.whitelist_market_fee_sharing as unknown as FeeSharingEntry[]);
+            setFeeSharingWhitelist(propsAsset.options.extensions.whitelist_market_fee_sharing as string[] & FeeSharingEntry[]);
           }
 
           if (propsAsset.options.extensions.taker_fee_percent) {
@@ -866,7 +853,7 @@ export default function UIA(properties: CreateUIAProps) {
                         />
                       ) : (
                         <Input
-                          placeholder={precision as unknown as string}
+                          placeholder={precision as number & string}
                           type="number"
                           disabled
                           className="mt-1"
@@ -929,7 +916,7 @@ export default function UIA(properties: CreateUIAProps) {
                         marketSearch={marketSearch}
                         type={"backing"}
                         chain={usr && usr.chain ? usr.chain : "bitshares"}
-                        balances={balances}
+                        balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                       />
                     </div>
                   </div>
@@ -944,12 +931,12 @@ export default function UIA(properties: CreateUIAProps) {
                       header={t("AssetCommon:cer.quote_asset_amount.header")}
                     />
                     <Input
-                      placeholder={0 as unknown as string}
+                      placeholder={0 as number & string}
                       value={cerQuoteAmount}
                       type="number"
                       min="0"
                       onInput={(e) => {
-                        setCerQuoteAmount(e.currentTarget.value as unknown as number);
+                        setCerQuoteAmount(e.currentTarget.value as string & number);
                       }}
                       className="mt-1"
                     />
@@ -965,12 +952,12 @@ export default function UIA(properties: CreateUIAProps) {
                       header={t("AssetCommon:cer.base_asset_amount.header")}
                     />
                     <Input
-                      placeholder={0 as unknown as string}
+                      placeholder={0 as number & string}
                       value={cerBaseAmount}
                       type="number"
                       min="0"
                       onInput={(e) => {
-                        setCerBaseAmount(e.currentTarget.value as unknown as number);
+                        setCerBaseAmount(e.currentTarget.value as string & number);
                       }}
                       className="mt-1"
                     />

@@ -192,7 +192,7 @@ const createWindow = async () => {
     const nodeUrls: string[] = [];
     if (url) nodeUrls.push(url);
     const configured =
-      ((chains as ChainConfigMap)[chain] && (chains as ChainConfigMap)[chain].nodeList) || [];
+      ((chains as ChainConfigMap)[chain] && (chains as ChainConfigMap)[chain]!.nodeList) || [];
     for (const n of configured) {
       if (n && n.url && !nodeUrls.includes(n.url)) {
         nodeUrls.push(n.url);
@@ -456,7 +456,7 @@ const createWindow = async () => {
   ipcMain.handle("blindAccountFromWif", async (event, arg) => {
     const { label, chain, wif } = arg;
     const pk = PrivateKey.fromWif(wif);
-    return _blindSerialize(label, chain, pk as unknown as PrivateKey, null);
+    return _blindSerialize(label, chain, pk, null);
   });
 
 // @lat: [[app-shell#Electron main process#IPC surface]]
@@ -584,7 +584,7 @@ const createWindow = async () => {
     const NOTIFICATION_TITLE = localizedNotificationTitle;
     const NOTIFICATION_BODY = arg;
 
-    if ((os.platform as unknown as string) === "win32") {
+    if ((os.platform as string & typeof os.platform) === "win32") {
       app.setAppUserModelId(app.name);
     }
 
@@ -673,7 +673,7 @@ const createWindow = async () => {
     try {
       fee = await currentAPI
         .db_api()
-        .exec("get_required_fees", [[[_op]], "1.3.0"]);
+        .exec<AssetAmount[]>("get_required_fees", [[[_op]], "1.3.0"]);
     } catch (error) {
       console.log({ error });
     }
@@ -683,7 +683,7 @@ const createWindow = async () => {
     currentAPI.close();
     currentAPI = null;
 
-    return fee && fee.length ? (fee[0].amount as number) : null;
+    return fee && fee.length ? (fee[0]!.amount as number) : null;
   });
 
 // @lat: [[app-shell#Electron main process#IPC surface]]
@@ -1012,12 +1012,12 @@ if (currentOS === "win32" || currentOS === "linux") {
         }
 
         let mimeType =
-          mime.lookup(resolvedPath) || "application/octet-stream";
+          mime.lookup(resolvedPath!) || "application/octet-stream";
         // Pagefind ships its wasm as `wasm.<lang>.pagefind`, which
         // mime-types doesn't know. Serve it as wasm so the search worker
         // can instantiate it instead of erroring to the main-thread
         // fallback. Other `.pf_*` chunks correctly stay octet-stream.
-        if (resolvedPath.endsWith(".pagefind")) {
+        if (resolvedPath!.endsWith(".pagefind")) {
           mimeType = "application/wasm";
         }
 
@@ -1173,12 +1173,12 @@ if (currentOS === "win32" || currentOS === "linux") {
         }
 
         let mimeType =
-          mime.lookup(resolvedPath) || "application/octet-stream";
+          mime.lookup(resolvedPath!) || "application/octet-stream";
         // Pagefind ships its wasm as `wasm.<lang>.pagefind`, which
         // mime-types doesn't know. Serve it as wasm so the search worker
         // can instantiate it instead of erroring to the main-thread
         // fallback. Other `.pf_*` chunks correctly stay octet-stream.
-        if (resolvedPath.endsWith(".pagefind")) {
+        if (resolvedPath!.endsWith(".pagefind")) {
           mimeType = "application/wasm";
         }
 

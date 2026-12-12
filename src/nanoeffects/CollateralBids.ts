@@ -1,9 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import type { ChainObject, ObjectId, Price } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
 
 /** A collateral bid object (core `collateral_bid_object`, id `2.17.x`). */
 export interface CollateralBid extends ChainObject {
@@ -25,7 +24,7 @@ function getCollateralBids(
     } else {
       let node = specificNode
         ? specificNode
-        : chains[chain as keyof typeof chains].nodeList[0].url;
+        : chains[chain as keyof typeof chains]!.nodeList[0]!.url;
       try {
         currentAPI = await Apis.instance(
           node,

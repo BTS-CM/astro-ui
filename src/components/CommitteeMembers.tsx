@@ -5,24 +5,10 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { ChainObject } from "@/types/chain";
-// react-window v2 dropped the v1-style `height`/`width` props and types rows
-// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
-// the prop type locally while keeping the runtime `List` untouched.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import { LegacyList } from "@/components/common/legacyList";
 
 /** `1.5.x` committee member object. */
 interface CommitteeMemberObject extends ChainObject {
@@ -70,7 +56,6 @@ interface LightMemberRowProps {
   isActive: boolean;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -94,6 +79,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar } from "@/components/Avatar.tsx"; // Re-using existing component
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 
@@ -106,6 +92,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import { humanReadableFloat, debounce } from "@/lib/common";
 import ExternalLink from "./common/ExternalLink.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const LightMemberRow = React.memo(function LightMemberRow({ index, style, filteredVotes, committeeAccounts, voteIdToCommitteeMap, isActive }: RowComponentProps<LightMemberRowProps>) {
   const currentVote = filteredVotes[index];
@@ -152,7 +139,7 @@ const CommitteeRow = React.memo(function CommitteeRow({ index, style, sortedMemb
   if (!member) return null;
 
   const votes = committeeAccounts[member.account_id]?.options.votes || [];
-  const filteredVotes = votes.filter((x) => parseInt(x.split(":")[0]) === 0);
+  const filteredVotes = votes.filter((x) => parseInt(x.split(":")[0]!) === 0);
 
   const innerRowProps = useMemo(
     () => ({
@@ -223,7 +210,7 @@ const CommitteeRow = React.memo(function CommitteeRow({ index, style, sortedMemb
           filteredVotes.length > 0 &&
           committeeAccounts ? (
             <div className="w-full h-[400px]">
-              <ListAny
+              <LegacyList<Omit<LightMemberRowProps, "index" | "style">>
                 rowComponent={LightMemberRow}
                 rowCount={filteredVotes.length}
                 rowHeight={75}
@@ -248,14 +235,14 @@ export default function CommitteeMembers(properties: Record<string, unknown>) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
     // Pre-existing quirk: the server snapshot returns `true`, not the store value.
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
 
   const _chain = useMemo(() => {
@@ -507,7 +494,7 @@ export default function CommitteeMembers(properties: Record<string, unknown>) {
                 </div>
               </div>
               <div className="w-full h-[500px]">
-                <ListAny
+                <LegacyList<Omit<CommitteeRowProps, "index" | "style">>
                   rowComponent={CommitteeRow}
                   rowCount={sortedMembers.length}
                   rowHeight={65}

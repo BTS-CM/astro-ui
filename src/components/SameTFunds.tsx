@@ -6,16 +6,13 @@ import React, {
   useCallback,
 } from "react";
 import type { ReactElement } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import Fuse, { type FuseResult } from "fuse.js";
 import type { FetcherValue } from "@nanostores/query";
 import type { SameTFund } from "@/nanoeffects/SameTFunds";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps>
-) => ReactElement | null;
+import type { AssetSummary, MarketSearchAsset } from "@/types/chain";
+import { LegacyList } from "@/components/common/legacyList";
 
 /** Row props for lists whose rows only read the injected index/style. */
 type EmptyRowProps = Record<string, never>;
@@ -24,21 +21,6 @@ type EmptyRowProps = Record<string, never>;
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
-
-/** Asset summary passed from the page's content collections. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
-
-/** Compressed market-search entry (`marketData` collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
 
 /** Account balance row (`get_account_balances`). */
 interface UsrBalance {
@@ -59,14 +41,6 @@ interface LenderAccount {
 interface AdjustedFund extends SameTFund {
   assetSymbol: string;
   ownerName: string | undefined;
-}
-
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
 }
 
 /** Persisted `$blockList` value. */
@@ -130,6 +104,7 @@ import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 
 import {
   debounce,
@@ -143,6 +118,7 @@ import { cn } from "@/lib/utils";
 
 import ExternalLink from "./common/ExternalLink.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 interface SameTFundsProps {
   _assetsBTS: AssetSummary[];
@@ -157,12 +133,12 @@ export default function SameTFunds(properties: SameTFundsProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as StoredBlocklist
+    () => getServerSnapshot<StoredBlocklist>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -313,7 +289,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
 
     const found = usrBalances.find((x) => x.asset_id === lendingAssetData.id);
     if (found) {
-      return humanReadableFloat(found.amount as unknown as number, lendingAssetData.precision);
+      return humanReadableFloat(found.amount as number & string, lendingAssetData.precision);
     }
   }, [lendingAssetData, usrBalances]);
 
@@ -327,7 +303,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
 
       const split = parsedInput.toString().split(".");
       if (split.length > 1) {
-        const decimals = split[1].length;
+        const decimals = split[1]!.length;
         if (decimals > 2) {
           parsedInput = parseFloat(parsedInput.toFixed(2));
         }
@@ -386,11 +362,11 @@ export default function SameTFunds(properties: SameTFundsProps) {
 
     const humanReadableAssetBalance =
       foundBalance && asset
-        ? humanReadableFloat(foundBalance.amount as unknown as number, asset.precision)
+        ? humanReadableFloat(foundBalance.amount as number & string, asset.precision)
         : 0;
 
     const deltaAmount = useMemo(() => {
-      const target = parseFloat(newAmount as unknown as string) || 0;
+      const target = parseFloat(newAmount as string) || 0;
       const raw = target - balance;
       return parseFloat(raw.toFixed(asset ? asset.precision : 5));
     }, [newAmount, balance, asset]);
@@ -401,7 +377,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
     const isInsufficientFunds =
       asset && foundBalance
         ? blockchainFloat(requiredTopUp, asset.precision) >
-          (foundBalance.amount as unknown as number)
+          (foundBalance.amount as number & string)
         : requiredTopUp > humanReadableAssetBalance;
 
     const isOwner = usr.id === fund.owner_account;
@@ -639,7 +615,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
                 </div>
                 <div className="flex items-baseline gap-1">
                   <span className="text-sm font-semibold font-mono tabular-nums dark:text-[hsl(var(--accent-1-fg)/0.9)] text-[hsl(var(--accent-1-fg))]">
-                    {parseFloat(available as unknown as string).toLocaleString(undefined, {
+                    {parseFloat(available as number & string).toLocaleString(undefined, {
                       maximumFractionDigits: asset ? asset.precision : 4,
                     })}
                   </span>
@@ -680,7 +656,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
                   {t("SameTFunds:unpaidAmount")}
                 </div>
                 <div className="text-sm font-mono tabular-nums text-muted-foreground">
-                  {parseFloat(unpaidAmount as unknown as string).toLocaleString(undefined, {
+                  {parseFloat(unpaidAmount as number & string).toLocaleString(undefined, {
                     maximumFractionDigits: asset ? asset.precision : 4,
                   })}{" "}
                   <span className="text-[10px] text-muted-foreground/60">
@@ -814,7 +790,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
                 marketSearch={marketSearch}
                 type={"backing"}
                 chain={usr && usr.chain ? usr.chain : "bitshares"}
-                balances={usrBalances}
+                balances={usrBalances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
               />
             </div>
           </div>
@@ -919,7 +895,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
               <Plus className="h-4 w-4" />
               {t("SameTFunds:create")}
             </button>
-            {(createAmount as unknown as number) > (lendingAssetBalance as unknown as number) ? (
+            {(createAmount as number) > (lendingAssetBalance as number) ? (
               <Badge variant="destructive" className="gap-1.5">
                 <ExclamationTriangleIcon />
                 {t("Common:insufficient_funds")}
@@ -952,7 +928,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
   );
 
   // ─── Fund List ──────────────────────────────────────────────────
-  const FundList = ({ funds, emptyKey }: { funds?: readonly unknown[]; emptyKey: string }) => {
+  const FundList = ({ funds, emptyKey }: { funds?: readonly unknown[] | undefined; emptyKey: string }) => {
     if (!funds || !funds.length) {
       return (
         <Empty className="mt-4 border border-dashed border-[hsl(var(--accent-1)/0.2)] rounded-xl bg-[hsl(var(--accent-1)/0.03)]">
@@ -974,7 +950,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
       <div className="w-full mt-3">
         <div className="rounded-xl border border-[hsl(var(--accent-1)/0.1)] bg-card/30 overflow-hidden">
           <div className="hidden md:block">
-            <ListAny
+            <LegacyList
               rowComponent={Row}
               rowCount={funds.length}
               rowHeight={DESKTOP_ROW_HEIGHT}
@@ -989,7 +965,7 @@ export default function SameTFunds(properties: SameTFundsProps) {
             />
           </div>
           <div className="block md:hidden">
-            <ListAny
+            <LegacyList
               rowComponent={Row}
               rowCount={funds.length}
               rowHeight={MOBILE_ROW_HEIGHT}

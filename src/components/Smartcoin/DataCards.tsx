@@ -1,5 +1,3 @@
-import { List, type RowComponentProps } from "react-window";
-import type { ComponentType, ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { BookOpen, BarChart3, AlertTriangle, Radio, RefreshCw, ArrowLeftRight, Zap, ArrowDownUp, ChevronDown } from "lucide-react";
@@ -17,6 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { LegacyList } from "@/components/common/legacyList";
 
 import {
   MarginPositionRow,
@@ -34,19 +33,6 @@ import type {
   Timestamp,
 } from "@/types/chain";
 import type { OrderBookRow } from "@/nanoeffects/src/common";
-
-/** react-window v1-style props still used here; height/width are forwarded to the DOM. */
-interface LegacyListProps {
-  rowComponent: (props: RowComponentProps) => ReactElement | null;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: Record<string, never>;
-  height: number;
-  width: string;
-}
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny: ComponentType<LegacyListProps> =
-  List as unknown as ComponentType<LegacyListProps>;
 
 /** Asset summary row from the market-data collection (id, symbol, issuer, precision). */
 interface MarketAssetSummary {
@@ -82,7 +68,7 @@ type SettlementOrder = SettleOrder & {
 
 interface RefreshButtonProps {
   onRefresh?: () => void;
-  refreshing?: boolean;
+  refreshing?: boolean | undefined;
   label: string;
 }
 
@@ -252,7 +238,7 @@ export function OrderBookCard({
                   <div className="col-span-1">{t("Smartcoin:total")}</div>
                 </div>
                 <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
-                  <ListAny
+                  <LegacyList
                     rowComponent={(props) => (
                       <OrderRow
                         {...props}
@@ -293,7 +279,7 @@ export function OrderBookCard({
                   <div className="col-span-1">{t("Smartcoin:total")}</div>
                 </div>
                 <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
-                  <ListAny
+                  <LegacyList
                     rowComponent={(props) => (
                       <OrderRow
                         {...props}
@@ -387,7 +373,7 @@ export function CallOrdersCard({
               </div>
             </div>
             <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
-              <ListAny
+              <LegacyList
                 rowComponent={(props) => (
                   <MarginPositionRow
                     {...props}
@@ -467,7 +453,7 @@ export function SettleOrdersCard({
               </div>
             </div>
             <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
-              <ListAny
+              <LegacyList
                 rowComponent={(props) => (
                   <SettlementRow
                     {...props}
@@ -539,7 +525,7 @@ export function PriceFeedsCard({
               <div className="col-span-1">{t("Smartcoin:mssr")}</div>
             </div>
             <div className="w-full max-h-[260px] overflow-auto rounded-lg border border-border/60 bg-card/40">
-              <ListAny
+              <LegacyList
                 rowComponent={(props) => (
                   <PriceFeedRow
                     {...props}

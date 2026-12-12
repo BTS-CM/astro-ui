@@ -30,7 +30,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 
 import { $currentNodeUrl } from "@/stores/node.ts";
-import type { Asset } from "@/types/chain";
+import type { Asset, FeeScheduleEntry } from "@/types/chain";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import {
@@ -65,11 +65,6 @@ interface TipUser {
 interface TipTargetUser {
   id: string;
   name: string;
-}
-
-interface FeeScheduleEntry {
-  id: number;
-  data?: { fee?: number; price_per_kbyte?: number };
 }
 
 interface TipDialogProps {
@@ -273,7 +268,7 @@ export default function TipDialog(properties: TipDialogProps) {
     }
     const _balance = balances.find((x) => x.asset_id === foundAsset.id);
     return _balance
-      ? humanReadableFloat(_balance.amount as unknown as number, foundAsset.precision)
+      ? humanReadableFloat(_balance.amount as string & number, foundAsset.precision)
       : "0";
   }, [foundAsset, balances]);
 
@@ -344,7 +339,7 @@ export default function TipDialog(properties: TipDialogProps) {
         to: targetUser.id,
         amount: {
           amount: blockchainFloat(
-            transferAmount as unknown as number,
+            transferAmount as string & number,
             foundAsset.precision
           ).toFixed(0),
           asset_id: foundAsset.id,
@@ -502,11 +497,11 @@ export default function TipDialog(properties: TipDialogProps) {
                             assetSymbol={selectedAsset ?? ""}
                             assetData={null}
                             storeCallback={setSelectedAsset}
-                            otherAsset={null as unknown as React.ComponentProps<typeof AssetDropDown>["otherAsset"]}
-                            marketSearch={marketSearch as React.ComponentProps<typeof AssetDropDown>["marketSearch"]}
-                            type={null as unknown as React.ComponentProps<typeof AssetDropDown>["type"]}
+                            otherAsset={null}
+                            marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
+                            type={null}
                             chain={_chain}
-                            balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+                            balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                             initialMode="balances"
                             balancesOnly
                             triggerVariant="outline"

@@ -27,6 +27,7 @@ import type {
   AssetBitassetData,
   AssetDynamicData,
 } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
 import type { OrderBook, OrderBookRow, Ticker } from "@/nanoeffects/src/common";
 import type { MarketTradeHistoryResult } from "@/nanoeffects/MarketTradeHistory";
 import type { LiveMarketData } from "@/nanoeffects/DexLiveOrderBook";
@@ -71,13 +72,6 @@ type TrollboxChainProps = Pick<
   | "_feeScheduleBTS"
   | "_feeScheduleTEST"
 >;
-
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
-}
 
 interface MarketProps extends TrollboxChainProps {
   usr: CurrentUser;
@@ -234,7 +228,7 @@ export default function Market(properties: MarketProps) {
   // Pass currentNodeUrl for both mainnet/testnet node switching (nodes page)
   // Pre-existing bug: `$currentNodeUrl` is a string, so `.chain` is always
   // undefined and this branch never matches.
-  const dexNodeUrl = (currentNodeUrl as unknown as { chain?: string })?.chain === usr.chain ? currentNodeUrl : null;
+  const dexNodeUrl = (currentNodeUrl as { chain?: string })?.chain === usr.chain ? currentNodeUrl : null;
   const {
     bids: liveBids,
     asks: liveAsks,
@@ -426,7 +420,7 @@ export default function Market(properties: MarketProps) {
       let buyDepth = 0;
       let buyWall = 0;
       for (let i = 0; i < buyOrders.length; i++) {
-        const v = parseFloat(buyOrders[i].base) || 0;
+        const v = parseFloat(buyOrders[i]!.base) || 0;
         buyDepth += v;
         if (v > buyWall) buyWall = v;
       }
@@ -439,7 +433,7 @@ export default function Market(properties: MarketProps) {
       let sellDepth = 0;
       let sellWall = 0;
       for (let i = 0; i < sellOrders.length; i++) {
-        const v = parseFloat(sellOrders[i].base) || 0;
+        const v = parseFloat(sellOrders[i]!.base) || 0;
         sellDepth += v;
         if (v > sellWall) sellWall = v;
       }
@@ -467,7 +461,7 @@ export default function Market(properties: MarketProps) {
       let buyVol = 0;
       let sellVol = 0;
       for (let i = 0; i < publicMarketHistory.length; i++) {
-        const trade = publicMarketHistory[i];
+        const trade = publicMarketHistory[i]!;
         const amt = parseFloat(trade.amount) || 0;
         if (trade.type === "buy") {
           buyCount += 1;
@@ -523,11 +517,11 @@ export default function Market(properties: MarketProps) {
       stats.myOpenSellOrders = sellOrdersFiltered.length;
 
       stats.myBuyOrderValue = buyOrdersFiltered.reduce(
-        (acc, order) => acc + parseFloat(order.for_sale as string || 0 as unknown as string),
+        (acc, order) => acc + parseFloat(order.for_sale as string || 0 as string & number),
         0
       );
       stats.mySellOrderValue = sellOrdersFiltered.reduce(
-        (acc, order) => acc + parseFloat(order.for_sale as string || 0 as unknown as string),
+        (acc, order) => acc + parseFloat(order.for_sale as string || 0 as string & number),
         0
       );
     }
@@ -550,12 +544,12 @@ export default function Market(properties: MarketProps) {
 
       stats.myBuyTradeVolume = myBuyTrades.reduce(
         (acc, trade) =>
-          acc + parseFloat(trade.op[1].receives.amount as string || 0 as unknown as string),
+          acc + parseFloat(trade.op[1].receives.amount as string || 0 as string & number),
         0
       );
       stats.mySellTradeVolume = mySellTrades.reduce(
         (acc, trade) =>
-          acc + parseFloat(trade.op[1].receives.amount as string || 0 as unknown as string),
+          acc + parseFloat(trade.op[1].receives.amount as string || 0 as string & number),
         0
       );
     }
@@ -965,11 +959,11 @@ export default function Market(properties: MarketProps) {
                     assetData={assetAData}
                     storeCallback={setAssetA}
                     otherAsset={assetB}
-                    marketSearch={marketSearch}
+                    marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                     type={activeLimitCard === "buy" ? "quote" : "base"}
                     size="small"
                     chain={usr.chain}
-                    balances={balances}
+                    balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                   />
                 </div>
                 <a
@@ -985,11 +979,11 @@ export default function Market(properties: MarketProps) {
                     assetData={assetBData}
                     storeCallback={setAssetB}
                     otherAsset={assetA}
-                    marketSearch={marketSearch}
+                    marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                     type={activeLimitCard === "sell" ? "quote" : "base"}
                     size="small"
                     chain={usr.chain}
-                    balances={balances}
+                    balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                   />
                 </div>
               </div>
@@ -1009,6 +1003,7 @@ export default function Market(properties: MarketProps) {
                       ...new URLSearchParams(window.location.search),
                       price: 0,
                       amount: 0,
+                    // URLSearchParams spread: the instance contributes no own enumerable keys, so the literal is a plain record.
                     } as unknown as Record<string, string>).toString()}`
                   );
                 }}
@@ -1035,6 +1030,7 @@ export default function Market(properties: MarketProps) {
                     `${window.location.pathname}?${new URLSearchParams({
                       ...new URLSearchParams(window.location.search),
                       price: 0,
+                    // URLSearchParams spread: the instance contributes no own enumerable keys, so the literal is a plain record.
                     } as unknown as Record<string, string>).toString()}`
                   );
                 }}
@@ -1276,14 +1272,14 @@ export default function Market(properties: MarketProps) {
             assetBId={assetBData?.id ?? null}
             assetASymbol={assetA ?? null}
             assetBSymbol={assetB ?? null}
-            _assetsBTS={_assetsBTS}
-            _assetsTEST={_assetsTEST}
-            _marketSearchBTS={_marketSearchBTS}
-            _marketSearchTEST={_marketSearchTEST}
-            _poolsBTS={_poolsBTS}
-            _poolsTEST={_poolsTEST}
-            _feeScheduleBTS={_globalParamsBTS}
-            _feeScheduleTEST={_globalParamsTEST}
+            _assetsBTS={_assetsBTS as NonNullable<TrollboxChainProps["_assetsBTS"]>}
+            _assetsTEST={_assetsTEST as NonNullable<TrollboxChainProps["_assetsTEST"]>}
+            _marketSearchBTS={_marketSearchBTS as NonNullable<TrollboxChainProps["_marketSearchBTS"]>}
+            _marketSearchTEST={_marketSearchTEST as NonNullable<TrollboxChainProps["_marketSearchTEST"]>}
+            _poolsBTS={_poolsBTS as NonNullable<TrollboxChainProps["_poolsBTS"]>}
+            _poolsTEST={_poolsTEST as NonNullable<TrollboxChainProps["_poolsTEST"]>}
+            _feeScheduleBTS={_globalParamsBTS as NonNullable<TrollboxChainProps["_feeScheduleBTS"]>}
+            _feeScheduleTEST={_globalParamsTEST as NonNullable<TrollboxChainProps["_feeScheduleTEST"]>}
           />
         </div>
 

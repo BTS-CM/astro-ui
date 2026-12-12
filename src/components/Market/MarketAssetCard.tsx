@@ -51,6 +51,8 @@ import type {
   AssetAmount,
   AssetBitassetData,
   AssetDynamicData,
+  Int64,
+  MarketSearchAsset,
 } from "@/types/chain";
 
 const TYPE_ACCENTS = {
@@ -101,14 +103,6 @@ const DIALOG_CLASS =
 /** One accent palette entry of {@link TYPE_ACCENTS}. */
 type TypeAccent = (typeof TYPE_ACCENTS)[keyof typeof TYPE_ACCENTS];
 
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
 /**
  * A chain asset plus the legacy top-level fields this card reads. The node
  * only returns `market_fee_percent` under `options`, so the top-level copy is
@@ -133,8 +127,8 @@ interface BitassetExtensions {
  */
 type MarketBitassetData = AssetBitassetData & {
   options: AssetBitassetData["options"] & { extensions: BitassetExtensions };
-  individual_settlement_debt?: number;
-  individual_settlement_fund?: number;
+  individual_settlement_debt?: Int64;
+  individual_settlement_fund?: Int64;
 };
 
 interface MarketAssetCardProps {
@@ -169,7 +163,7 @@ export default function MarketAssetCard(properties: MarketAssetCardProps) {
   const favouriteAssets = useStore($favouriteAssets);
 
   const isFavourite = useMemo(() => {
-    return favouriteAssets[chain].map((x) => x.id).includes(assetData.id);
+    return favouriteAssets[chain]!.map((x) => x.id).includes(assetData.id);
   }, [favouriteAssets, chain, asset]);
 
   const [assetBalance, setAssetBalance] = useState("0");
@@ -490,7 +484,7 @@ export default function MarketAssetCard(properties: MarketAssetCardProps) {
                   <span className="text-[11px] text-muted-foreground">{t("MarketAssetCard:individualSettlementDebt")}</span>
                   <span className="text-xs font-mono font-semibold text-foreground/85">
                     {humanReadableFloat(
-                      bitassetData.individual_settlement_debt,
+                      bitassetData.individual_settlement_debt as number,
                       backingAsset.p,
                     ).toLocaleString(undefined, {
                       minimumFractionDigits: backingAsset.p,
@@ -504,7 +498,7 @@ export default function MarketAssetCard(properties: MarketAssetCardProps) {
                   <span className="text-[11px] text-muted-foreground">{t("MarketAssetCard:individualSettlementFund")}</span>
                   <span className="text-xs font-mono font-semibold text-foreground/85">
                     {humanReadableFloat(
-                      bitassetData.individual_settlement_fund,
+                      bitassetData.individual_settlement_fund as number,
                       backingAsset.p,
                     ).toLocaleString(undefined, {
                       minimumFractionDigits: backingAsset.p,

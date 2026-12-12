@@ -21,6 +21,10 @@
       ]
     },
     "allowJs": false,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "exactOptionalPropertyTypes": true,
+    "noUncheckedIndexedAccess": true,
     "resolveJsonModule": false,
     "types": [
       "astro/client"

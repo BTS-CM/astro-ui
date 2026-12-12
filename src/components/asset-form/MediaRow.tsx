@@ -64,9 +64,4 @@ const MediaRow = ({ index, style, nftMedia, setNFTMedia }: MediaRowProps) => {
   );
 };
 
-// react-window's `rowComponent` requires a `ReactElement | null` return, but
-// `React.memo` widens the return type to `ReactNode`; the runtime value is the
-// memoized component, so only the exported type is narrowed here.
-export default React.memo(MediaRow) as unknown as (
-  props: MediaRowProps
-) => React.ReactElement | null;
+export default React.memo(MediaRow);

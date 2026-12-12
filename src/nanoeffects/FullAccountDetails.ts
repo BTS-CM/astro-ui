@@ -58,7 +58,7 @@ function getFullAccountDetails(
   return new Promise<FullAccountEntry[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI!: ChainApi;
     try {

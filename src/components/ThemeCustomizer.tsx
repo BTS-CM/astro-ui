@@ -2,21 +2,9 @@ import React from "react";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import { LegacyList } from "@/components/common/legacyList";
 
 import {
   type AccentPair,
@@ -171,7 +159,7 @@ const SECTION_FALLBACKS = {
 
 interface ColorFieldProps {
   label: React.ReactNode;
-  value?: PaletteRef | null;
+  value?: PaletteRef | null | undefined;
   onChange: (value: PaletteRef) => void;
   disabled?: boolean;
 }
@@ -405,7 +393,7 @@ function AuditPanel({
       const roleRows = AUDIT_ROLES.map(([base, key]) => ({
         label: t(
           `ThemeCustomizer:${key}`,
-          (AUDIT_ROLE_FALLBACKS as Record<string, string>)[key]
+          (AUDIT_ROLE_FALLBACKS as Record<string, string>)[key!]!
         ),
         bgLight: tv.bgLightHex,
         fgLight: tripletToHex(light[`${base}-fg`]),
@@ -615,7 +603,7 @@ function DarkVariantsPanel({
   const rows = [
     ...(["primary", "secondary", "tertiary"] as const).map((role) => ({
       id: `dark_page_${role}`,
-      label: t(`ThemeCustomizer:${PAGE_ROLE_KEYS[role]}`, PAGE_ROLE_FALLBACKS[role]),
+      label: t(`ThemeCustomizer:${PAGE_ROLE_KEYS[role]!}`, PAGE_ROLE_FALLBACKS[role]!),
       fallback: lightTriple[role],
       value: darkTriple[role] || null,
     })),
@@ -840,7 +828,7 @@ interface ThemeRowProps {
 }
 
 function ThemeRow({ index, style, themes, activeId, draftTheme, onSelect, t }: RowComponentProps<ThemeRowProps>) {
-  const th = themes[index];
+  const th = themes[index]!;
   const active = th.id === activeId;
   return (
     <div style={{ ...style, overflow: "hidden" }} className="px-1 py-0.5">
@@ -898,7 +886,7 @@ interface ColorItemRowProps {
 }
 
 function ColorItemRow({ index, style, colorItems, selectedColor, onSelect }: RowComponentProps<ColorItemRowProps>) {
-  const item = colorItems[index];
+  const item = colorItems[index]!;
   if (item.type === "header") {
     return (
       <div style={{ ...style, overflow: "hidden" }} className="flex items-end px-3 pb-1 bg-[hsl(var(--accent-1)/0.05)]">
@@ -958,7 +946,7 @@ export default function ThemeCustomizer() {
 
   const themes = state.themes || {};
   const activeId = draftTheme?.id || previewThemeId;
-  const baseTheme = draftTheme && draftTheme.id === activeId ? draftTheme : (themes[activeId] || PRESET_THEMES.default);
+  const baseTheme = draftTheme && draftTheme.id === activeId ? draftTheme : (themes[activeId] || PRESET_THEMES.default!);
   const theme = pendingEdits ? { ...baseTheme, ...pendingEdits } : baseTheme;
   const isPreset = Boolean(PRESET_THEMES[activeId]);
   const isDraft = Boolean(draftTheme && draftTheme.id === activeId);
@@ -1085,7 +1073,7 @@ export default function ThemeCustomizer() {
       } else if (id.startsWith("section_")) {
         const parts = id.split("_");
         const section = parts[1] as NavSection;
-        const key = parts[2];
+        const key = parts[2]!;
         const sectionAccents = { ...(base.sectionAccents || theme.sectionAccents || {}) };
         const pair = sectionAccents[section] || resolveSectionAccent(theme, section);
         sectionAccents[section] = { ...pair, [key]: ref.hex };
@@ -1137,7 +1125,7 @@ export default function ThemeCustomizer() {
         const triple = { ...(cur[accentPage] || {}) };
         delete triple[role];
         if (!Object.keys(triple).length) delete cur[accentPage];
-        else cur[accentPage] = triple;
+        else cur[accentPage] = triple as AccentTriple;
         return { ...base, darkPageAccents: cur };
       }
       const role = id.slice("dark_status_".length) as StatusRole;
@@ -1266,7 +1254,7 @@ export default function ThemeCustomizer() {
             <div className="lg:w-1/3 shrink-0 flex flex-col">
               <div className="flex-1" style={{ maxHeight: "320px" }}>
                 {themeList.length > 0 ? (
-                  <ListAny
+                  <LegacyList<Omit<ThemeRowProps, "index" | "style">>
                     rowComponent={ThemeRow}
                     rowCount={themeList.length}
                     rowHeight={44}
@@ -1473,7 +1461,7 @@ export default function ThemeCustomizer() {
               </div>
               <div className="flex-1 overflow-auto">
                 {colorItems.length > 0 ? (
-                  <ListAny
+                  <LegacyList<Omit<ColorItemRowProps, "index" | "style">>
                     rowComponent={ColorItemRow}
                     rowCount={colorItems.length}
                     rowHeight={36}

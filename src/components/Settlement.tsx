@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useSyncExternalStore } from "react";
 import { useForm, Controller } from "react-hook-form";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import type { ReactElement } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { FetcherValue } from "@nanostores/query";
 import type {
@@ -11,16 +11,13 @@ import type {
   AssetAmount,
   AssetDynamicData,
   ChainObject,
+  FeeScheduleEntry,
   Int64,
   Price,
   PriceFeed,
 } from "@/types/chain";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances";
 import type { CollateralBid } from "@/nanoeffects/CollateralBids";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
 
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
@@ -33,12 +30,6 @@ interface MarketAssetSummary {
   s: string;
   u: string;
   p: number;
-}
-
-/** Fee-schedule entry (`fees` collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data: Record<string, number>;
 }
 
 /** Minified bitasset collection entry (`minBitassetData.json`). */
@@ -138,14 +129,6 @@ interface PricedBid {
   price: number;
 }
 
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
-}
-
 /** Fields handled by the react-hook-form instance on this page. */
 interface ForceSettleForm {
   account: string;
@@ -227,6 +210,7 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { getAccountBalances } from "@/nanoeffects/UserBalances.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
@@ -248,11 +232,12 @@ import {
   RefreshCw,
   Tag,
 } from "lucide-react";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 
 // @lat: [[ui-components#DeFi components]]
 function SettlementBidRow({ index, style, collateralBids, parsedCollateralAsset, parsedAsset, t, userId, bidderNames, onViewBid, onRemoveBid }: RowComponentProps<SettlementBidRowProps>) {
-    const _bid = collateralBids[index];
+    const _bid = collateralBids[index]!;
     // Bids/feeds can arrive in unexpected shapes (empty feeds, missing legs);
     // never throw inside a virtualized row — render a dash row instead.
     // Price legs come in two shapes depending on the object type: global
@@ -484,7 +469,7 @@ function toBigIntAmount(amount: Int64 | undefined): bigint | null {
     const s = String(amount).trim();
     if (s === "") return null;
     // Chain amounts are integers; tolerate "123.0" by truncating.
-    const intStr = s.includes(".") ? s.split(".")[0] : s;
+    const intStr = s.includes(".") ? s.split(".")[0]! : s;
     if (!/^-?\d+$/.test(intStr)) return null;
     return BigInt(intStr);
   } catch {
@@ -672,7 +657,7 @@ function simulateRevival({
   let failingIndex = -1;
   for (let i = 0; i < sorted.length; i += 1) {
     if (!(covered < supplyRaw)) break;
-    const bid = sorted[i];
+    const bid = sorted[i]!;
     // Core caps each bid's debt to total supply (not to remaining).
     const debtInBid = bid.debt > supplyRaw ? supplyRaw : bid.debt;
     if (!(debtInBid > 0n)) continue;
@@ -797,7 +782,7 @@ export default function Settlement(properties: SettlementProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const {
@@ -1035,11 +1020,11 @@ export default function Settlement(properties: SettlementProps) {
     const dynStore = createObjectStore([
       usr.chain,
       JSON.stringify([dynId]),
-      currentNodeUrl || (null as unknown as string),
+      (currentNodeUrl || null) as string,
     ]);
     const unsub = dynStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
       if (cancelled || loading || error) return;
-      if (data && (data as AssetDynamicData[])[0]) setFinalDynamicData((data as AssetDynamicData[])[0]);
+      if (data && (data as AssetDynamicData[])[0]) setFinalDynamicData((data as AssetDynamicData[])[0]!);
     });
     return () => {
       cancelled = true;
@@ -1084,8 +1069,8 @@ export default function Settlement(properties: SettlementProps) {
     if (!(sq > 0) || !(sb > 0)) {
       return null;
     }
-    const q = humanReadableFloat(parseInt(sq as unknown as string, 10), parsedCollateralAsset.p);
-    const b = humanReadableFloat(parseInt(sb as unknown as string, 10), parsedAsset.p);
+    const q = humanReadableFloat(parseInt(sq as string & number, 10), parsedCollateralAsset.p);
+    const b = humanReadableFloat(parseInt(sb as string & number, 10), parsedAsset.p);
     if (!(q > 0) || !(b > 0)) {
       return null;
     }
@@ -1187,7 +1172,7 @@ export default function Settlement(properties: SettlementProps) {
           parsedBitasset.collateral,
           parsedBitasset.id,
         ]),
-        currentNodeUrl || (null as unknown as string),
+        (currentNodeUrl || null) as string,
       ]);
       smartcoinDataStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
@@ -1324,7 +1309,7 @@ export default function Settlement(properties: SettlementProps) {
       "Smartcoin:noSettlement",
       "Smartcoin:individualSettlementToFund",
       "Smartcoin:individualSettlementToOrder",
-    ][bsrmMethod];
+    ][bsrmMethod]!;
   }, [bsrmMethod]);
 
   const bsrmDetailKey = useMemo(() => {
@@ -1333,7 +1318,7 @@ export default function Settlement(properties: SettlementProps) {
       "Smartcoin:noSettlementDetail",
       "Smartcoin:individualSettlementToFundDetail",
       "Smartcoin:individualSettlementToOrderDetail",
-    ][bsrmMethod];
+    ][bsrmMethod]!;
   }, [bsrmMethod]);
 
   // Force settling is available unless the issuer set disable_force_settle.
@@ -3120,7 +3105,7 @@ export default function Settlement(properties: SettlementProps) {
                                                   (
                                                     (individualSettlementFund._debt /
                                                       individualSettlementFund._fund) *
-                                                    (input as unknown as number)
+                                                    (input as string & number)
                                                   ).toFixed(parsedCollateralAsset.p)
                                                 )
                                               : 0;
@@ -3141,7 +3126,7 @@ export default function Settlement(properties: SettlementProps) {
                         </FieldContent>
                         {forceSettleAmount &&
                         individualSettlementFund._debt &&
-                        (forceSettleAmount as unknown as number) > individualSettlementFund._debt ? (
+                        (forceSettleAmount as number) > individualSettlementFund._debt ? (
                           <FieldError
                             errors={[
                               {
@@ -3213,7 +3198,7 @@ export default function Settlement(properties: SettlementProps) {
                                             );
 
                                             const _fsAmont = (
-                                              (input as unknown as number) / currentFeedSettlementPrice
+                                              (input as string & number) / currentFeedSettlementPrice
                                             ).toFixed(parsedAsset.p);
 
                                             setForceSettleAmount(_fsAmont);
@@ -3421,7 +3406,7 @@ export default function Settlement(properties: SettlementProps) {
                         />
                       </FieldContent>
                       {holderBalance !== null &&
-                      (holderSettleAmount as unknown as number) > holderBalance ? (
+                      (holderSettleAmount as string & number) > holderBalance ? (
                         <FieldError
                           errors={[
                             {
@@ -3492,7 +3477,7 @@ export default function Settlement(properties: SettlementProps) {
                     type="button"
                     onClick={() => setShowForceSettleDialog(true)}
                     disabled={
-                      !((holderSettleAmount as unknown as number) > 0 && (holderSettleAmount as unknown as number) <= (holderBalance as number))
+                      !((holderSettleAmount as string & number) > 0 && (holderSettleAmount as string & number) <= (holderBalance as number))
                     }
                     className="w-full h-11 text-sm font-semibold rounded-2xl bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_8px_32px_-12px_hsl(var(--accent-1)/0.35)] transition-all"
                   >
@@ -3566,10 +3551,10 @@ export default function Settlement(properties: SettlementProps) {
                   <div className="flex-1 text-right">{t("Settlement:bidPrice")}</div>
                 </div>
                 <div className="w-full h-[400px] -mx-2 pt-2">
-                  <ListAny<SettlementBidRowProps>
+                  <LegacyList<SettlementBidRowProps>
                     height={400}
                     width="100%"
-                    rowComponent={MemoSettlementBidRow as unknown as RowComponent<SettlementBidRowProps>}
+                    rowComponent={MemoSettlementBidRow as RowComponent<SettlementBidRowProps>}
                     rowCount={collateralBids.length}
                     rowHeight={48}
                     rowProps={bidRowProps}
@@ -3624,13 +3609,13 @@ export default function Settlement(properties: SettlementProps) {
                       bidder: usr.id,
                       additional_collateral: {
                         amount: blockchainFloat(
-                          additionalCollateral as unknown as number,
+                          additionalCollateral as string & number,
                           parsedCollateralAsset.p
                         ),
                         asset_id: parsedCollateralAsset.id,
                       },
                       debt_covered: {
-                        amount: blockchainFloat(debtCovered as unknown as number, parsedAsset.p),
+                        amount: blockchainFloat(debtCovered as string & number, parsedAsset.p),
                         asset_id: parsedAsset.id,
                       },
                       extensions: [],
@@ -3669,7 +3654,7 @@ export default function Settlement(properties: SettlementProps) {
                   account: usr.id,
                   amount: {
                     amount: blockchainFloat(
-                      holderSettleAmount as unknown as number,
+                      holderSettleAmount as string & number,
                       parsedAsset.p
                     ),
                     asset_id: parsedAsset.id,

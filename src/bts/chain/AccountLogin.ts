@@ -94,7 +94,7 @@ class AccountLogin {
       let { privKeys, pubKeys } = this.generateKeys(accountName, password, [
         role,
       ]);
-      auths[role].forEach((k) => {
+      auths[role]!.forEach((k) => {
         if (k[0] === pubKeys[role]) {
           hasKey = true;
           this.set(role, { priv: privKeys[role], pub: pubKeys[role] });

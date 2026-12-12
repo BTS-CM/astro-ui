@@ -43,6 +43,9 @@ import {
 } from "@/components/ui/tooltip";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import type { Translator } from "@/types/ui";
+import type { MarketSearchAsset } from "@/types/chain";
 import { $blockList } from "@/stores/blocklist.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
@@ -65,9 +68,7 @@ import {
   type AccountBalanceAmount,
 } from "@/nanoeffects/UserBalances.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
-
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** `1.3.x` asset from the collections or resolved live. */
 interface BlindAsset {
@@ -75,14 +76,6 @@ interface BlindAsset {
   symbol?: string;
   precision: number;
   options?: { flags?: number };
-}
-
-/** Compressed market-search row (id, symbol, issuer name, precision). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
 }
 
 /** `[id, weight]` pair of an authority. */
@@ -256,7 +249,7 @@ export default function BlindTransfers({
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   useStore($blockList);
 
@@ -423,7 +416,7 @@ function SectionCard({ icon: Icon, title, description, children }: SectionCardPr
 }
 
 // @lat: [[ui-components#Account and wallet components]]
-interface FilterableUser extends User {
+interface FilterableUser extends CurrentUser {
   filter?: unknown;
 }
 
@@ -470,7 +463,7 @@ interface AmountAssetFieldProps {
   setSelectedSymbol: (symbol: string) => void;
   assets: BlindAsset[];
   marketSearch: MarketSearchAsset[];
-  balances?: AccountBalanceAmount[];
+  balances?: AccountBalanceAmount[] | undefined;
   chain: string;
   confidentialOnly?: boolean;
 }
@@ -516,7 +509,7 @@ function AmountAssetField({
   const balance = useMemo(() => {
     if (!asset || !balances) return null;
     const b = balances.find((x) => x.asset_id === asset.id);
-    return b ? humanReadableFloat(b.amount as unknown as number, asset.precision) : null;
+    return b ? humanReadableFloat(b.amount as number & string, asset.precision) : null;
   }, [asset, balances]);
 
   const regex = useMemo(() => assetAmountRegex(asset), [asset]);
@@ -525,7 +518,7 @@ function AmountAssetField({
     const input = e.target.value;
     if (regex.test(input)) {
       if (balance != null && Number(input) > Number(balance)) {
-        setAmount(balance as unknown as string);
+        setAmount(balance as number & string);
       } else {
         setAmount(input);
       }
@@ -546,7 +539,7 @@ function AmountAssetField({
           marketSearch={eligibleMarketSearch}
           type={null}
           chain={chain}
-          balances={balances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+          balances={balances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
           initialMode="balances"
           balancesOnly
           triggerVariant="outline"
@@ -563,7 +556,7 @@ function AmountAssetField({
           {asset && balance != null ? (
             <button
               type="button"
-              onClick={() => setAmount(balance as unknown as string)}
+              onClick={() => setAmount(balance as number & string)}
               className="text-[10px] uppercase tracking-wider text-[hsl(var(--accent-1-fg))] hover:underline"
             >
               {t("BlindTransfers:max")} {balance} {asset?.symbol}
@@ -976,7 +969,7 @@ function InputEditor({ t, chain, input, setInput, onRemove, index, removable }: 
 // @lat: [[ui-components#Account and wallet components]]
 interface ToBlindFormProps {
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   chain: string;
   assets: BlindAsset[];
   marketSearch: MarketSearchAsset[];
@@ -1091,7 +1084,7 @@ function ToBlindForm({ t, usr, chain, assets, marketSearch, onSubmit }: ToBlindF
 // @lat: [[ui-components#Account and wallet components]]
 interface BlindTransferFormProps {
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   chain: string;
   onSubmit: (trx: Record<string, unknown>) => void;
 }
@@ -1193,7 +1186,7 @@ function BlindTransferForm({ t, chain, onSubmit }: BlindTransferFormProps) {
 // @lat: [[ui-components#Account and wallet components]]
 interface FromBlindFormProps {
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   chain: string;
   assets: BlindAsset[];
   marketSearch: MarketSearchAsset[];

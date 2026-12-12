@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import {
@@ -36,33 +36,6 @@ interface OrderBookRow {
   expiration?: string;
 }
 
-/**
- * react-window v2 dropped the height/width props from its `List` types;
- * they are still forwarded to the root element at runtime.
- */
-type RowBaseProps = {
-  ariaAttributes: {
-    "aria-posinset": number;
-    "aria-setsize": number;
-    role: "listitem";
-  };
-  index: number;
-  style: React.CSSProperties;
-};
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  style?: React.CSSProperties;
-  overscanCount?: number;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>
-) => React.ReactElement;
-
 interface MarketOrderRowProps {
   index: number;
   style: React.CSSProperties;
@@ -78,7 +51,7 @@ interface MarketOrderRowProps {
 }
 
 const MarketOrderRow = React.memo(function MarketOrderRow({ index, style, marketOrders, isBuy, assetA, assetB, assetAData, assetBData, totalBase, cardType, t }: MarketOrderRowProps) {
-    const order = marketOrders[index];
+    const order = marketOrders[index]!;
 
     const price = parseFloat(order.price).toFixed(assetBData.precision);
     const base = parseFloat(order.base);
@@ -376,7 +349,7 @@ export default function MarketOrderCard(properties: MarketOrderCardProps) {
         <div className="px-0 py-1">
           {marketOrders && marketOrders.length ? (
             <div className="w-full h-[320px]">
-              <ListAny
+              <LegacyList<Omit<MarketOrderRowProps, "index" | "style">>
                 height={320}
                 width="100%"
                 rowComponent={MarketOrderRow}

@@ -1,6 +1,6 @@
 import { humanReadableFloat } from "@/lib/common.ts";
 import { getFullAccountDetails } from "@/nanoeffects/FullAccountDetails.ts";
-import type { AccountBalance, Int64, ObjectId, Timestamp } from "@/types/chain";
+import type { AccountBalance, FeeScheduleEntry, Int64, ObjectId, Timestamp } from "@/types/chain";
 
 const ACCOUNT_ID_REGEX = /^1\.2\.\d+$/;
 
@@ -82,15 +82,15 @@ interface CallOrderLike {
 }
 
 /** One recipient parsed from pasted text or an uploaded file. */
-interface AirdropRecipient {
+export interface AirdropRecipient {
   account: string;
-  amount?: number;
+  amount?: number | undefined;
 }
 
 /** Intermediate row produced while parsing a recipient list. */
 interface RawRecipientRow {
   account: string | undefined;
-  amount?: number;
+  amount?: number | undefined;
 }
 
 /**
@@ -132,17 +132,6 @@ interface ComputeAmountsOptions {
 interface ByteModel {
   perOp: number;
   header: number;
-}
-
-/** One entry of the offline fee schedule (`{ id, data }` pairs from fees.json). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: {
-    fee?: number;
-    price_per_kbyte?: number;
-    [key: string]: unknown;
-  } | null;
-  [key: string]: unknown;
 }
 
 /** Transfer base fee and per-kbyte price, in core-asset satoshis. */
@@ -188,7 +177,7 @@ function apportion(total: number, weights: readonly number[]): number[] {
     const base = Math.floor(total / N);
     const parts: number[] = new Array(N).fill(base);
     let rem = total - base * N;
-    for (let i = 0; i < rem; i++) parts[i] += 1;
+    for (let i = 0; i < rem; i++) parts[i]! += 1;
     return parts;
   }
   const quota = weights.map((w) => (Math.max(0, w) / wsum) * total);
@@ -198,7 +187,7 @@ function apportion(total: number, weights: readonly number[]): number[] {
   const order = quota
     .map((q, i) => ({ i, frac: q - Math.floor(q) }))
     .sort((a, b) => b.frac - a.frac);
-  for (let k = 0; k < leftover; k++) floorQ[order[k].i] += 1;
+  for (let k = 0; k < leftover; k++) floorQ[order[k]!.i]! += 1;
   return floorQ;
 }
 
@@ -220,7 +209,7 @@ function apportionWithMin(total: number, weights: readonly number[], min: number
   if (N * min > total) return apportion(total, weights);
   const parts: number[] = new Array(N).fill(min);
   const extra = apportion(total - N * min, weights);
-  for (let i = 0; i < N; i++) parts[i] += extra[i];
+  for (let i = 0; i < N; i++) parts[i]! += extra[i]!;
   return parts;
 }
 
@@ -243,8 +232,8 @@ function normalizeRangesToCube(leaderboard: LeaderboardEntry[]): void {
   const parts = apportionWithMin(CUBE_TICKETS, weights, 1);
   let from = 0;
   for (let i = 0; i < N; i++) {
-    const to = from + parts[i];
-    leaderboard[i].range = { from, to };
+    const to = from + parts[i]!;
+    leaderboard[i]!.range = { from, to };
     from = to;
   }
 }
@@ -272,7 +261,8 @@ async function enrichPool(
     const results = await Promise.all(
       batch.map(async (id) => {
         try {
-          const resp = await getFullAccountDetails(chain, id, specificNode) as
+          // RPC boundary: node payloads vary across versions, so the local FullAccountPair model differs from FullAccountEntry[].
+          const resp = await getFullAccountDetails(chain, id, specificNode) as unknown as
             | FullAccountPair[]
             | undefined;
           const pair = resp && resp[0];
@@ -392,7 +382,7 @@ function buildLeaderboardFromEntries(entries: LeaderboardSourceEntry[]): Leaderb
  */
 function effectiveTicketAmount(ticket: TicketLike): number {
   const type = ticket.target_type || ticket.current_type;
-  let amt = parseInt(ticket.amount && ticket.amount.amount ? ticket.amount.amount : 0 as unknown as string, 10);
+  let amt = parseInt(ticket.amount && ticket.amount.amount ? ticket.amount.amount : 0 as string & number, 10);
   if (type === "lock_180_days") amt *= 2;
   else if (type === "lock_360_days") amt *= 4;
   else if (type === "lock_720_days") amt *= 8;

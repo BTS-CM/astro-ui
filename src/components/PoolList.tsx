@@ -6,7 +6,7 @@ import React, {
   memo,
 } from "react";
 import type { CSSProperties } from "react";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import type { TFunction } from "i18next";
 
 import { useChainObjectsLive } from "@/hooks/useChainObjectsLive";
@@ -75,56 +75,12 @@ import {
   RefreshCw,
 } from "lucide-react";
 
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Liquidity pool entry from the `pools` content collection (plus live ChainStore fields). */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: number | string;
-  balance_b: number | string;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-}
+import type {
+  AssetSummary,
+  MarketSearchAsset,
+  PoolSummary,
+} from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 interface PoolRowProps {
   index: number;
@@ -146,11 +102,11 @@ interface CustomPoolOverviewProps {
 // @lat: [[ui-components#DeFi components]]
 function extractPoolNum(id: string) {
   const parts = id.split(".");
-  return parseInt(parts[parts.length - 1], 10) || 0;
+  return parseInt(parts[parts.length - 1]!, 10) || 0;
 }
 
 const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t }: PoolRowProps) {
-  const pool = remainingPools![index];
+  const pool = remainingPools![index]!;
   const assetA = assets!.find((asset) => asset.id === pool.asset_a_id);
   const assetB = assets!.find((asset) => asset.id === pool.asset_b_id);
   const shareAsset = assets!.find((asset) => asset.id === pool.share_asset_id);
@@ -159,8 +115,8 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, t 
     return null;
   }
 
-  const takerFee = pool.taker_fee_percent / 100;
-  const withdrawalFee = pool.withdrawal_fee_percent / 100;
+  const takerFee = pool.taker_fee_percent! / 100;
+  const withdrawalFee = pool.withdrawal_fee_percent! / 100;
 
   return (
     <div style={{ ...style, overflow: "hidden" }} key={`poolNo${index}`}>
@@ -399,12 +355,12 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
 
   const _chain = useMemo(() => {
@@ -472,7 +428,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
-        toHex(sha256(utf8ToBytes(poolShareAsset.issuer)))
+        toHex(sha256(utf8ToBytes(poolShareAsset.issuer!)))
       );
     });
 
@@ -603,9 +559,9 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
           : 0;
         cmp = valA + valB - (valC + valD);
       } else if (sortColumn === "takerFee") {
-        cmp = a.taker_fee_percent - b.taker_fee_percent;
+        cmp = a.taker_fee_percent! - b.taker_fee_percent!;
       } else if (sortColumn === "withdrawalFee") {
-        cmp = a.withdrawal_fee_percent - b.withdrawal_fee_percent;
+        cmp = a.withdrawal_fee_percent! - b.withdrawal_fee_percent!;
       } else if (sortColumn === "shareAsset") {
         const shareA = assets.find((x) => x.id === a.share_asset_id);
         const shareB = assets.find((x) => x.id === b.share_asset_id);
@@ -692,14 +648,14 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                   </label>
                   <AssetDropDown
                     assetSymbol={buyingAsset ?? ""}
-                    assetData={buyingAssetData}
+                    assetData={buyingAssetData as Exclude<React.ComponentProps<typeof AssetDropDown>["assetData"], undefined>}
                     storeCallback={setBuyingAsset}
                     otherAsset={sellingAsset}
-                    marketSearch={marketSearch}
+                    marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                     type={"base"}
                     size="small"
                     chain={_chain}
-                    balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+                    balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                   />
                 </div>
 
@@ -709,14 +665,14 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                   </label>
                   <AssetDropDown
                     assetSymbol={sellingAsset ?? ""}
-                    assetData={sellingAssetData}
+                    assetData={sellingAssetData as Exclude<React.ComponentProps<typeof AssetDropDown>["assetData"], undefined>}
                     storeCallback={setSellingAsset}
                     otherAsset={buyingAsset}
-                    marketSearch={marketSearch}
+                    marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                     type={"base"}
                     size="small"
                     chain={_chain}
-                    balances={usrBalances as unknown as React.ComponentProps<typeof AssetDropDown>["balances"]}
+                    balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                   />
                 </div>
 
@@ -811,7 +767,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
               {/* Pool List - single scrollbar via react-window */}
               <div className="w-full h-[500px] border rounded-lg border-border">
                 {remainingPools && remainingPools.length > 0 ? (
-                  <ListAny
+                  <LegacyList<Omit<PoolRowProps, "index" | "style">>
                     rowComponent={PoolRow}
                     rowCount={remainingPools.length}
                     rowHeight={42}

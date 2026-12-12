@@ -51,7 +51,6 @@ import {
   ShieldAlert,
 } from "lucide-react";
 
-import { List } from "react-window";
 
 import {
   createUserCallOrdersStore,
@@ -60,39 +59,23 @@ import {
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import type { Translator } from "@/types/ui";
+import { LegacyList } from "@/components/common/legacyList";
 import { $blockList } from "@/stores/blocklist.ts";
 import { humanReadableFloat } from "@/lib/common";
 import { cn } from "@/lib/utils";
 import type { AssetAmount, Int64, Price } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
 type Blocklist = ReturnType<typeof $blockList.get>;
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number | string | ((index: number, props: RowProps) => number);
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 
 /** `1.3.x` asset as cached in the collections or fetched over RPC. */
 interface CallAsset {
-  id?: string;
-  symbol?: string;
-  precision?: number;
-  bitasset_data_id?: string;
+  id?: string | undefined;
+  symbol?: string | undefined;
+  precision?: number | undefined;
+  bitasset_data_id?: string | undefined;
 }
 
 /** `2.4.x` bitasset data needed for the ratio computation. */
@@ -210,8 +193,8 @@ function currentCollateralRatio(
 interface CallOrderRowProps {
   index: number;
   style: React.CSSProperties;
-  callOrders?: UserCallOrder[];
-  enriched?: Record<string, EnrichedCallOrder>;
+  callOrders?: UserCallOrder[] | undefined;
+  enriched?: Record<string, EnrichedCallOrder> | undefined;
   t: Translator;
   onSelect: (order: UserCallOrder) => void;
 }
@@ -383,12 +366,12 @@ export default function CallOrders({
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as Blocklist
+    () => getServerSnapshot<Blocklist>()
   );
   const _chain = useMemo(
     () => (usr && usr.chain ? usr.chain : "bitshares"),
@@ -622,8 +605,8 @@ export default function CallOrders({
         : null;
     return [...baseCallOrders].sort((a, b) => {
       if (sort.key === "ratio") {
-        const av = Number((enriched as unknown as Record<string, EnrichedCallOrder>)?.[a.id]?.ratio) || 0;
-        const bv = Number((enriched as unknown as Record<string, EnrichedCallOrder>)?.[b.id]?.ratio) || 0;
+        const av = Number(enriched?.[a.id]?.ratio) || 0;
+        const bv = Number(enriched?.[b.id]?.ratio) || 0;
         const aUnknown = !(av > 0);
         const bUnknown = !(bv > 0);
         if (aUnknown && bUnknown) return 0;
@@ -631,8 +614,8 @@ export default function CallOrders({
         if (bUnknown) return -1;
         return (av - bv) * dir;
       }
-      const av = Number((enriched as unknown as Record<string, Record<string, unknown>>)?.[a.id]?.[field as string]) || 0;
-      const bv = Number((enriched as unknown as Record<string, Record<string, unknown>>)?.[b.id]?.[field as string]) || 0;
+      const av = Number(enriched?.[a.id]?.[field as "collateralAmount" | "debtAmount"]) || 0;
+      const bv = Number(enriched?.[b.id]?.[field as "collateralAmount" | "debtAmount"]) || 0;
       return (av - bv) * dir;
     });
   }, [baseCallOrders, enriched, sort]);
@@ -646,7 +629,7 @@ export default function CallOrders({
     let warn = 0;
     let danger = 0;
     for (const k of Object.keys(enriched || {})) {
-      const h = enriched[k].health;
+      const h = enriched[k]!.health;
       if (h === "danger") danger += 1;
       else if (h === "warn") warn += 1;
     }
@@ -780,7 +763,7 @@ export default function CallOrders({
                   </div>
                 </div>
                 <div className="w-full h-[400px] -mx-2 pt-2">
-                  <ListAny
+                  <LegacyList<Omit<CallOrderRowProps, "index" | "style">>
                     height={400}
                     width="100%"
                     rowComponent={CallOrderRow}

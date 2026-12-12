@@ -403,7 +403,7 @@ async function withApi<T>(node: string, fn: (api: ChainApi) => Promise<T>): Prom
 
 // @lat: [[data-layer#Social data]]
 function defaultNode(chain: string): string {
-  return (chains as ChainConfigMap)[chain].nodeList[0].url;
+  return (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 }
 
 // @lat: [[data-layer#Social data]]
@@ -575,7 +575,7 @@ export async function fetchChannelMessages(
       if (res.length < TROLLBOX_STORAGE_PAGE_LIMIT) {
         break;
       }
-      startId = res[res.length - 1].id;
+      startId = res[res.length - 1]!.id;
       pages += 1;
       if (pages >= maxPages) {
         break;

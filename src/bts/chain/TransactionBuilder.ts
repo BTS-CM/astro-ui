@@ -27,7 +27,7 @@ interface OperationData extends Record<string, unknown> {
   proposed_ops?: ProposedOp[];
   expiration_time?: number;
   review_period_seconds?: number;
-  fee?: { amount?: number | string; asset_id?: string | number };
+  fee?: { amount?: number | string; asset_id?: string | number } | undefined;
   memo?: { message?: string };
   amount?: { asset_id?: string | number };
 }
@@ -134,7 +134,7 @@ class TransactionBuilder {
       this.signatures = tx.signatures;
       this.operations = [];
       for (var i = 0; i < tx.operations.length; ++i) {
-        this.add_operation(tx.operations[i]);
+        this.add_operation(tx.operations[i]!);
       }
     } else {
       this.ref_block_num = 0;
@@ -228,12 +228,12 @@ class TransactionBuilder {
       let _finalize = () => {
         var iterable = this.operations;
         for (var i = 0, op; i < iterable.length; i++) {
-          op = iterable[i];
+          op = iterable[i]!;
           if (op[1]["finalize"]) {
             op[1].finalize();
           }
         }
-        this.tr_buffer = ops.transaction.toBuffer(this as unknown as Record<string, unknown>);
+        this.tr_buffer = ops.transaction.toBuffer(this as TransactionBuilder & Record<string, unknown>);
       };
 
       // check if api call is necessary at all
@@ -246,14 +246,14 @@ class TransactionBuilder {
             .db_api()
             .exec<DynamicGlobalProps[]>("get_objects", [["2.1.0"]])
             .then((response) => {
-              head_block_time_string = response[0].time;
+              head_block_time_string = response[0]!.time;
               if (this.expiration === 0) {
                 this.expiration = base_expiration_sec() + ChainConfig.expire_in_secs;
               }
 
               if (this.ref_block_num === 0 && this.ref_block_prefix === 0) {
-                this.ref_block_num = response[0].head_block_number & 0xffff;
-                this.ref_block_prefix = Buffer.from(response[0].head_block_id, "hex").readUInt32LE(
+                this.ref_block_num = response[0]!.head_block_number & 0xffff;
+                this.ref_block_prefix = Buffer.from(response[0]!.head_block_id, "hex").readUInt32LE(
                   4
                 );
               }
@@ -294,7 +294,7 @@ class TransactionBuilder {
     }
     assert(name, "name");
     assert(operation, "operation");
-    var _type = (ops as unknown as Record<string, SerializerImpl | undefined>)[name];
+    var _type = (ops as typeof ops & Record<string, SerializerImpl | undefined>)[name];
     assert(_type, `Unknown operation ${name}`);
     var operation_id = ChainTypes.operations[_type.operation_name];
     if (operation_id === undefined) {
@@ -383,8 +383,8 @@ class TransactionBuilder {
       apiInstance.db_api().exec<DynamicGlobalProps[]>("get_objects", [["2.1.0"]]),
     ]).then(function (res) {
       let [g, r] = res;
-      head_block_time_string = r[0].time;
-      committee_min_review = g[0].parameters.committee_proposal_review_period;
+      head_block_time_string = r[0]!.time;
+      committee_min_review = g[0]!.parameters.committee_proposal_review_period;
     });
   }
 
@@ -426,7 +426,7 @@ class TransactionBuilder {
   has_proposed_operation(): boolean {
     let hasProposed = false;
     for (var i = 0; i < this.operations.length; i++) {
-      if ("proposed_ops" in this.operations[i][1]) {
+      if ("proposed_ops" in this.operations[i]![1]) {
         hasProposed = true;
         break;
       }
@@ -488,7 +488,7 @@ class TransactionBuilder {
       return key;
     }
     for (let i = 0, op; i < this.operations.length; i++) {
-      op = this.operations[i];
+      op = this.operations[i]!;
       let opObject: OperationData = ops.operation.toObject(op) as OperationData;
       let isDuplicate = false;
       if (removeDuplicates) {
@@ -527,18 +527,18 @@ class TransactionBuilder {
         operations.push(opObject);
         if (
           feeAssets.indexOf(
-            (operations[i][1] as OperationData).fee!.asset_id as string
+            (operations[i]![1] as OperationData).fee!.asset_id as string
           ) === -1
         ) {
           feeAssets.push(
-            (operations[i][1] as OperationData).fee!.asset_id as string
+            (operations[i]![1] as OperationData).fee!.asset_id as string
           );
         }
       }
     }
 
     if (!asset_id) {
-      let op1_fee = (operations[0][1] as OperationData).fee;
+      let op1_fee = (operations[0]![1] as OperationData).fee;
       if (op1_fee && op1_fee.asset_id !== null) {
         asset_id = op1_fee.asset_id as string;
       } else {
@@ -655,7 +655,7 @@ class TransactionBuilder {
       }
 
       for (let i = 0; i < operations.length; i++) {
-        let op = operations[i];
+        let op = operations[i]!;
         let feeAssetId = (op[1] as OperationData).fee!.asset_id as string;
 
         if (isProposal(op)) {
@@ -665,15 +665,15 @@ class TransactionBuilder {
             let propFeeAsset = (prop.op[1] as OperationData).fee!
               .asset_id as string;
             if (!proposalFeeMap[i]) proposalFeeMap[i] = {};
-            if (!proposalFeeMap[i][propFeeAsset])
-              proposalFeeMap[i][propFeeAsset] = {
+            if (!proposalFeeMap[i]![propFeeAsset])
+              proposalFeeMap[i]![propFeeAsset] = {
                 total: 0,
                 ops: [i],
                 propIdx: [],
               };
 
             proposalFeeMap[i] = updateFeeMap(
-              proposalFeeMap[i],
+              proposalFeeMap[i]!,
               propFeeAsset,
               y,
               coreFees[i][1]
@@ -695,9 +695,9 @@ class TransactionBuilder {
             ? parseInt(feePoolMap[asset].fee_pool as string, 10)
             : 0;
           /* Fee pool balance insufficient, default to core*/
-          if (feeMap[asset].total > feePoolBalance) {
-            feeMap[asset].ops.forEach((opIndex: number) => {
-              if (coreFees[opIndex].length === 2 && "propIdx" in feeMap[asset]) {
+          if (feeMap[asset]!.total > feePoolBalance) {
+            feeMap[asset]!.ops.forEach((opIndex: number) => {
+              if (coreFees[opIndex].length === 2 && "propIdx" in feeMap[asset]!) {
                 /* Proposal op */
                 feeMap[asset].propIdx!.forEach((prop_idx: number) => {
                   final_fees[prop_idx] = coreFees[opIndex][1][prop_idx];
@@ -710,13 +710,13 @@ class TransactionBuilder {
             });
             /* Use the desired fee asset */
           } else {
-            feeMap[asset].ops.forEach((opIndex: number) => {
-              if (coreFees[opIndex].length === 2 && "propIdx" in feeMap[asset]) {
+            feeMap[asset]!.ops.forEach((opIndex: number) => {
+              if (coreFees[opIndex].length === 2 && "propIdx" in feeMap[asset]!) {
                 feeMap[asset].propIdx!.forEach((prop_idx: number) => {
-                  final_fees[prop_idx] = proposalFeesByAsset[asset][prop_idx];
+                  final_fees[prop_idx] = proposalFeesByAsset[asset]![prop_idx];
                 });
               } else {
-                final_fees[opIndex] = feesByAsset[asset][opIndex];
+                final_fees[opIndex] = feesByAsset[asset]![opIndex];
               }
             });
           }
@@ -728,7 +728,7 @@ class TransactionBuilder {
 
       let finalProposalFees: Record<string, (FeeObject | undefined)[]> = {};
       for (let key in proposalFeeMap) {
-        finalProposalFees[key] = checkPoolBalance(proposalFeeMap[key]);
+        finalProposalFees[key] = checkPoolBalance(proposalFeeMap[key]!);
       }
 
       let set_fee = (operation: OperationData, opIndex: number) => {
@@ -762,10 +762,10 @@ class TransactionBuilder {
            * "1.3.0"
            */
           for (let y = 0; y < operation.proposed_ops.length; y++) {
-            operation.proposed_ops[y].op[1].fee!.asset_id =
-              finalProposalFees[opIndex][y]!.asset_id;
-            operation.proposed_ops[y].op[1].fee!.amount =
-              finalProposalFees[opIndex][y]!.amount;
+            operation.proposed_ops[y]!.op[1].fee!.asset_id =
+              finalProposalFees[opIndex]![y]!.asset_id;
+            operation.proposed_ops[y]!.op[1].fee!.amount =
+              finalProposalFees[opIndex]![y]!.amount;
           }
 
           return result;
@@ -773,7 +773,7 @@ class TransactionBuilder {
       };
       /* We apply the final fees the the operations */
       for (let i = 0; i < this.operations.length; i++) {
-        set_fee(this.operations[i][1], i);
+        set_fee(this.operations[i]![1], i);
       }
     });
   }
@@ -781,7 +781,7 @@ class TransactionBuilder {
   get_potential_signatures(
     apiInstance?: ApiInstance
   ): Promise<{ pubkeys: unknown; addys: unknown }> {
-    var tr_object = ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
+    var tr_object = ops.signed_transaction.toObject(this as TransactionBuilder & Record<string, unknown>);
     return Promise.all([
       apiInstance!.db_api().exec("get_potential_signatures", [tr_object]),
       apiInstance!.db_api().exec("get_potential_address_signatures", [tr_object]),
@@ -797,7 +797,7 @@ class TransactionBuilder {
     if (!available_keys.length) {
       return Promise.resolve([]);
     }
-    var tr_object = ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
+    var tr_object = ops.signed_transaction.toObject(this as TransactionBuilder & Record<string, unknown>);
     return apiInstance!
       .db_api()
       .exec("get_required_signatures", [tr_object, available_keys])
@@ -839,7 +839,7 @@ class TransactionBuilder {
 
     var end = this.signer_private_keys.length;
     for (var i = 0; 0 < end ? i < end : i > end; 0 < end ? i++ : i++) {
-      var [private_key, public_key] = this.signer_private_keys[i];
+      var [private_key, public_key] = this.signer_private_keys[i]!;
       var sig = Signature.signBuffer(
         Buffer.concat([
           Buffer.from((chain_id || apiInstance!.chain_id) as string, "hex"),
@@ -856,11 +856,11 @@ class TransactionBuilder {
   }
 
   serialize(): Record<string, unknown> {
-    return ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
+    return ops.signed_transaction.toObject(this as TransactionBuilder & Record<string, unknown>);
   }
 
   toObject(): Record<string, unknown> {
-    return ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
+    return ops.signed_transaction.toObject(this as TransactionBuilder & Record<string, unknown>);
   }
 
   broadcast(was_broadcast_callback?: () => void): Promise<unknown> {
@@ -910,7 +910,7 @@ function _broadcast(
       throw new Error("no operations");
     }
 
-    var tr_object = ops.signed_transaction.toObject(this as unknown as Record<string, unknown>);
+    var tr_object = ops.signed_transaction.toObject(this as TransactionBuilder & Record<string, unknown>);
     apiInstance
       .network_api()
       .exec("broadcast_transaction_with_callback", [

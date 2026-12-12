@@ -93,7 +93,7 @@ function ForumEditor({
             {t("Forum:previewPane", "Preview")}
           </div>
           <div className="forum-editor-preview-body">
-            <ForumMarkdown text={value} dark={dark} />
+            <ForumMarkdown text={value} dark={dark as NonNullable<React.ComponentProps<typeof ForumMarkdown>["dark"]>} />
           </div>
         </div>
       ) : null}

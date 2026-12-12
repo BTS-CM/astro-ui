@@ -6,23 +6,8 @@ import React, {
   useRef,
   useSyncExternalStore,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
-// react-window v2 dropped the v1-style `height`/`width` props and types rows
-// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
-// the prop type locally while keeping the runtime `List` untouched.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -90,6 +75,8 @@ import {
 import { $inventoryStorage, type InventoryItem } from "@/stores/inventory";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import {
   AlertDialog,
@@ -103,6 +90,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import ExternalLink from "./common/ExternalLink.tsx";
 import { DialogTrigger } from "@radix-ui/react-dialog";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One payment option of an invoice item. */
 interface InvoicePrice {
@@ -146,7 +134,6 @@ interface DecodedInvoiceEntry {
   error: string | null;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type GeneratedMetaStore = ReturnType<typeof $generatedInvoiceMetaStorage.get>;
 
 interface InvoiceStorageRowProps {
@@ -182,7 +169,7 @@ async function decompressAndGetJson(
 ): Promise<InvoiceData | undefined> {
   const compressedBytes = decode(invoiceData);
 
-  const decompressedStream = new Blob([compressedBytes as unknown as BlobPart])
+  const decompressedStream = new Blob([compressedBytes as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
 
@@ -506,7 +493,7 @@ export default function InvoiceStorage() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -574,7 +561,7 @@ export default function InvoiceStorage() {
       })
     );
     setDecodedInvoices(
-      results.filter((r) => r && r.data) as unknown as DecodedInvoiceEntry[]
+      results.filter((r) => r && r.data) as DecodedInvoiceEntry[]
     );
   }, [savedCodes, viewMode, inventoryItems]);
 
@@ -760,7 +747,7 @@ export default function InvoiceStorage() {
                   </div>
                 </div>
                   <div className="w-full h-[420px]">
-                    <ListAny
+                    <LegacyList<Omit<InvoiceStorageRowProps, "index" | "style">>
                       height={420}
                       width="100%"
                       rowComponent={MemoInvoiceStorageRow}
@@ -899,7 +886,7 @@ export default function InvoiceStorage() {
                         </div>
                       </div>
                       <div className="w-full h-[300px] border mt-1">
-                        <ListAny
+                        <LegacyList<Omit<InvoiceStorageDetailRowProps, "index" | "style">>
                           height={300}
                           width="100%"
                           rowComponent={MemoInvoiceStorageDetailRow}

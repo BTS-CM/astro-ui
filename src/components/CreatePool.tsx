@@ -6,16 +6,7 @@ import {
   useCallback,
   memo,
 } from "react";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 
 import { useTranslation } from "react-i18next";
@@ -59,16 +50,11 @@ import { $currentUser, $userStorage } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { debounce, humanReadableFloat } from "@/lib/common.ts";
-import type { Asset, AssetDynamicData, LiquidityPool } from "@/types/chain";
+import type { Asset, AssetDynamicData, LiquidityPool, MarketSearchAsset } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
-
-/** Compressed market-list entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Props injected by the hosting Astro page. */
 interface CreatePoolProps {
@@ -89,8 +75,7 @@ interface LiquidityPoolUpdateOperation {
   withdrawal_fee_percent?: number;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-type AssetPickerBalances = React.ComponentProps<typeof AssetDropDown>["balances"];
+type AssetPickerBalances = NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>;
 
 /** Row props for the eligible share-asset list. */
 interface AssetRowProps {
@@ -149,7 +134,7 @@ const AssetRow = memo(function AssetRow({ index, style, eligibleAssets, selected
       </Card>
     </div>
   );
-}) as unknown as (
+}) as (
   props: RowComponentProps<AssetRowProps>
 ) => React.ReactElement | null;
 
@@ -160,7 +145,7 @@ export default function IssuedAssets(properties: CreatePoolProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -480,7 +465,7 @@ export default function IssuedAssets(properties: CreatePoolProps) {
 
       const split = parsedInput.toString().split(".");
       if (split.length > 1) {
-        const decimals = split[1].length;
+        const decimals = split[1]!.length;
         if (decimals > 2) {
           parsedInput = parseFloat(parsedInput.toFixed(2));
         }
@@ -707,7 +692,7 @@ export default function IssuedAssets(properties: CreatePoolProps) {
                       })}
                     </h5>
                     <div className="w-full h-[350px] rounded-lg bg-card/30 border border-[hsl(var(--accent-1)/0.2)]">
-                      <ListAny
+                      <LegacyList<Omit<AssetRowProps, "index" | "style">>
                         rowComponent={AssetRow}
                         rowCount={eligibleAssets.length}
                         rowHeight={75}
@@ -741,7 +726,7 @@ export default function IssuedAssets(properties: CreatePoolProps) {
                     <div className="rounded-xl border border-[hsl(var(--accent-1)/0.2)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.06)] to-transparent p-3">
                       <AssetDropDown
                         assetSymbol={assetA ?? ""}
-                        assetData={assetAData}
+                        assetData={assetAData as NonNullable<React.ComponentProps<typeof AssetDropDown>["assetData"]>}
                         storeCallback={(sym: string) => {
                           if (sym && sym === assetB) {
                             return;
@@ -749,11 +734,11 @@ export default function IssuedAssets(properties: CreatePoolProps) {
                           setAssetA(sym);
                         }}
                         otherAsset={assetB}
-                        marketSearch={marketSearch}
+                        marketSearch={marketSearch as NonNullable<React.ComponentProps<typeof AssetDropDown>["marketSearch"]>}
                         type={"quote"}
                         size="small"
                         chain={usr && usr.chain ? usr.chain : "bitshares"}
-                        balances={balances as unknown as AssetPickerBalances}
+                        balances={balances as AssetPickerBalances}
                       />
                     </div>
                   </div>
@@ -778,7 +763,7 @@ export default function IssuedAssets(properties: CreatePoolProps) {
                     <div className="rounded-xl border border-[hsl(var(--accent-1)/0.2)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.06)] to-transparent p-3">
                       <AssetDropDown
                         assetSymbol={assetB ?? ""}
-                        assetData={assetBData}
+                        assetData={assetBData as NonNullable<React.ComponentProps<typeof AssetDropDown>["assetData"]>}
                         storeCallback={(sym: string) => {
                           if (sym && sym === assetA) {
                             return;
@@ -786,11 +771,11 @@ export default function IssuedAssets(properties: CreatePoolProps) {
                           setAssetB(sym);
                         }}
                         otherAsset={assetA}
-                        marketSearch={marketSearch}
+                        marketSearch={marketSearch as NonNullable<React.ComponentProps<typeof AssetDropDown>["marketSearch"]>}
                         type={"base"}
                         size="small"
                         chain={usr && usr.chain ? usr.chain : "bitshares"}
-                        balances={balances as unknown as AssetPickerBalances}
+                        balances={balances as AssetPickerBalances}
                       />
                     </div>
                   </div>

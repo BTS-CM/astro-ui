@@ -1,5 +1,6 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import type {
   Asset,
@@ -9,8 +10,6 @@ import type {
   SettleOrder,
 } from "@/types/chain";
 import type { OrderBook } from "./src/common";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
 
 /** One object returned by the mixed `get_objects` call: an asset or its 2.4.x bitasset data. */
 type SmartcoinChainObject = Asset | AssetBitassetData;
@@ -55,7 +54,7 @@ function getFullSmartcoin(
   return new Promise<FullSmartcoinResult>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as keyof typeof chains].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -197,7 +196,7 @@ export async function fetchMarginCallSettleLists(
 ): Promise<MarginCallSettleLists | undefined> {
   let node = specificNode
     ? specificNode
-    : chains[chain as keyof typeof chains].nodeList[0].url;
+    : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
   let currentAPI: BtsApi;
   try {

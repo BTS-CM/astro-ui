@@ -20,7 +20,8 @@ import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { createAssetFromSymbolStore } from "@/nanoeffects/Assets.ts";
-import type { Asset, AssetBitassetData, AssetDynamicData, ChainObject } from "@/types/chain";
+import type { Asset, AssetBitassetData, AssetDynamicData, ChainObject, FeeScheduleEntry } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One account-balance row (`get_account_balances`). */
 interface AssetBalance {
@@ -37,8 +38,6 @@ interface AssetFromSymbolResult {
 }
 
 type MarketOwnProps = React.ComponentProps<typeof Market>;
-/** Fee-schedule entry as consumed by the market/trollbox fee widgets. */
-type FeeScheduleEntry = NonNullable<MarketOwnProps["_globalParamsBTS"]>[number];
 
 interface MarketOverlayProps {
   _assetsBTS: NonNullable<MarketOwnProps["_assetsBTS"]>;
@@ -62,7 +61,7 @@ export default function MarketOverlay(properties: MarketOverlayProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -191,8 +190,8 @@ export default function MarketOverlay(properties: MarketOverlayProps) {
         finalAssetA = defaultAssetA;
         finalAssetB = defaultAssetB;
       } else {
-        let asset_a = market.split("_")[0].toUpperCase();
-        let asset_b = market.split("_")[1].toUpperCase();
+        let asset_a = market.split("_")[0]!.toUpperCase();
+        let asset_b = market.split("_")[1]!.toUpperCase();
 
         if (asset_a && asset_b && asset_b.length && asset_a === asset_b) {
           asset_b = asset_a === defaultAssetA ? defaultAssetB : defaultAssetA;

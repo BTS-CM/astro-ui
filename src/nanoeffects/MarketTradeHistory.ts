@@ -44,7 +44,7 @@ function getTicker(
   return new Promise<Ticker>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -89,7 +89,7 @@ function getMultipleTickers(
   return new Promise<Record<string, Ticker>>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -108,12 +108,12 @@ function getMultipleTickers(
 
     let marketTickers: Record<string, Ticker> = {};
     for (let i = 0; i < tradingPairs.length; i++) {
-      const pair = tradingPairs[i];
+      const pair = tradingPairs[i]!;
       let _result!: Ticker;
       try {
         _result = await currentAPI
           .db_api()
-          .exec<Ticker>("get_ticker", [pair.split("_")[0], pair.split("_")[1]]);
+          .exec<Ticker>("get_ticker", [pair.split("_")[0]!, pair.split("_")[1]!]);
       } catch (error) {
         console.log({ error });
         currentAPI.close();
@@ -140,7 +140,7 @@ function getMarketTradeHistory(
   return new Promise<MarketTradeHistoryResult>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -184,7 +184,7 @@ function getMarketTradeHistory(
           currentAPI.db_api().exec<Ticker>("get_ticker", [base, quote]),
         ]);
 
-      const accountLimitOrders = fullAccount[0][1].limit_orders;
+      const accountLimitOrders = fullAccount[0]![1].limit_orders;
 
       const result = {
         balances: balances ?? [], // qty held quote & base assets

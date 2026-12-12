@@ -1,10 +1,9 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import { getObjects } from "./src/common";
 import type { ChainObject } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
 
 /** Object shape used by the username store: anything carrying a `name`. */
 interface NamedObject extends ChainObject {
@@ -90,7 +89,7 @@ const [createEveryObjectStore] = nanoquery({
 
     let node = specificNode
       ? specificNode
-      : chains[chain as keyof typeof chains].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -120,7 +119,7 @@ const [createEveryObjectStore] = nanoquery({
       return;
     }
 
-    const maxObjectID = parseInt(nextObjectId.split(".")[2]);
+    const maxObjectID = parseInt(nextObjectId.split(".")[2]!);
 
     if (last_known_id === maxObjectID) {
       return []; // nothing to fetch...

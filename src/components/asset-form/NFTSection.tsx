@@ -1,23 +1,8 @@
 import React, { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  // react-window v2 types the row component as returning `ReactElement | null`,
-  // while `React.memo` components are typed as returning `ReactNode`.
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
 import { Button } from "@/components/ui/button";
+import { LegacyList } from "@/components/common/legacyList";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -204,7 +189,7 @@ export default function NFTSection({
                           </div>
                         </div>
                         <div className="w-full h-[300px]">
-                          <ListAny
+                          <LegacyList
                             height={300}
                             width="100%"
                             rowComponent={MediaRow}

@@ -12,7 +12,7 @@ async function getAccountCount(
   return new Promise<number>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {

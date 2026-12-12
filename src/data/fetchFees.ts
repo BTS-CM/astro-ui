@@ -27,7 +27,7 @@ const main = async () => {
       return;
     }
 
-    const fees = data[0].parameters.current_fees.parameters;
+    const fees = data[0]!.parameters.current_fees.parameters;
 
     writeToFile(fees, chain, "fees");
   }

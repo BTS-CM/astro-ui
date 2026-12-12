@@ -1,28 +1,14 @@
 import React, { useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List, type ListProps } from "react-window";
 import { Separator } from "@/components/ui/separator";
+import type { LegacyListProps } from "@/types/ui";
+import { LegacyList } from "@/components/common/legacyList";
+import type { AssetSummary, MarketSearchAsset } from "@/types/chain";
 
 import AssetFlag from "@/components/common/AssetFlag.tsx";
 import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 import { AllowedMarketsRow, BannedMarketsRow } from "./MarketsRow.tsx";
-
-/** Compressed market-list entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Asset summary entry (`allAssets` content collection). */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  issuer: string;
-  precision?: number;
-}
 
 /** Account balance row handed through to the asset picker. */
 interface AssetBalance {
@@ -39,16 +25,6 @@ interface MarketsRowProps {
   onRemove: (id: string) => void;
 }
 
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps = ListProps<MarketsRowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-
-const ListAny: React.ComponentType<LegacyListProps> =
-  List as unknown as React.ComponentType<LegacyListProps>;
-
 interface MarketFilteringSectionProps {
   allowedMarketsEnabled: boolean;
   setAllowedMarketsEnabled: React.Dispatch<React.SetStateAction<boolean>>;
@@ -61,7 +37,7 @@ interface MarketFilteringSectionProps {
   assets: AssetSummary[];
   marketSearch: MarketSearchAsset[];
   usr?: { chain?: string } | null;
-  balances?: AssetBalance[] | null;
+  balances?: AssetBalance[] | null | undefined;
 }
 
 // @lat: [[ui-components#Asset creation forms]]
@@ -187,7 +163,7 @@ export default function MarketFilteringSection({
             marketSearch={marketSearch}
             type={"backing"}
             chain={usr && usr.chain ? usr.chain : "bitshares"}
-            balances={balances}
+            balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
           />
         ) : null}
       </div>
@@ -195,10 +171,10 @@ export default function MarketFilteringSection({
         allowedMarkets.length ? (
           <div className="rounded-xl border border-border/60 bg-card/40 p-4">
             <div className="w-full h-[300px]">
-              <ListAny
+              <LegacyList<MarketsRowProps>
                 height={300}
                 width="100%"
-                rowComponent={AllowedMarketsRow as LegacyListProps["rowComponent"]}
+                rowComponent={AllowedMarketsRow as NonNullable<LegacyListProps<MarketsRowProps>["rowComponent"]>}
                 rowCount={allowedMarkets.length}
                 rowHeight={90}
                 rowProps={allowedRowProps}
@@ -243,7 +219,7 @@ export default function MarketFilteringSection({
             marketSearch={marketSearch}
             type={"backing"}
             chain={usr && usr.chain ? usr.chain : "bitshares"}
-            balances={balances}
+            balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
           />
         ) : null}
       </div>
@@ -251,10 +227,10 @@ export default function MarketFilteringSection({
         bannedMarkets.length ? (
           <div className="rounded-xl border border-border/60 bg-card/40 p-4">
             <div className="w-full h-[300px]">
-              <ListAny
+              <LegacyList<MarketsRowProps>
                 height={300}
                 width="100%"
-                rowComponent={BannedMarketsRow as LegacyListProps["rowComponent"]}
+                rowComponent={BannedMarketsRow as NonNullable<LegacyListProps<MarketsRowProps>["rowComponent"]>}
                 rowCount={bannedMarkets.length}
                 rowHeight={90}
                 rowProps={bannedRowProps}

@@ -248,7 +248,7 @@ function generateData(
 ): AvatarData {
   let numFromName = name ? hashCode(name) : 0;
   const rng = new RNG(numFromName);
-  const wrapperColor = rng ? randomHexColor(rng) : colors[0];
+  const wrapperColor = rng ? randomHexColor(rng) : colors[0]!;
 
   const preTranslateX = rng.nextUnit(10, true);
   const wrapperTranslateX =

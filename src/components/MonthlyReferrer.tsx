@@ -42,6 +42,7 @@ import {
 } from "@/config/donations.ts";
 
 import { cn } from "@/lib/utils";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const DONOR_ROW_HEIGHT = 64;
 
@@ -51,7 +52,7 @@ export default function MonthlyReferrer() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const currentNode = useSyncExternalStore(
     $currentNode.subscribe,
@@ -176,7 +177,7 @@ export default function MonthlyReferrer() {
   const topDonor = donors.length ? donors[0] : null;
   const topDonorName =
     topDonor && accounts[topDonor.id]
-      ? accounts[topDonor.id].name
+      ? accounts[topDonor.id]!.name
       : topDonor
       ? topDonor.id
       : null;

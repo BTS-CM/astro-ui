@@ -1,13 +1,9 @@
 import React, { useMemo, useCallback } from "react";
-import type { ComponentType, Dispatch, ReactElement, SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here
-const ListAny = List as ComponentType<
-  ListProps<AuthorityListRowProps> & { height?: number; width?: number | string }
->;
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,23 +31,6 @@ type AuthorityMember = {
 interface AuthorityListRowProps {
   items: AuthorityMember[];
   onRemove: (id: string) => void;
-}
-
-/**
- * react-window v2 row contract. The memoized row components are untyped
- * (`any` props) so they satisfy any prop shape; this cast only narrows the
- * component signature for the `List` prop without touching the runtime
- * component (memo is preserved).
- */
-type AuthorityRowComponent = (
-  props: RowComponentProps<AuthorityListRowProps>
-) => ReactElement | null;
-
-/** Minimal current-user shape this section reads. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain?: string;
 }
 
 interface AuthorityListsSectionProps {
@@ -116,10 +95,10 @@ export default function AuthorityListsSection({
         <div className="grid grid-cols-12 gap-3">
           <span className="col-span-9 rounded-xl border border-border/60 bg-card/40 p-4">
             <div className="w-full h-[300px]">
-              <ListAny
+              <LegacyList<AuthorityListRowProps>
                 height={300}
                 width="100%"
-                rowComponent={WhitelistAuthorityRow as unknown as AuthorityRowComponent}
+                rowComponent={WhitelistAuthorityRow}
                 rowCount={whitelistAuthorities.length}
                 rowHeight={75}
                 rowProps={whitelistRowProps}
@@ -191,10 +170,10 @@ export default function AuthorityListsSection({
         <div className="grid grid-cols-12 gap-3">
           <span className="col-span-9 rounded-xl border border-border/60 bg-card/40 p-4">
             <div className="w-full h-[300px]">
-              <ListAny
+              <LegacyList<AuthorityListRowProps>
                 height={300}
                 width="100%"
-                rowComponent={BlacklistAuthorityRow as unknown as AuthorityRowComponent}
+                rowComponent={BlacklistAuthorityRow}
                 rowCount={blacklistAuthorities.length}
                 rowHeight={75}
                 rowProps={blacklistRowProps}

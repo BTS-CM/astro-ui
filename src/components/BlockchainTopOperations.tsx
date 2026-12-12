@@ -25,6 +25,7 @@ import { $currentUser } from "@/stores/users.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopOperationsStore } from "@/nanoeffects/TopOperations.ts";
 import type { getTopOperations } from "@/nanoeffects/TopOperations.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One aggregated operation type, as returned by [[TopOperations#getTopOperations]]. */
 type TopOperation = Awaited<ReturnType<typeof getTopOperations>>[number];
@@ -106,7 +107,7 @@ function buildDistinctPiePalette(roleHexes: string[], isDark: boolean, count: nu
     if (picked.length >= count) break;
     pushSeparated(normalizePieColor(hex, isDark));
   }
-  const anchorHsl = picked.length ? picked[0].toHsl() : { h: 160, s: 0.7, l: isDark ? 0.62 : 0.5 };
+  const anchorHsl = picked.length ? picked[0]!.toHsl() : { h: 160, s: 0.7, l: isDark ? 0.62 : 0.5 };
   let n = 1;
   while (picked.length < count) {
     pushSeparated(
@@ -176,7 +177,7 @@ export default function BlockchainTopOperations() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const _chain = usr && usr.chain ? usr.chain : "bitshares";
@@ -423,7 +424,7 @@ export default function BlockchainTopOperations() {
                             const fill =
                               entry.key === "other"
                                 ? "hsl(var(--muted-foreground) / 0.55)"
-                                : piePalette[colorIdx++ % piePalette.length];
+                                : piePalette[colorIdx++ % piePalette.length]!;
                             return (
                               <Cell
                                 key={`cell-${entry.key}-${idx}`}

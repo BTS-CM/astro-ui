@@ -72,7 +72,7 @@ export default function PageThemes() {
     pages: THEMABLE_PAGES.filter((p) => (PAGE_SECTIONS[p.slug] || "settings") === section),
   })).filter((g) => g.pages.length > 0);
   const ungrouped = THEMABLE_PAGES.filter(
-    (p) => !PAGE_SECTIONS[p.slug] || !SECTION_ORDER.includes(PAGE_SECTIONS[p.slug])
+    (p) => !PAGE_SECTIONS[p.slug] || !SECTION_ORDER.includes(PAGE_SECTIONS[p.slug]!)
   );
 
   const renderRow = (p: (typeof THEMABLE_PAGES)[number], section: string | null) => {
@@ -80,7 +80,7 @@ export default function PageThemes() {
     const overridden = Boolean(assigned && themes[assigned]);
     const sectionPair = section ? resolveSectionAccent(activeTheme, section) : null;
     const dotHex = overridden
-      ? themes[assigned].seed?.hex || "#808080"
+      ? themes[assigned]!.seed?.hex || "#808080"
       : sectionPair
       ? sectionPair.primary
       : "#808080";

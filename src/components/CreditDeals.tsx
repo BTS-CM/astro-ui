@@ -5,23 +5,18 @@ import React, {
   useMemo,
   memo,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { UseFormReturn } from "react-hook-form";
-import type { ChainObject, CreditDeal } from "@/types/chain";
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type {
+  AssetSummary,
+  ChainObject,
+  CreditDeal,
+  FeeScheduleEntry,
+  PoolSummary,
+} from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { useForm, Controller } from "react-hook-form";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
@@ -100,6 +95,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Credit deal with the fields the node returns beyond the shared shape. */
 interface CreditDealEntry extends CreditDeal {
@@ -107,33 +103,10 @@ interface CreditDealEntry extends CreditDeal {
   auto_repay?: number;
 }
 
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  [key: string]: unknown;
-}
-
-/** Liquidity pool summary from the `pools` content collection. */
-interface PoolSummary {
-  id: string;
-  asset_a_symbol: string;
-  asset_b_symbol: string;
-  [key: string]: unknown;
-}
-
 /** Account balance row. */
 interface BalanceEntry {
   asset_id: string;
   amount: string | number;
-  [key: string]: unknown;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data?: { fee?: number; [key: string]: unknown } | null;
   [key: string]: unknown;
 }
 
@@ -158,8 +131,6 @@ interface CreditDealForm {
   repayAmount?: string;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-
 interface DealControlsProps {
   deals: CreditDealEntry[];
   assets: AssetSummary[];
@@ -177,7 +148,7 @@ interface CreditDealsCommonRowProps {
   res: CreditDealEntry;
   type: "borrower" | "lender";
   assets: AssetSummary[];
-  usrBalances?: BalanceEntry[] | null;
+  usrBalances?: BalanceEntry[] | null | undefined;
   fee: number;
   t: TFunction;
   usr: CurrentUser;
@@ -187,10 +158,10 @@ interface CreditDealsCommonRowProps {
 }
 
 interface CreditDealsPartyRowProps {
-  borrowerDeals?: CreditDealEntry[];
-  lenderDeals?: CreditDealEntry[];
+  borrowerDeals?: CreditDealEntry[] | undefined;
+  lenderDeals?: CreditDealEntry[] | undefined;
   assets: AssetSummary[];
-  usrBalances?: BalanceEntry[] | null;
+  usrBalances?: BalanceEntry[] | null | undefined;
   fee: number;
   t: TFunction;
   usr: CurrentUser;
@@ -478,7 +449,7 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
   const currentTime = new Date();
   const diffInMilliseconds = latestRepayTime.getTime() - currentTime.getTime();
   // Pre-existing quirk: `toFixed` yields a string, compared/coerced as a number.
-  const diffInHours = (diffInMilliseconds / (1000 * 60 * 60)).toFixed(2) as unknown as number;
+  const diffInHours = (diffInMilliseconds / (1000 * 60 * 60)).toFixed(2) as string & number;
   let remainingTime = "";
   if (diffInHours < 24) {
     remainingTime = ` ${diffInHours} hours`;
@@ -508,7 +479,7 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
       return (parseFloat(finalRepayAmount as string) + parseFloat(loanFee as string)).toFixed(debtAsset.precision);
     }
     return 0;
-  }, [finalRepayAmount, loanFee, debtAsset]) as unknown as number;
+  }, [finalRepayAmount, loanFee, debtAsset]) as string & number;
   const debtAssetBalance = useMemo(() => {
     if (usrBalances && usrBalances.length && debtAsset) {
       const foundBalance = usrBalances.find((x) => x.asset_id === debtAsset.id);
@@ -532,7 +503,7 @@ const CreditDealsCommonRow = memo(function CreditDealsCommonRow({ style, res, ty
     } else if (debouncedInputValue as number < minAmount) {
       setFinalRepayAmount(minAmount);
       setInputValue(minAmount);
-    } else if (debouncedInputValue.toString().split(".").length > 1 && debouncedInputValue.toString().split(".")[1].length > debtAsset.precision) {
+    } else if (debouncedInputValue.toString().split(".").length > 1 && debouncedInputValue.toString().split(".")[1]!.length > debtAsset.precision) {
       const fixedValue = parseFloat(debouncedInputValue as string).toFixed(debtAsset.precision);
       setFinalRepayAmount(fixedValue);
       setInputValue(fixedValue);
@@ -767,7 +738,7 @@ const CreditDealsSummarySection = memo(function CreditDealsSummarySection({ titl
   return (
     <div className="mt-1">
       <h4 className="px-2 pb-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground/70">{title}</h4>
-      <ListAny
+      <LegacyList
         rowComponent={CreditDealsSummaryRow}
         rowCount={rows.length}
         rowHeight={46}
@@ -793,7 +764,7 @@ export default function CreditDeals(properties: CreditDealsProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const { _assetsBTS, _assetsTEST, _globalParamsBTS, _globalParamsTEST, _poolsBTS, _poolsTEST } =
@@ -893,7 +864,7 @@ export default function CreditDeals(properties: CreditDealsProps) {
             const filteredData = data.filter((balance) =>
               assets.find((x) => x.id === balance.asset_id)
             );
-            setUsrBalances(filteredData as unknown as BalanceEntry[]);
+            setUsrBalances(filteredData as BalanceEntry[]);
           }
         });
       }
@@ -1209,7 +1180,7 @@ export default function CreditDeals(properties: CreditDealsProps) {
                   {visibleBorrowerDeals && visibleBorrowerDeals.length ? (
                     <>
                       <div className="hidden md:block w-full h-[500px]">
-                        <ListAny
+                        <LegacyList
                           rowComponent={CreditDealsBorrowerRow}
                           rowCount={visibleBorrowerDeals.length}
                           rowHeight={180}
@@ -1219,7 +1190,7 @@ export default function CreditDeals(properties: CreditDealsProps) {
                         />
                       </div>
                       <div className="block md:hidden w-full h-[500px]">
-                        <ListAny
+                        <LegacyList
                           rowComponent={CreditDealsBorrowerRow}
                           rowCount={visibleBorrowerDeals.length}
                           rowHeight={235}
@@ -1285,7 +1256,7 @@ export default function CreditDeals(properties: CreditDealsProps) {
                   {visibleLenderDeals && visibleLenderDeals.length ? (
                     <>
                       <div className="hidden md:block w-full h-[500px]">
-                        <ListAny
+                        <LegacyList
                           rowComponent={CreditDealsOwnerRow}
                           rowCount={visibleLenderDeals.length}
                           rowHeight={200}
@@ -1295,7 +1266,7 @@ export default function CreditDeals(properties: CreditDealsProps) {
                         />
                       </div>
                       <div className="block md:hidden w-full h-[500px]">
-                        <ListAny
+                        <LegacyList
                           rowComponent={CreditDealsOwnerRow}
                           rowCount={visibleLenderDeals.length}
                           rowHeight={250}

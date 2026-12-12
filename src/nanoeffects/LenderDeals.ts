@@ -1,10 +1,9 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type { CreditDeal } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 const MAXIMUM_DEALS = 1000;
 const BTS_LIMIT = 50;
@@ -23,7 +22,7 @@ function fetchLenderDeals(
   return new Promise<CreditDeal[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey]!.nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -71,10 +70,10 @@ function fetchLenderDeals(
         try {
           // The DB API treats the start id as inclusive, so start one higher
           // than the last fetched id to avoid duplicating the boundary row.
-          let startId = lenderDeals[lenderDeals.length - 1].id;
+          let startId = lenderDeals[lenderDeals.length - 1]!.id;
           try {
             const parts = startId.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               startId = parts.join(".");

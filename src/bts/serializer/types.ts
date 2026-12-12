@@ -143,7 +143,7 @@ Types.uint8 = {
       return 0;
     }
     v.require_range(0, 0xff, object, `uint8 ${object}`);
-    return parseInt(object as unknown as string);
+    return parseInt(object as string & number);
   },
 };
 
@@ -165,7 +165,7 @@ Types.uint16 = {
       return 0;
     }
     v.require_range(0, 0xffff, object, `uint16 ${object}`);
-    return parseInt(object as unknown as string);
+    return parseInt(object as string & number);
   },
 };
 
@@ -187,7 +187,7 @@ Types.uint32 = {
       return 0;
     }
     v.require_range(0, 0xffffffff, object, `uint32 ${object}`);
-    return parseInt(object as unknown as string);
+    return parseInt(object as string & number);
   },
 };
 
@@ -212,7 +212,7 @@ Types.varint32 = {
       return 0;
     }
     v.require_range(MIN_SIGNED_32, MAX_SIGNED_32, object, `uint32 ${object}`);
-    return parseInt(object as unknown as string);
+    return parseInt(object as string & number);
   },
 };
 
@@ -407,7 +407,7 @@ Types.array = function <T>(st_operation: Serializer<T>) {
       object = sortOperation(object, st_operation);
       b.writeVarint32(object.length);
       for (var i = 0, o; i < object.length; i++) {
-        o = object[i];
+        o = object[i]!;
         st_operation.appendByteBuffer(b, o);
       }
     },
@@ -416,7 +416,7 @@ Types.array = function <T>(st_operation: Serializer<T>) {
       object = sortOperation(object, st_operation);
       var result: T[] = [];
       for (var i = 0, o; i < object.length; i++) {
-        o = object[i];
+        o = object[i]!;
         result.push(st_operation.fromObject(o));
       }
       return result;
@@ -430,7 +430,7 @@ Types.array = function <T>(st_operation: Serializer<T>) {
 
       var result: unknown[] = [];
       for (var i = 0, o; i < object.length; i++) {
-        o = object[i];
+        o = object[i]!;
         result.push(st_operation.toObject(o, debug));
       }
       return result;
@@ -470,7 +470,7 @@ Types.time_point_sec = {
 
     if ((object as Date).getTime) return (object as Date).toISOString().split(".")[0];
 
-    var int = parseInt(object as unknown as string);
+    var int = parseInt(object as string & (number | Date));
     v.require_range(0, 0xffffffff, int, `uint32 ${object}`);
     return new Date(int * 1000).toISOString().split(".")[0];
   },
@@ -481,7 +481,7 @@ Types.set = function <T>(st_operation: Serializer<T>) {
     validate(array: T[]): T[] {
       var dup_map: Record<string, true> = {};
       for (var i = 0, o; i < array.length; i++) {
-        o = array[i];
+        o = array[i]!;
         var ref;
         if (((ref = typeof o), ["string", "number"].indexOf(ref) >= 0)) {
           if (dup_map[o as string] !== undefined) {
@@ -516,7 +516,7 @@ Types.set = function <T>(st_operation: Serializer<T>) {
       b.writeVarint32(object.length);
       var iterable = this.validate(object);
       for (var i = 0, o; i < iterable.length; i++) {
-        o = iterable[i];
+        o = iterable[i]!;
         st_operation.appendByteBuffer(b, o);
       }
       return;
@@ -529,7 +529,7 @@ Types.set = function <T>(st_operation: Serializer<T>) {
         (() => {
           var result: T[] = [];
           for (var i = 0, o; i < object.length; i++) {
-            o = object[i];
+            o = object[i]!;
             result.push(st_operation.fromObject(o));
           }
           return result;
@@ -547,7 +547,7 @@ Types.set = function <T>(st_operation: Serializer<T>) {
         (() => {
           var result: unknown[] = [];
           for (var i = 0, o; i < object.length; i++) {
-            o = object[i];
+            o = object[i]!;
             result.push(st_operation.toObject(o, debug));
           }
           return result;
@@ -575,7 +575,7 @@ Types.fixed_array = function <T>(count: number, st_operation: Serializer<T>) {
         object = sortOperation(object, st_operation);
       }
       for (i = j = 0, ref = count; j < ref; i = j += 1) {
-        st_operation.appendByteBuffer(b, object[i]);
+        st_operation.appendByteBuffer(b, object[i]!);
       }
     },
     fromObject: function (object: T[]) {
@@ -626,7 +626,7 @@ var id_type = function (reserved_spaces: number, object_type: string) {
     appendByteBuffer(b: ByteBuffer, object: string | number) {
       v.required(object);
       if ((object as { resolve?: unknown }).resolve !== undefined) {
-        object = (object as unknown as { resolve: string | number }).resolve;
+        object = (object as { resolve: string | number } & (string | number)).resolve;
       }
       // convert 1.2.n into just n
       if (/^[0-9]+\.[0-9]+\.[0-9]+$/.test(object as string)) {
@@ -638,7 +638,7 @@ var id_type = function (reserved_spaces: number, object_type: string) {
     fromObject(object: string | number) {
       v.required(object);
       if ((object as { resolve?: unknown }).resolve !== undefined) {
-        object = (object as unknown as { resolve: string | number }).resolve;
+        object = (object as { resolve: string | number } & (string | number)).resolve;
       }
       if (v.is_digits(object)) {
         return v.to_number(object);
@@ -652,7 +652,7 @@ var id_type = function (reserved_spaces: number, object_type: string) {
       }
       v.required(object);
       if ((object as { resolve?: unknown }).resolve !== undefined) {
-        object = (object as unknown as { resolve: string | number }).resolve;
+        object = (object as { resolve: string | number } & (string | number | undefined)).resolve;
       }
       if (/^[0-9]+\.[0-9]+\.[0-9]+$/.test(object as string)) {
         object = v.get_instance(reserved_spaces, object_type, object as string);
@@ -665,7 +665,7 @@ var id_type = function (reserved_spaces: number, object_type: string) {
 
 Types.protocol_id_type = function (name: string) {
   v.required(name, "name");
-  return id_type(ChainTypes.reserved_spaces.protocol_ids, name);
+  return id_type(ChainTypes.reserved_spaces.protocol_ids!, name);
 };
 
 Types.object_id_type = {
@@ -675,7 +675,7 @@ Types.object_id_type = {
   appendByteBuffer(b: ByteBuffer, object: ObjectId | string) {
     v.required(object);
     if ((object as { resolve?: unknown }).resolve !== undefined) {
-      object = (object as unknown as { resolve: string }).resolve;
+      object = (object as { resolve: string } & string).resolve;
     }
     object = ObjectId.fromString(object);
     object.appendByteBuffer(b);
@@ -684,7 +684,7 @@ Types.object_id_type = {
   fromObject(object: ObjectId | string) {
     v.required(object);
     if ((object as { resolve?: unknown }).resolve !== undefined) {
-      object = (object as unknown as { resolve: string }).resolve;
+      object = (object as { resolve: string } & string).resolve;
     }
     return ObjectId.fromString(object);
   },
@@ -694,7 +694,7 @@ Types.object_id_type = {
     }
     v.required(object);
     if ((object as { resolve?: unknown }).resolve !== undefined) {
-      object = (object as unknown as { resolve: string }).resolve;
+      object = (object as { resolve: string } & (string | undefined)).resolve;
     }
     object = ObjectId.fromString(object!);
     return object.toString();
@@ -727,7 +727,7 @@ Types.vote_id = {
       return object;
     }
     v.require_test(/^[0-9]+:[0-9]+$/, object, `vote_id format ${object}`);
-    var [type, id] = object.split(":");
+    var [type, id] = object.split(":") as [string, string];
     v.require_range(0, 0xff, type, `vote type ${object}`);
     v.require_range(0, 0xffffff, id, `vote id ${object}`);
     return { type, id };
@@ -815,7 +815,7 @@ Types.extension = function (fields_def: FieldDefinition[]) {
         if (index >= fields_def.length) {
           throw new Error("index out of range");
         }
-        let operation = fields_def[index];
+        let operation = fields_def[index]!;
         o[operation.name] = operation.type.fromByteBuffer(b);
         count--;
       }
@@ -888,7 +888,7 @@ Types.static_variant = function (_st_operations?: Serializer[]) {
     st_operations: _st_operations as Serializer[],
     fromByteBuffer(b: ByteBuffer): [number, unknown] {
       var type_id = b.readVarint32();
-      var st_operation = this.st_operations[type_id];
+      var st_operation = this.st_operations[type_id]!;
       /*
       if (HEX_DUMP) {
         console.error(`static_variant id 0x${type_id.toString(16)} (${type_id})`);
@@ -900,7 +900,7 @@ Types.static_variant = function (_st_operations?: Serializer[]) {
     appendByteBuffer(b: ByteBuffer, object: [number, unknown]) {
       v.required(object);
       var type_id = object[0];
-      var st_operation = this.st_operations[type_id];
+      var st_operation = this.st_operations[type_id]!;
       v.required(st_operation, `operation ${type_id}`);
       b.writeVarint32(type_id);
       st_operation.appendByteBuffer(b, object[1]);
@@ -909,17 +909,17 @@ Types.static_variant = function (_st_operations?: Serializer[]) {
     fromObject(object: [number, unknown]): [number, unknown] {
       v.required(object);
       var type_id = object[0];
-      var st_operation = this.st_operations[type_id];
+      var st_operation = this.st_operations[type_id]!;
       v.required(st_operation, `operation ${type_id}`);
       return [type_id, st_operation.fromObject(object[1])];
     },
     toObject(object?: [number, unknown], debug: DebugOptions = {}) {
       if (debug.use_default && object === undefined) {
-        return [0, this.st_operations[0].toObject(undefined, debug)];
+        return [0, this.st_operations[0]!.toObject(undefined, debug)];
       }
       v.required(object);
       var type_id = object![0];
-      var st_operation = this.st_operations[type_id];
+      var st_operation = this.st_operations[type_id]!;
       v.required(st_operation, `operation ${type_id}`);
       return [type_id, st_operation.toObject(object![1], debug)];
     },
@@ -934,16 +934,16 @@ Types.map = function <K, V>(key_st_operation: Serializer<K>, value_st_operation:
       }
       var dup_map: Record<string, true> = {};
       for (var i = 0, o; i < array.length; i++) {
-        o = array[i];
+        o = array[i]!;
         var ref;
         if (!(o.length === 2)) {
           throw new Error("expecting two elements");
         }
         if (((ref = typeof o[0]), ["number", "string"].indexOf(ref) >= 0)) {
-          if (dup_map[o[0] as unknown as string] !== undefined) {
+          if (dup_map[o[0] as string] !== undefined) {
             throw new Error("duplicate (map)");
           }
-          dup_map[o[0] as unknown as string] = true;
+          dup_map[o[0] as string] = true;
         }
       }
       return sortOperation(array, key_st_operation);
@@ -962,7 +962,7 @@ Types.map = function <K, V>(key_st_operation: Serializer<K>, value_st_operation:
       this.validate(object);
       b.writeVarint32(object.length);
       for (var i = 0, o; i < object.length; i++) {
-        o = object[i];
+        o = object[i]!;
         key_st_operation.appendByteBuffer(b, o[0]);
         value_st_operation.appendByteBuffer(b, o[1]);
       }
@@ -972,7 +972,7 @@ Types.map = function <K, V>(key_st_operation: Serializer<K>, value_st_operation:
       v.required(object);
       var result: [K, V][] = [];
       for (var i = 0, o; i < object.length; i++) {
-        o = object[i];
+        o = object[i]!;
         result.push([key_st_operation.fromObject(o[0]), value_st_operation.fromObject(o[1])]);
       }
       return this.validate(result);
@@ -990,7 +990,7 @@ Types.map = function <K, V>(key_st_operation: Serializer<K>, value_st_operation:
       object = this.validate(object as [K, V][]);
       var result: unknown[] = [];
       for (var i = 0, o; i < object.length; i++) {
-        o = object[i];
+        o = object[i]!;
         result.push([
           key_st_operation.toObject(o[0], debug),
           value_st_operation.toObject(o[1], debug),
@@ -1004,7 +1004,7 @@ Types.map = function <K, V>(key_st_operation: Serializer<K>, value_st_operation:
 Types.public_key = {
   toPublic(object: PublicKey | string | null | undefined): PublicKey | string | null | undefined {
     if ((object as { resolve?: unknown }).resolve !== undefined) {
-      object = (object as unknown as { resolve: string }).resolve;
+      object = (object as { resolve: string } & (string | null | undefined)).resolve;
     }
     return object == null ? object : (object as PublicKey).Q ? object : PublicKey.fromStringOrThrow(object as string);
   },

@@ -55,7 +55,7 @@ const [createAssetFromSymbolStore] = nanoquery({
 
     const node = args[2]
       ? (args[2] as string)
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -129,7 +129,7 @@ const [createPoolAssetStore] = nanoquery({
 
     const node = args[4]
       ? (args[4] as string)
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -217,11 +217,11 @@ const [createPoolAssetStore] = nanoquery({
       foundPoolDetails: retrievedData[4],
     };
     if (assetA.bitasset_data_id) {
-      poolResult["bitassetA"] = retrievedData[5];
+      poolResult["bitassetA"] = retrievedData[5]!;
     }
     if (assetB.bitasset_data_id) {
       const index = assetA.bitasset_data_id ? 6 : 5;
-      poolResult["bitassetB"] = retrievedData[index];
+      poolResult["bitassetB"] = retrievedData[index]!;
     }
     return poolResult;
   },

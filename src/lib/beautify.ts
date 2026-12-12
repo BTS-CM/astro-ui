@@ -141,7 +141,7 @@ function getFlagBooleans(mask: number | "all", isBitAsset = false): Record<strin
         if (!isBitAsset && uia_permission_mask.indexOf(flag) === -1) {
             delete booleans[flag];
         } else {
-            if (mask & permission_flags[flag]) {
+            if (mask & permission_flags[flag]!) {
                 booleans[flag] = true;
             }
         }
@@ -266,7 +266,7 @@ export default async function beautify(
                         price:
                             sell.precision > 0
                                 ? price.toPrecision(sell.precision)
-                                : parseInt(price as unknown as string),
+                                : parseInt(price as number & string),
                         sellSymbol: sell.symbol,
                         buySymbol: buy.symbol,
                     },

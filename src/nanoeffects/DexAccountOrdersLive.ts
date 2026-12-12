@@ -113,7 +113,7 @@ async function subscribeAccountLimitOrdersDirect(
       const pollOrders = async () => {
         if (cancelledPoll) return;
         if (shouldSkipBackgroundWork()) return;
-        const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
+        const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
         let api: ChainApi | null = null;
         try {
           api = await Apis.instance(node, true, 4000, { enableDatabase: true }, () => {});

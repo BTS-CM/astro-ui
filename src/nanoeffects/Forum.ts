@@ -127,7 +127,7 @@ async function scanForumCatalog(
       if (res.length < FORUM_STORAGE_PAGE_LIMIT) {
         break;
       }
-      startId = res[res.length - 1].id;
+      startId = res[res.length - 1]!.id;
       pages += 1;
       if (pages >= maxPages) {
         break;
@@ -304,7 +304,7 @@ export async function findForumTopic(
       if ((!preferCatalog && matches.length > 0) || res.length < FORUM_STORAGE_PAGE_LIMIT) {
         break;
       }
-      startId = res[res.length - 1].id;
+      startId = res[res.length - 1]!.id;
       pages += 1;
       if (pages >= maxPages) {
         break;
@@ -318,7 +318,7 @@ export async function findForumTopic(
         (m) => forumTopicCatalog(m.account, m.key) === preferCatalog
       ) ?? null;
   } else {
-    found = matches.length > 0 ? matches[0] : null;
+    found = matches.length > 0 ? matches[0]! : null;
   }
   if (!found || !(found as RawEntry).id || !isThreadKey((found as RawEntry).key)) {
     return null;

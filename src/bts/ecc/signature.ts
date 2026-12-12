@@ -127,7 +127,7 @@ class Signature {
   toByteBuffer(): ByteBuffer {
     var b;
     b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
-    (this as unknown as { appendByteBuffer(b: ByteBuffer): void }).appendByteBuffer(b);
+    (this as { appendByteBuffer?: (b: ByteBuffer) => void }).appendByteBuffer!(b);
     return b.copy(0, b.offset);
   }
 

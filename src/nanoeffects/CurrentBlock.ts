@@ -1,14 +1,13 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type {
   DynamicGlobalProperties,
   ObjectId,
   Timestamp,
 } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 /** `signed_block` as returned by `get_block`. */
 export interface SignedBlock {
@@ -38,7 +37,7 @@ async function getCurrentBlock(
   return new Promise<CurrentBlockResult>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {

@@ -98,10 +98,10 @@ function sinePath(baselineY: number, amplitude: number, period: number, phase: n
     points.push({ x, y, slope });
   }
 
-  let path = `M ${points[0].x.toFixed(2)} ${points[0].y.toFixed(2)}`;
+  let path = `M ${points[0]!.x.toFixed(2)} ${points[0]!.y.toFixed(2)}`;
   for (let i = 1; i < points.length; i++) {
-    const p0 = points[i - 1];
-    const p1 = points[i];
+    const p0 = points[i - 1]!;
+    const p1 = points[i]!;
     const dx = p1.x - p0.x;
     const handleLen = dx / 3;
     const c1x = p0.x + handleLen;

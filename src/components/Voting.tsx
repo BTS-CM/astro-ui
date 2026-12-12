@@ -7,15 +7,10 @@ import React, {
   memo,
 } from "react";
 import type { Dispatch, ReactElement, SetStateAction } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { FetcherValue } from "@nanostores/query";
 import type { AccountOptions, ChainObject } from "@/types/chain";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here: the old
-// v1 `height`/`width` props are no longer part of `ListProps`.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
+import { LegacyList } from "@/components/common/legacyList";
 
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
@@ -90,14 +85,6 @@ interface BudgetConsumer {
   total_votes_for: number;
 }
 
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
-}
-
 /** Persisted `$blockList` value. */
 interface StoredBlocklist {
   users: string[];
@@ -159,6 +146,7 @@ import { Toggle } from "@/components/ui/toggle";
 import { Avatar } from "@/components/Avatar.tsx";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 
@@ -171,11 +159,12 @@ import {
 import { humanReadableFloat, debounce } from "@/lib/common";
 import ExternalLink from "./common/ExternalLink.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Governance components]]
 function formatDate(dateStr: string | undefined): string {
   if (!dateStr) return "";
-  const datePart = dateStr.includes("T") ? dateStr.split("T")[0] : dateStr;
+  const datePart = dateStr.includes("T") ? dateStr.split("T")[0]! : dateStr;
   const parts = datePart.split("-");
   if (parts.length !== 3) return dateStr;
   const [y, m, d] = parts;
@@ -249,7 +238,7 @@ const WitnessRow = memo(function WitnessRow({
                     setWitnessVotes((prev) => [...prev, witness.vote_id as string]);
                   }
                 }}
-                value={isToggled as unknown as string}
+                value={isToggled as boolean & string}
               >
                 {isToggled ? <Check className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" /> : <X className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />}
               </Toggle>
@@ -328,7 +317,7 @@ const CommitteeRow = memo(function CommitteeRow({
                     setCommitteeVotes((prev) => [...prev, member.vote_id as string]);
                   }
                 }}
-                value={isToggled as unknown as string}
+                value={isToggled as boolean & string}
               >
                 {isToggled ? <Check className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" /> : <X className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />}
               </Toggle>
@@ -409,7 +398,7 @@ const WorkerRow = memo(function WorkerRow({
                     setWorkerVotes((prev) => [...prev, worker.vote_for]);
                   }
                 }}
-                value={isToggled as unknown as string}
+                value={isToggled as boolean & string}
               >
                 {isToggled ? <Check className="h-4 w-4 text-[hsl(var(--accent-success-fg))]" /> : <X className="h-4 w-4 text-[hsl(var(--accent-danger-fg))]" />}
               </Toggle>
@@ -431,13 +420,13 @@ export default function Witnesses(properties: VotingProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser,
+    () => getServerSnapshot<CurrentUser>(),
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as StoredBlocklist,
+    () => getServerSnapshot<StoredBlocklist>(),
   );
 
   const _chain = useMemo(() => {
@@ -481,10 +470,10 @@ export default function Witnesses(properties: VotingProps) {
 
         globalParamsStore.subscribe(({ data, error, loading: gpLoading }: FetcherValue<unknown>) => {
           if (data && !error && !gpLoading && (data as ChainObject[]).length === 2) {
-            setActiveWitnessIds((data as ChainObject[])[0].active_witnesses as string[]);
-            setActiveCommitteeMembers((data as ChainObject[])[0].active_committee_members as string[]);
-            setGlobalParameters((data as ChainObject[])[0].parameters as Record<string, unknown>);
-            setDynamicGlobalParameters((data as ChainObject[])[1]);
+            setActiveWitnessIds((data as ChainObject[])[0]!.active_witnesses as string[]);
+            setActiveCommitteeMembers((data as ChainObject[])[0]!.active_committee_members as string[]);
+            setGlobalParameters((data as ChainObject[])[0]!.parameters as Record<string, unknown>);
+            setDynamicGlobalParameters((data as ChainObject[])[1]!);
           } else if (error) {
             console.error("Error fetching global parameters:", error);
           }
@@ -795,7 +784,7 @@ export default function Witnesses(properties: VotingProps) {
     });
 
     for (let i = 0; i < sortedProposals.length; i++) {
-      const wp = sortedProposals[i];
+      const wp = sortedProposals[i]!;
       let processedPay = wp.readablePay;
       if (_consumedBudget >= dailyBudget) {
         break; // Stop if budget is exhausted
@@ -920,7 +909,7 @@ export default function Witnesses(properties: VotingProps) {
       5,
     );
     for (let i = budgetConsumers.length - 1; i >= 0; i--) {
-      const bc = budgetConsumers[i];
+      const bc = budgetConsumers[i]!;
       const bcPay = bc.daily_pay;
       remainingBudget += bcPay;
       totalVotesNeeded = bc.total_votes_for + 1; // +1 to surpass
@@ -1049,10 +1038,10 @@ export default function Witnesses(properties: VotingProps) {
               </div>
               <div className="w-full h-[500px]">
                 {sortedWitnesses && sortedWitnesses.length && checkedVotes ? (
-                  <ListAny<WitnessRowProps>
+                  <LegacyList<WitnessRowProps>
                     height={500}
                     width="100%"
-                    rowComponent={WitnessRow as unknown as RowComponent<WitnessRowProps>}
+                    rowComponent={WitnessRow as RowComponent<WitnessRowProps>}
                     rowCount={sortedWitnesses.length}
                     rowHeight={75}
                     rowProps={witnessRowProps}
@@ -1090,10 +1079,10 @@ export default function Witnesses(properties: VotingProps) {
               </div>
               <div className="w-full h-[500px]">
                 {sortedWitnesses && sortedWitnesses.length && checkedVotes ? (
-                  <ListAny<CommitteeRowProps>
+                  <LegacyList<CommitteeRowProps>
                     height={500}
                     width="100%"
-                    rowComponent={CommitteeRow as unknown as RowComponent<CommitteeRowProps>}
+                    rowComponent={CommitteeRow as RowComponent<CommitteeRowProps>}
                     rowCount={sortedMembers.length}
                     rowHeight={75}
                     rowProps={committeeRowProps}
@@ -1149,10 +1138,10 @@ export default function Witnesses(properties: VotingProps) {
               </div>
               <div className="w-full h-[500px]">
                 {sortedWorkers && sortedWorkers.length && checkedVotes ? (
-                  <ListAny<WorkerRowProps>
+                  <LegacyList<WorkerRowProps>
                     height={500}
                     width="100%"
-                    rowComponent={WorkerRow as unknown as RowComponent<WorkerRowProps>}
+                    rowComponent={WorkerRow as RowComponent<WorkerRowProps>}
                     rowCount={sortedWorkers.length}
                     rowHeight={75}
                     rowProps={workerRowProps}

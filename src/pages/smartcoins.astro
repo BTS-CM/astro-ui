@@ -104,8 +104,8 @@ const testSnapshot = trimSnapshot(testBitassets, testBorrowAssets, testAssetIssu
 			client:only="react"
 			_bitassetsBTS={btsSnapshot.bitassets}
 			_bitassetsTEST={testSnapshot.bitassets}
-			_assetsBTS={btsSnapshot.assets as unknown as ComponentProps<typeof Smartcoins>["_assetsBTS"]}
-			_assetsTEST={testSnapshot.assets as unknown as ComponentProps<typeof Smartcoins>["_assetsTEST"]}
+			_assetsBTS={btsSnapshot.assets as unknown as NonNullable<ComponentProps<typeof Smartcoins>["_assetsBTS"]>}
+			_assetsTEST={testSnapshot.assets as unknown as NonNullable<ComponentProps<typeof Smartcoins>["_assetsTEST"]>}
 			_issuersBTS={btsSnapshot.issuers}
 			_issuersTEST={testSnapshot.issuers}
 		/>

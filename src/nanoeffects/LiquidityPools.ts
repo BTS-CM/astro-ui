@@ -19,7 +19,7 @@ function fetchLiquidityPools(
   return new Promise<LiquidityPool[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -67,10 +67,10 @@ function fetchLiquidityPools(
         try {
           // Compute a start id that is one higher than the last fetched id's numeric suffix.
           // The DB API treats the start id as inclusive, so passing the last id returns it again.
-          let startId = pools[pools.length - 1].id;
+          let startId = pools[pools.length - 1]!.id;
           try {
             const parts = startId.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               startId = parts.join(".");
@@ -120,7 +120,7 @@ function fetchLPTradingVolume(
   return new Promise<Record<string, Ticker | 0>>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -143,7 +143,7 @@ function fetchLPTradingVolume(
     try {
       results = await Promise.all(
         pools.map(async (pool) => {
-          const _poolID = pool.split("_")[0];
+          const _poolID = pool.split("_")[0]!;
           const _base = pool.split("_")[1];
           const _quote = pool.split("_")[2];
 

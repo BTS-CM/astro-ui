@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNode } from "@/stores/node.ts";
 import {
   $favouriteUsers,
@@ -49,6 +50,7 @@ import {
   fetchTransactionByHash,
 } from "@/nanoeffects/Explorer.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Props for the raw-JSON result dialog. */
 interface JSONDialogProps {
@@ -59,8 +61,6 @@ interface JSONDialogProps {
   jsonData: unknown;
   favControl?: React.ReactNode;
 }
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Blockchain overview components]]
 function JSONDialog({ open, onOpenChange, title, subtitle, jsonData, favControl }: JSONDialogProps) {
@@ -153,7 +153,7 @@ export default function Explorer() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNode = useStore($currentNode);
   const favUsers = useStore($favouriteUsers);

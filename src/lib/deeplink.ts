@@ -78,7 +78,7 @@ async function generateTotpDeepLink(
       return reject(new Error("TOTP code is required"));
     }
     const _node =
-      nodeURL && nodeURL.length ? nodeURL : chains[chain].nodeList[0].url;
+      nodeURL && nodeURL.length ? nodeURL : chains[chain]!.nodeList[0]!.url;
 
     try {
       await Apis.instance(
@@ -107,11 +107,11 @@ async function generateTotpDeepLink(
         includesMemos = true;
         // keep mutated copy for the builder; also update original reference
         // to stay consistent with generateDeepLink side-effects
-        operations[i].memo!.message = opCopy.memo.message;
+        operations[i]!.memo!.message = opCopy.memo.message;
       }
       const payload = opCopy.memo ? opCopy : operations[i];
       tr.add_type_operation(
-        opTypes[i],
+        opTypes[i]!,
         payload as Parameters<TransactionBuilder["add_type_operation"]>[1]
       );
     }
@@ -198,7 +198,7 @@ async function generateDeepLink(
 ): Promise<string> {
   return new Promise<string>(async (resolve, reject) => {
     const _node =
-      nodeURL && nodeURL.length ? nodeURL : chains[chain].nodeList[0].url;
+      nodeURL && nodeURL.length ? nodeURL : chains[chain]!.nodeList[0]!.url;
 
     try {
       await Apis.instance(
@@ -217,11 +217,11 @@ async function generateDeepLink(
     const tr = new TransactionBuilder();
     for (let i = 0; i < operations.length; i++) {
       // Convert the memo message to bytes
-      if (operations[i].memo && operations[i].memo!.message) {
+      if (operations[i]!.memo && operations[i]!.memo!.message) {
         let encodedMessage;
         try {
           encodedMessage = Buffer.from(
-            operations[i].memo!.message as string,
+            operations[i]!.memo!.message as string,
             "utf-8"
           );
         } catch (error) {
@@ -229,10 +229,10 @@ async function generateDeepLink(
           return reject(error);
         }
         includesMemos = true;
-        operations[i].memo!.message = encodedMessage;
+        operations[i]!.memo!.message = encodedMessage;
       }
       tr.add_type_operation(
-        opTypes[i],
+        opTypes[i]!,
         operations[i] as Parameters<TransactionBuilder["add_type_operation"]>[1]
       );
     }

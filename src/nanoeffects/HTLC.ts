@@ -22,7 +22,7 @@ function get_htlc(
   return new Promise<Htlc[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -74,10 +74,10 @@ function get_htlc(
         try {
           // The DB API treats the start id as inclusive, so start one higher
           // than the last fetched id to avoid duplicating the boundary row.
-          let startId = objects[objects.length - 1].id;
+          let startId = objects[objects.length - 1]!.id;
           try {
             const parts = startId.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               startId = parts.join(".");
@@ -187,7 +187,7 @@ const [createHTLCStore] = nanoquery({
 
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {

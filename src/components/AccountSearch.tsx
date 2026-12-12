@@ -1,14 +1,6 @@
 import React, { useState, useEffect, useSyncExternalStore, useMemo, useCallback } from "react";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -33,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $favouriteUsers } from "@/stores/favourites.ts";
@@ -46,6 +39,7 @@ import {
 } from "@/stores/customTheme.ts";
 import type { Account } from "@/types/chain";
 import type { SearchHistoryEntry } from "@/stores/searchHistory.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Account identity handed back to the hosting form. */
 interface ChosenAccount {
@@ -59,7 +53,6 @@ interface ExcludedUser {
   id: string;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type BlockListState = ReturnType<typeof $blockList.get>;
 
 interface AccountSearchProps {
@@ -278,9 +271,7 @@ const AccountSearchFavouriteRow = React.memo(function AccountSearchFavouriteRow(
       />
     </div>
   );
-}) as unknown as (
-  props: RowComponentProps<FavouriteRowProps>
-) => React.ReactElement | null;
+});
 
 interface HistoryRowProps {
   filteredHistory: SearchHistoryEntry[];
@@ -312,9 +303,7 @@ const AccountSearchHistoryRow = React.memo(function AccountSearchHistoryRow({
       />
     </div>
   );
-}) as unknown as (
-  props: RowComponentProps<HistoryRowProps>
-) => React.ReactElement | null;
+});
 
 // @lat: [[ui-components#Account and wallet components]]
 export default function AccountSearch(properties: AccountSearchProps) {
@@ -324,13 +313,13 @@ export default function AccountSearch(properties: AccountSearchProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a store value.
-    () => true as unknown as BlockListState
+    () => getServerSnapshot<BlockListState>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -654,7 +643,7 @@ export default function AccountSearch(properties: AccountSearchProps) {
 
           <div className="w-full h-[340px] rounded-xl">
             {filteredFavourites.length > 0 ? (
-              <ListAny
+              <LegacyList
                 rowComponent={AccountSearchFavouriteRow}
                 rowCount={filteredFavourites.length}
                 rowHeight={80}
@@ -719,7 +708,7 @@ export default function AccountSearch(properties: AccountSearchProps) {
 
           <div className="w-full h-[340px] rounded-xl">
             {filteredHistory.length > 0 ? (
-              <ListAny
+              <LegacyList
                 rowComponent={AccountSearchHistoryRow}
                 rowCount={filteredHistory.length}
                 rowHeight={80}

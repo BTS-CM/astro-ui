@@ -29,10 +29,10 @@ import emitter from "./EmitterInstance";
 const { object_type, impl_object_type } = ChainTypes;
 const emitterInstance = emitter();
 
-const op_history = parseInt(object_type.operation_history as unknown as string, 10);
-const witness_object_type = parseInt(object_type.witness as unknown as string, 10);
-const committee_member_object_type = parseInt(object_type.committee_member as unknown as string, 10);
-const account_object_type = parseInt(object_type.account as unknown as string, 10);
+const op_history = parseInt(object_type.operation_history as number & string, 10);
+const witness_object_type = parseInt(object_type.witness as number & string, 10);
+const committee_member_object_type = parseInt(object_type.committee_member as number & string, 10);
+const account_object_type = parseInt(object_type.account as number & string, 10);
 const witness_prefix = "1." + witness_object_type + ".";
 const committee_prefix = "1." + committee_member_object_type + ".";
 const account_prefix = "1." + account_object_type + ".";
@@ -77,9 +77,9 @@ export interface ChainObject {
 
   // Enriched account fields attached by fetchFullAccount / _updateObject.
   assets?: unknown[];
-  referrer_name?: string;
-  lifetime_referrer_name?: string;
-  registrar_name?: string;
+  referrer_name?: string | undefined;
+  lifetime_referrer_name?: string | undefined;
+  registrar_name?: string | undefined;
   balances?: Record<string, string>;
   orders?: Set<string>;
   call_orders?: Set<string>;
@@ -134,7 +134,7 @@ type FetchMethod = (this: ChainStore, id: string, ...args: unknown[]) => unknown
 // @lat: [[bts-chain#ChainStore]]
 function getObjectType(id: string): string | undefined {
   let [one, twoStr] = id.split(".");
-  const two = parseInt(twoStr, 10);
+  const two = parseInt(twoStr!, 10);
   switch (one) {
     case "0":
       return "unknown";
@@ -372,8 +372,8 @@ class ChainStore {
     let closedCallOrders: string[] = [];
 
     for (let a = 0; a < updated_objects.length; ++a) {
-      for (let i = 0; i < updated_objects[a].length; ++i) {
-        let obj = updated_objects[a][i];
+      for (let i = 0; i < updated_objects[a]!.length; ++i) {
+        let obj = updated_objects[a]![i]!;
         if (ChainValidation.is_object_id(obj)) {
           let old_obj = this.objects_by_id.get(obj);
           const objectType = getObjectType(obj);
@@ -525,11 +525,11 @@ class ChainStore {
     let result: (ChainObject | null | undefined)[] = [];
     let missing: string[] = [];
     for (let i = 0; i < vote_ids.length; ++i) {
-      let obj = this.objects_by_vote_id.get(vote_ids[i]);
+      let obj = this.objects_by_vote_id.get(vote_ids[i]!);
       if (obj) result.push(this.getObject(obj));
       else {
         result.push(null);
-        missing.push(vote_ids[i]);
+        missing.push(vote_ids[i]!);
       }
     }
 
@@ -540,7 +540,7 @@ class ChainStore {
       .exec<ChainObject[]>("lookup_vote_ids", [missing])
       .then((vote_obj_array: ChainObject[]) => {
         for (let i = 0; i < vote_obj_array.length; ++i) {
-          if (vote_obj_array[i]) this._updateObject(vote_obj_array[i]);
+          if (vote_obj_array[i]) this._updateObject(vote_obj_array[i]!);
         }
         this.notifySubscribers();
       })
@@ -615,7 +615,7 @@ class ChainStore {
           let refs = new Set<string>();
           vec_account_id = vec_account_id[0] as string[];
           for (let i = 0; i < vec_account_id.length; ++i) {
-            refs.add(vec_account_id[i]);
+            refs.add(vec_account_id[i]!);
           }
           this.account_ids_by_key.set(key, refs);
           this.notifySubscribers();
@@ -642,7 +642,7 @@ class ChainStore {
         .then((vec_account_id: string[]) => {
           let refs = new Set<string>();
           for (let i = 0; i < vec_account_id.length; ++i) {
-            refs.add(vec_account_id[i]);
+            refs.add(vec_account_id[i]!);
           }
           this.account_ids_by_account.set(account_id, refs);
           this.notifySubscribers();
@@ -667,8 +667,8 @@ class ChainStore {
         .then((balance_objects: ChainObject[]) => {
           let set = new Set<string>();
           for (let i = 0; i < balance_objects.length; ++i) {
-            this._updateObject(balance_objects[i]);
-            set.add(balance_objects[i].id);
+            this._updateObject(balance_objects[i]!);
+            set.add(balance_objects[i]!.id);
           }
           this.balance_objects_by_address.set(address, set);
           this.notifySubscribers();
@@ -708,7 +708,7 @@ class ChainStore {
     if (typeof id !== "string") {
       let result: (ChainObject | null | undefined)[] = [];
       for (let i = 0; i < id.length; ++i)
-        result.push(this.fetchObject(id[i], force, autosubscribe));
+        result.push(this.fetchObject(id[i]!, force, autosubscribe));
       return result;
     }
 
@@ -945,7 +945,7 @@ class ChainStore {
             }
             return;
           }
-          let full_account = results[0][1];
+          let full_account = results[0]![1];
           this.get_full_accounts_subscriptions.set(
             full_account.account.name as string,
             autosubscribe
@@ -1367,7 +1367,7 @@ class ChainStore {
   getEstimatedChainTimeOffset(): number {
     if (this.chain_time_offset.length === 0) return 0;
     const sorted = this.chain_time_offset.slice().sort((a, b) => a - b);
-    return sorted[Math.floor((sorted.length - 1) / 2)];
+    return sorted[Math.floor((sorted.length - 1) / 2)]!;
   }
 
   addProposalData(approvals: string[] | undefined, objectId: string): boolean {
@@ -1409,7 +1409,7 @@ class ChainStore {
       asset_b: "get_liquidity_pools_by_asset_b",
       both: "get_liquidity_pools_by_both_assets",
     };
-    const methodName = METHOD_NAME[assetType];
+    const methodName = METHOD_NAME[assetType]!;
 
     let params: unknown[] = [];
     switch (assetType) {
@@ -1527,7 +1527,7 @@ function FetchChain(
   timeout = 3000,
   subMap: Record<string, boolean> = {}
 ): Promise<unknown> {
-  let method = (chain_store as unknown as Record<string, unknown>)[methodName];
+  let method = (chain_store as ChainStore & Record<string, unknown>)[methodName];
   if (!method) throw new Error("ChainStore does not have method " + methodName);
 
   let arrayIn = Array.isArray(objectIds);

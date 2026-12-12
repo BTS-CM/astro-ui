@@ -153,7 +153,7 @@ function relLuminance({ r, g, b }: Rgb) {
     const v = c / 255;
     return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   });
-  return 0.2126 * chan[0] + 0.7152 * chan[1] + 0.0722 * chan[2];
+  return 0.2126 * chan[0]! + 0.7152 * chan[1]! + 0.0722 * chan[2]!;
 }
 
 // @lat: [[lib#Theming and color]]
@@ -398,9 +398,9 @@ export function buildThemeVars(theme: ThemeDefinition): ThemeVars {
     const audit: ThemeAuditRow[] = [
       { key: "background", label: "Background", bg, fg: readableForeground(bg), fixed: false },
       { key: "card", label: "Card / Popover", bg: card, fg: readableForeground(card), fixed: false },
-      { key: "primary", label: "Primary", bg: primary, fg: readableForeground(primary), fixed: primaryPair.bg.toLowerCase() !== primary.toLowerCase() },
+      { key: "primary", label: "Primary", bg: primary, fg: readableForeground(primary), fixed: primaryPair.bg!.toLowerCase() !== primary.toLowerCase() },
       { key: "secondary", label: "Secondary", bg: secondary, fg: readableForeground(secondary), fixed: false },
-      { key: "muted", label: "Muted text", bg: muted, fg: mutedFg, fixed: false },
+      { key: "muted", label: "Muted text", bg: muted, fg: mutedFg!, fixed: false },
       { key: "accent", label: "Accent", bg: accent, fg: readableForeground(accent), fixed: accentPair.bg.toLowerCase() !== accent.toLowerCase() },
       { key: "destructive", label: "Destructive", bg: destructive, fg: readableForeground(destructive), fixed: destructivePair.bg.toLowerCase() !== destructive.toLowerCase() },
       { key: "sidebar", label: "Sidebar", bg: sidebar, fg: readableForeground(sidebar), fixed: false },
@@ -476,9 +476,9 @@ export function auditTokenContrast(theme: ThemeDefinition): ThemeAuditContrastRo
   const { auditLight, auditDark } = buildThemeVars(theme);
   return auditLight.map((row, i) => ({
     ...row,
-    bgDark: auditDark[i].bg,
-    fgDark: auditDark[i].fg,
-    fixedDark: auditDark[i].fixed,
+    bgDark: auditDark[i]!.bg,
+    fgDark: auditDark[i]!.fg,
+    fixedDark: auditDark[i]!.fixed,
   }));
 }
 

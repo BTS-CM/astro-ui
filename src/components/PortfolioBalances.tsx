@@ -6,7 +6,6 @@ import React, {
   memo,
 } from "react";
 import type { CSSProperties } from "react";
-import { List } from "react-window";
 import type { TFunction } from "i18next";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -66,65 +65,34 @@ import {
 
 import { humanReadableFloat } from "@/lib/common";
 
-import type { Asset, ChainObject } from "@/types/chain";
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+import type { Asset, ChainObject, PoolSummary } from "@/types/chain";
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Asset summary from the content collection (full asset fields are stripped). */
 interface PortfolioAsset extends ChainObject {
   symbol: string;
   precision: number;
   issuer: string;
-  market_fee_percent?: number;
-  max_market_fee?: number | string;
-  max_supply?: number | string;
-  bitasset_data_id?: string;
+  market_fee_percent?: number | undefined;
+  max_market_fee?: number | string | undefined;
+  max_supply?: number | string | undefined;
+  bitasset_data_id?: string | undefined;
 }
 
 /** Asset fields a balance row needs; the fallback for unknown asset ids has no id. */
 interface RowAsset {
-  id?: string;
+  id?: string | undefined;
   symbol: string;
   precision: number;
-  issuer?: string;
-  bitasset_data_id?: string;
+  issuer?: string | undefined;
+  bitasset_data_id?: string | undefined;
 }
 
 /** One row of the balances list: an RPC/ChainStore balance plus its symbol. */
 type UserBalanceRow = (AccountBalanceAmount | LiveAccountBalance) & {
   symbol: string;
 };
-
-/** Pool summary from the content collection (only the id fields are used here). */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-}
 
 interface PortfolioBalancesProps {
   _assetsBTS?: PortfolioAsset[];
@@ -138,7 +106,7 @@ type SortDirection = "asc" | "desc";
 
 interface BalanceActionsSelectProps {
   symbol: string;
-  assetId?: string;
+  assetId?: string | undefined;
   isSmartcoin: boolean;
   hasBalance: boolean;
   onForceSettle: () => void;
@@ -273,7 +241,7 @@ const SortHeaderButton = memo(function SortHeaderButton({
 });
 
 const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, assetMap, favouriteIds, _chain, usr, currentNode, assets, t }: BalanceRowProps) {
-  const rowBalance = sortedUserBalances[index];
+  const rowBalance = sortedUserBalances[index]!;
   const currentAsset: RowAsset = assetMap.get(rowBalance.asset_id) || {
     symbol: rowBalance.asset_id,
     precision: 5,
@@ -296,14 +264,14 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
   };
 
   const readableBalance = humanReadableFloat(
-    rowBalance.amount as unknown as number,
+    rowBalance.amount as number & string,
     currentAsset.precision
   ).toLocaleString(undefined, {
     minimumFractionDigits: currentAsset.precision,
   });
 
   const humanBalance = humanReadableFloat(
-    rowBalance.amount as unknown as number,
+    rowBalance.amount as number & string,
     currentAsset.precision
   );
 
@@ -421,7 +389,7 @@ const BalanceRow = memo(function BalanceRow({ index, style, sortedUserBalances, 
           chain={_chain}
           accountId={usr?.id}
           username={usr?.username}
-          assets={assets as unknown as Asset[]}
+          assets={assets as Asset[]}
           nodeUrl={currentNode?.url || null}
         />
       ) : null}
@@ -454,12 +422,12 @@ export default function PortfolioBalances({
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNode = useStore($currentNode);
@@ -576,7 +544,7 @@ export default function PortfolioBalances({
     const extractIdNumber = (assetId: string) => {
       // Sort by the trailing number after "1.3.x"
       const parts = String(assetId).split(".");
-      const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
+      const maybe = parseInt(parts[2] ?? parts[parts.length - 1]!, 10);
       return Number.isFinite(maybe) ? maybe : 0;
     };
 
@@ -677,7 +645,7 @@ export default function PortfolioBalances({
                   </div>
                 </div>
                 <div className="w-full h-[500px]">
-                  <ListAny
+                  <LegacyList<Omit<BalanceRowProps, "index" | "style">>
                     rowComponent={BalanceRow}
                     rowCount={sortedUserBalances.length}
                     rowHeight={60}

@@ -5,7 +5,7 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import { useStore } from "@nanostores/react";
 import {
   Gavel,
@@ -50,34 +50,18 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createSettlementFundsStore } from "@/nanoeffects/SettlementFunds.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $blockList, $userBlockList } from "@/stores/blocklist.ts";
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
+import type { Translator } from "@/types/ui";
+import { getServerSnapshot } from "@/lib/externalStore";
+
 type Blocklist = ReturnType<typeof $blockList.get>;
 type UserBlock = ReturnType<typeof $userBlockList.get>[string][number];
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number | string | ((index: number, props: RowProps) => number);
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 
 /** Extension fields of a `2.4.x` bitasset options object. */
 interface BitassetOptionsExtension {
@@ -125,9 +109,9 @@ interface SettlementFundsResult {
 /** One rendered list row. */
 interface SettlementRow {
   bitasset: SettlementBitasset;
-  asset?: SettlementAsset;
-  collateral?: SettlementAsset | null;
-  issuer?: SettlementIssuer | null;
+  asset?: SettlementAsset | undefined;
+  collateral?: SettlementAsset | null | undefined;
+  issuer?: SettlementIssuer | null | undefined;
   bsrm: number;
   settleFee: number;
   biddingDisabled: boolean;
@@ -169,7 +153,7 @@ function getHumanFund(
 // @lat: [[ui-components#DeFi components]]
 function extractAssetIdNumber(assetId: string | undefined) {
   const parts = String(assetId ?? "").split(".");
-  const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
+  const maybe = parseInt(parts[2] ?? parts[parts.length - 1]!, 10);
   return Number.isFinite(maybe) ? maybe : 0;
 }
 
@@ -332,18 +316,18 @@ export default function SettlementBids() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as Blocklist
+    () => getServerSnapshot<Blocklist>()
   );
   const userBlockList = useSyncExternalStore(
     $userBlockList.subscribe,
     $userBlockList.get,
-    () => true as unknown as ReturnType<typeof $userBlockList.get>
+    () => getServerSnapshot<ReturnType<typeof $userBlockList.get>>()
   );
 
   const _chain = useMemo(() => {
@@ -704,7 +688,7 @@ export default function SettlementBids() {
                       key={opt.type}
                       type="button"
                       onClick={() => handleSortClick(opt.type)}
-                      variant={isActive ? "" as unknown as React.ComponentProps<typeof Button>["variant"] : "outline"}
+                      variant={isActive ? "" as React.ComponentProps<typeof Button>["variant"] : "outline"}
                       size="sm"
                       className={cn(
                         "h-9 text-xs",
@@ -865,7 +849,7 @@ export default function SettlementBids() {
               ) : (
                 <>
                   <div className="w-full h-[500px] block md:hidden">
-                    <ListAny
+                    <LegacyList
                       key={listKey}
                       height={500}
                       width="100%"
@@ -876,7 +860,7 @@ export default function SettlementBids() {
                     />
                   </div>
                   <div className="w-full h-[500px] hidden md:block">
-                    <ListAny
+                    <LegacyList
                       key={listKey}
                       height={500}
                       width="100%"

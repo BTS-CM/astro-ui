@@ -12,11 +12,11 @@ function limitByPrecision(value: number | string, p = 8): number {
   let splitString = valueString.split(".");
   if (
     splitString.length === 1 ||
-    (splitString.length === 2 && splitString[1].length <= p)
+    (splitString.length === 2 && splitString[1]!.length <= p)
   ) {
     return parseFloat(valueString);
   } else {
-    return parseFloat(splitString[0] + "." + splitString[1].substr(0, p));
+    return parseFloat(splitString[0] + "." + splitString[1]!.substr(0, p));
   }
 }
 
@@ -82,8 +82,8 @@ function evaluateTradingPair(
     let frac = new BigNumber((real as number).toString()).toFraction();
 
     return {
-      base: (frac[0] as unknown as number) * numRatio,
-      quote: (frac[1] as unknown as number) * denRatio,
+      base: (frac[0] as BigNumber & number) * numRatio,
+      quote: (frac[1] as BigNumber & number) * denRatio,
     };
   } else if (real === 0) {
     return {

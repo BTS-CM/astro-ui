@@ -60,14 +60,12 @@ import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 
 import { Shield, ShieldCheck, Clock, CalendarDays, Coins, User, AlertTriangle, Info, Zap } from "lucide-react";
 
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
+import type { CurrentUser } from "@/stores/users";
+import type {
+  AssetSummary,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
 
 /** Account balance entry (`get_account_balances`). */
 interface BalanceEntry {
@@ -76,32 +74,10 @@ interface BalanceEntry {
   [key: string]: unknown;
 }
 
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data: { fee: number; [key: string]: unknown };
-  [key: string]: unknown;
-}
-
 /** Account chosen via `AccountSearch`. */
 interface ChosenAccount {
   id: string;
   name?: string;
-}
-
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
 }
 
 interface WithdrawDialogProps {
@@ -264,7 +240,7 @@ export default function WithdrawPermissions(properties: WithdrawDialogProps) {
       const foundFee = globalParams.find(
         (x) => x.id === opId || x.id === String(opId)
       );
-      return foundFee ? humanReadableFloat(foundFee.data.fee, 5) : 0;
+      return foundFee ? humanReadableFloat(foundFee.data!.fee!, 5) : 0;
     }
     return 0;
   }, [globalParams, mode]);
@@ -279,8 +255,8 @@ export default function WithdrawPermissions(properties: WithdrawDialogProps) {
     if (parts[1] && parts[1].length > foundAsset.precision) {
       const truncated =
         foundAsset.precision === 0
-          ? parts[0]
-          : `${parts[0]}.${parts[1].slice(0, foundAsset.precision)}`;
+          ? parts[0]!
+          : `${parts[0]}.${parts[1]!.slice(0, foundAsset.precision)}`;
       setTransferAmount(truncated);
       form.setValue("withdrawAmount", truncated);
     }
@@ -296,12 +272,12 @@ export default function WithdrawPermissions(properties: WithdrawDialogProps) {
       !foundAsset ||
       availableBalance == null ||
       !(amount > 0) ||
-      !(amount > parseFloat(availableBalance as unknown as string))
+      !(amount > parseFloat(availableBalance as string & number))
     ) {
       return undefined;
     }
     const timer = setTimeout(() => {
-      const max = String(parseFloat(availableBalance as unknown as string));
+      const max = String(parseFloat(availableBalance as string & number));
       setTransferAmount(max);
       form.setValue("withdrawAmount", max);
     }, 800);
@@ -558,10 +534,10 @@ export default function WithdrawPermissions(properties: WithdrawDialogProps) {
                           assetData={null}
                           storeCallback={setSelectedAsset}
                           otherAsset={null}
-                          marketSearch={marketSearch}
+                          marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                           type={null}
                           chain={usr && usr.chain ? usr.chain : "bitshares"}
-                          balances={balances}
+                          balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                           initialMode="balances"
                           balancesOnly
                         />
@@ -686,8 +662,8 @@ export default function WithdrawPermissions(properties: WithdrawDialogProps) {
                       />
                       <Select
                         onValueChange={(value) => {
-                          setWithdrawalPeriodSec(hoursToSeconds[value]);
-                          field.onChange(hoursToSeconds[value]);
+                          setWithdrawalPeriodSec(hoursToSeconds[value]!);
+                          field.onChange(hoursToSeconds[value]!);
                         }}
                         value={
                           Object.keys(hoursToSeconds).find(
@@ -695,14 +671,14 @@ export default function WithdrawPermissions(properties: WithdrawDialogProps) {
                           ) ||
                           Object.keys(hoursToSeconds).reduce((prev, curr) => {
                             return Math.abs(
-                              hoursToSeconds[curr] - withdrawalPeriodSec
+                              hoursToSeconds[curr]! - withdrawalPeriodSec
                             ) <
                               Math.abs(
-                                hoursToSeconds[prev] - withdrawalPeriodSec
+                                hoursToSeconds[prev]! - withdrawalPeriodSec
                               )
                               ? curr
                               : prev;
-                          }, Object.keys(hoursToSeconds)[0])
+                          }, Object.keys(hoursToSeconds)[0]!)
                         }
                       >
                         <SelectTrigger className="mb-3 mt-1 w-full">

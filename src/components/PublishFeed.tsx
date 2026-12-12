@@ -16,29 +16,20 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { assetAmountRegex, blockchainFloat, humanReadableFloat } from "@/lib/common.ts";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HoverInfo from "./common/HoverInfo.tsx";
-import type { ChainObject } from "@/types/chain";
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import type {
+  AssetSummary,
+  ChainObject,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Minimal bitasset entry from the `minBitassets` content collection. */
 interface MinBitassetSummary {
@@ -47,13 +38,6 @@ interface MinBitassetSummary {
   collateral: string;
   mcr: number;
   mssr: number;
-  [key: string]: unknown;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data?: { fee?: number; [key: string]: unknown } | null;
   [key: string]: unknown;
 }
 
@@ -129,8 +113,6 @@ interface PublishFeedProps {
   individual_settlement_fund?: unknown;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-
 // @lat: [[ui-components#Trading and market components]]
 function parseDescription(description: unknown) {
   if (!description || typeof description !== "string") return "";
@@ -144,7 +126,7 @@ export default function PublishFeed(properties: PublishFeedProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 

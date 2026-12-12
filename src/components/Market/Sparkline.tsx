@@ -75,13 +75,13 @@ export default function Sparkline({
       .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(2)},${p.y.toFixed(2)}`)
       .join(" ");
 
-    const first = pts[0];
-    const last = pts[pts.length - 1];
+    const first = pts[0]!;
+    const last = pts[pts.length - 1]!;
     const area = `${linePath} L${last.x.toFixed(2)},${(height - pad).toFixed(2)} L${first.x.toFixed(
       2
     )},${(height - pad).toFixed(2)} Z`;
 
-    const t = data[data.length - 1].value - data[0].value;
+    const t = data[data.length - 1]!.value - data[0]!.value;
 
     return {
       path: linePath,

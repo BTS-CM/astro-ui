@@ -84,8 +84,8 @@ function debounce<TArgs extends unknown[]>(
  * Checks the current order of the base and quote assets and returns a boolean identifying the order
  */
 function isInvertedMarket(_baseID: string, _quoteID: string) {
-  const baseID = parseInt(_baseID.split(".")[2], 10);
-  const quoteID = parseInt(_quoteID.split(".")[2], 10);
+  const baseID = parseInt(_baseID.split(".")[2]!, 10);
+  const quoteID = parseInt(_quoteID.split(".")[2]!, 10);
   return baseID > quoteID;
 }
 

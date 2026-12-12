@@ -34,8 +34,8 @@ const testFees = testFeeSchedule.map(collection => collection.data);
 		<PageHeader client:only="react" page="trollbox" />
 		<Trollbox
 			client:only="react"
-			_assetsBTS={btsAssets as unknown as ComponentProps<typeof Trollbox>["_assetsBTS"]}
-			_assetsTEST={testAssets as unknown as ComponentProps<typeof Trollbox>["_assetsTEST"]}
+			_assetsBTS={btsAssets as unknown as NonNullable<ComponentProps<typeof Trollbox>["_assetsBTS"]>}
+			_assetsTEST={testAssets as unknown as NonNullable<ComponentProps<typeof Trollbox>["_assetsTEST"]>}
 			_marketSearchBTS={btsMarkets}
 			_marketSearchTEST={testMarkets}
 			_poolsBTS={btsPoolsList}

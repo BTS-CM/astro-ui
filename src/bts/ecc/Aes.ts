@@ -20,8 +20,8 @@ const AES_BLOCK_SIZE = 16; // bytes; CBC, 128-bit block
 // @lat: [[bts-ecc#AES encryption]]
 /** Provides symmetric encrypt and decrypt via AES. */
 class Aes {
-  declare private iv?: Buffer;
-  declare private key?: Buffer;
+  declare private iv?: Buffer | undefined;
+  declare private key?: Buffer | undefined;
 
   /** @private */
   constructor(iv: Buffer, key: Buffer) {

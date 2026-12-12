@@ -105,25 +105,14 @@ import {
 import { getAccountBalances } from "@/nanoeffects/UserBalances.ts";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { getObjects } from "@/nanoeffects/src/common.ts";
-import type { LimitOrder } from "@/types/chain";
+import type { AssetSummary, FeeScheduleEntry, LimitOrder } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
 
 import { Avatar } from "./Avatar.tsx";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import ExternalLink from "./common/ExternalLink.tsx";
-
-/** Asset summary entry from the asset snapshot collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
-
-/** Fee-schedule entry (`fees` content collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: Record<string, number>;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** On-fill (BSIP-42) parameters attached to a limit order. */
 interface OnFillParams {
@@ -161,11 +150,11 @@ interface LimitOrderUpdateOperation {
   new_price?: {
     base: { amount: number; asset_id: string };
     quote: { amount: number; asset_id: string };
-  };
-  new_expiration?: Date;
-  on_fill?: [number, Omit<OnFillParams, "fee_asset_id"> & { fee_asset_id: string }][];
+  } | undefined;
+  new_expiration?: Date | undefined;
+  on_fill?: [number, Omit<OnFillParams, "fee_asset_id"> & { fee_asset_id: string }][] | undefined;
   extensions: unknown[];
-  delta_amount_to_sell?: { amount: number; asset_id: string };
+  delta_amount_to_sell?: { amount: number; asset_id: string } | undefined;
 }
 
 interface MarketOrderProps {
@@ -184,7 +173,6 @@ interface MarketOrderProps {
   symbol?: unknown;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Trading and market components]]
 function displayPrice(value: number | string | null | undefined): number | string | null | undefined {
@@ -258,7 +246,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const {
@@ -383,7 +371,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
         );
 
         const onFillContents =
-          _data.on_fill && _data.on_fill.length ? _data.on_fill[0][1] : null;
+          _data.on_fill && _data.on_fill.length ? _data.on_fill[0]![1] : null;
 
         // Sync RHF with derived values
         form.reset({
@@ -456,12 +444,12 @@ export default function MarketOrder(properties: MarketOrderProps) {
 
         setBaseBalance(
           foundBase
-            ? humanReadableFloat(foundBase.amount as unknown as number, baseAsset.precision)
+            ? humanReadableFloat(foundBase.amount as number & string, baseAsset.precision)
             : 0
         );
         setQuoteBalance(
           foundQuote
-            ? humanReadableFloat(foundQuote.amount as unknown as number, quoteAsset.precision)
+            ? humanReadableFloat(foundQuote.amount as number & string, quoteAsset.precision)
             : 0
         );
       } catch (error) {
@@ -543,7 +531,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
       };
 
       if (amountLock === "editable") {
-        const deltaAmount = parseFloat(amount - existingBaseAmount as unknown as string);
+        const deltaAmount = parseFloat(amount - existingBaseAmount as number & string);
         if (
           (deltaAmount && deltaAmount < 0) ||
           (deltaAmount && deltaAmount > 0)
@@ -959,7 +947,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                   name="amount"
                                   render={({ field }) => (
                                     <Input
-                                    placeholder={amount as unknown as string}
+                                    placeholder={amount as number & string}
                                     className="mb-2 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                       onChange={(event) => {
                                         const input = event.target.value;
@@ -1123,7 +1111,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                   name="total"
                                   render={({ field }) => (
                                     <Input
-                                      placeholder={total as unknown as string}
+                                      placeholder={total as number & string}
                                       className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                       onChange={(event) => {
                                         const input = event.target.value;
@@ -1429,7 +1417,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
                             <span className="col-span-9">
                               <Input
                                 {...({ label: t("MarketOrder:spreadPercentInput") } as { label: string })}
-                                placeholder={spreadPercent as unknown as string}
+                                placeholder={spreadPercent as number & string}
                                 disabled
                                 readOnly
                                 className="bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
@@ -1441,8 +1429,8 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                 min={1}
                                 step={0.01}
                                 onValueChange={(value) => {
-                                  debouncedSetSpreadPercent(value[0]);
-                                  form.setValue("spreadPercent", value[0]);
+                                  debouncedSetSpreadPercent(value[0]!);
+                                  form.setValue("spreadPercent", value[0]!);
                                 }}
                               />
                             </span>
@@ -1468,7 +1456,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                     )}
                                   </Label>
                                   <Input
-                                    placeholder={spreadPercent as unknown as string}
+                                    placeholder={spreadPercent as number & string}
                                     className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                     onChange={(event) => {
                                       const input = event.target.value;
@@ -1478,8 +1466,8 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                         input.length &&
                                         regex.test(input)
                                       ) {
-                                        if ((input as unknown as number) >= 1 && (input as unknown as number) <= 100) {
-                                          setSpreadPercent(input as unknown as number);
+                                        if ((input as number & string) >= 1 && (input as number & string) <= 100) {
+                                          setSpreadPercent(input as number & string);
                                           setInputChars(inputChars + 1);
                                           form.setValue(
                                             "spreadPercent",
@@ -1507,7 +1495,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
                             <span className="col-span-9">
                               <Input
                                 {...({ label: t("MarketOrder:sizePercentLabel") } as { label: string })}
-                                placeholder={sizePercent as unknown as string}
+                                placeholder={sizePercent as number & string}
                                 disabled
                                 readOnly
                                 className="bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
@@ -1519,8 +1507,8 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                 min={0}
                                 step={0.01}
                                 onValueChange={(value) => {
-                                  debouncedSetSizePercent(value[0]);
-                                  form.setValue("sizePercent", value[0]);
+                                  debouncedSetSizePercent(value[0]!);
+                                  form.setValue("sizePercent", value[0]!);
                                 }}
                               />
                             </span>
@@ -1546,7 +1534,7 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                     )}
                                   </Label>
                                   <Input
-                                    placeholder={sizePercent as unknown as string}
+                                    placeholder={sizePercent as number & string}
                                     className="mb-2 mt-1 bg-card/60 border-[hsl(var(--accent-1)/0.2)] text-foreground placeholder:text-muted-foreground"
                                     onChange={(event) => {
                                       const input = event.target.value;
@@ -1556,8 +1544,8 @@ export default function MarketOrder(properties: MarketOrderProps) {
                                         input.length &&
                                         regex.test(input)
                                       ) {
-                                        if ((input as unknown as number) >= 0 && (input as unknown as number) <= 100) {
-                                          setSizePercent(input as unknown as number);
+                                        if ((input as number & string) >= 0 && (input as number & string) <= 100) {
+                                          setSizePercent(input as number & string);
                                           setInputChars(inputChars + 1);
                                           form.setValue(
                                             "sizePercent",

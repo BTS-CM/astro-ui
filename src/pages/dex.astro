@@ -34,8 +34,8 @@ const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
 		<PageHeader client:only="react" page="dex" />
         <MarketOverlay
             client:only="react"
-            _assetsBTS={assetsBTS as unknown as ComponentProps<typeof MarketOverlay>["_assetsBTS"]}
-            _assetsTEST={assetsTEST as unknown as ComponentProps<typeof MarketOverlay>["_assetsTEST"]}
+            _assetsBTS={assetsBTS as unknown as NonNullable<ComponentProps<typeof MarketOverlay>["_assetsBTS"]>}
+            _assetsTEST={assetsTEST as unknown as NonNullable<ComponentProps<typeof MarketOverlay>["_assetsTEST"]>}
             _poolsBTS={poolsBTS}
             _poolsTEST={poolsTEST}
             _marketSearchBTS={marketSearchBTS}

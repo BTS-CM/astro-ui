@@ -40,14 +40,14 @@ helper.unique_nonce_entropy = null;
 helper.unique_nonce_uint64 = function () {
   var entropy = (helper.unique_nonce_entropy = (() => {
     if (helper.unique_nonce_entropy === null) {
-      return randomBytes(1)[0];
+      return randomBytes(1)[0]!;
     } else {
       return ++helper.unique_nonce_entropy % 256;
     }
   })());
   // Date.now() fits comfortably in 56 bits; shift left 8 and OR the entropy.
   var long = BigInt(Date.now());
-  long = (long << 8n) | BigInt(entropy);
+  long = (long << 8n) | BigInt(entropy!);
   return long.toString();
 };
 
@@ -80,7 +80,7 @@ helper.signed_tr_json = function (
         : i > private_keys.length;
       0 < private_keys.length ? i++ : i++
     ) {
-      var private_key = private_keys[i];
+      var private_key = private_keys[i]!;
       result.push(Signature.signBuffer(tr_buffer, private_key).toHex());
     }
     return result;
@@ -104,7 +104,7 @@ helper.template = function (
   serializer_operation_type_name: string,
   debug: DebugOptions = { use_default: true, annotate: true }
 ) {
-  var so = (ops as unknown as Record<string, SerializerImpl | undefined>)[
+  var so = (ops as typeof ops & Record<string, SerializerImpl | undefined>)[
     serializer_operation_type_name
   ];
   if (!so) {
@@ -116,7 +116,7 @@ helper.template = function (
 };
 
 helper.new_operation = function (serializer_operation_type_name: string) {
-  var so = (ops as unknown as Record<string, SerializerImpl | undefined>)[
+  var so = (ops as typeof ops & Record<string, SerializerImpl | undefined>)[
     serializer_operation_type_name
   ];
   if (!so) {

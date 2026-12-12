@@ -6,16 +6,7 @@ import React, {
   useCallback,
 } from "react";
 import { useStore } from "@nanostores/react";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { Trophy, Copy } from "lucide-react";
@@ -51,11 +42,14 @@ import { humanReadableFloat } from "@/lib/common.ts";
 
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { createTicketsStore, type Ticket } from "@/nanoeffects/Tickets.ts";
 import type { ChainObject } from "@/types/chain";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { getObjects } from "@/nanoeffects/src/common";
 import { DialogTrigger } from "@radix-ui/react-dialog";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One aggregated leaderboard row: account id plus ticket totals. */
 interface LeaderboardRow {
@@ -70,7 +64,6 @@ interface ResolvedAccount extends ChainObject {
   name?: string;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Governance components]]
 export default function TicketLeaderboard() {
@@ -79,7 +72,7 @@ export default function TicketLeaderboard() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -132,25 +125,25 @@ export default function TicketLeaderboard() {
     const tallies: Record<string, { amount: number; tickets: string[] }> = {};
     let sum = 0;
     for (let i = 0; i < filtered.length; i++) {
-      const tk = filtered[i];
+      const tk = filtered[i]!;
       const acct = tk.account;
       let amt = parseInt(tk.amount?.amount as string ?? 0, 10);
       // apply boost
       switch (tk.target_type ?? tk.current_type) {
         case ChainTypes.ticket_type.lock_180_days:
-        case "lock_180_days" as unknown as number:
+        case "lock_180_days" as number & string:
           amt *= 2;
           break;
         case ChainTypes.ticket_type.lock_360_days:
-        case "lock_360_days" as unknown as number:
+        case "lock_360_days" as number & string:
           amt *= 4;
           break;
         case ChainTypes.ticket_type.lock_720_days:
-        case "lock_720_days" as unknown as number:
+        case "lock_720_days" as number & string:
           amt *= 8;
           break;
         case ChainTypes.ticket_type.lock_forever:
-        case "lock_forever" as unknown as number:
+        case "lock_forever" as number & string:
           amt *= 8;
           break;
         default:
@@ -159,8 +152,8 @@ export default function TicketLeaderboard() {
       const hr = parseFloat(humanReadableFloat(amt, 5).toFixed(5));
       sum += hr;
       if (!tallies[acct]) tallies[acct] = { amount: 0, tickets: [] };
-      tallies[acct].amount += hr;
-      tallies[acct].tickets.push(tk.id);
+      tallies[acct]!.amount += hr;
+      tallies[acct]!.tickets.push(tk.id);
     }
     const rows: LeaderboardRow[] = Object.entries(tallies).map(([id, v]) => ({
       id,
@@ -339,7 +332,7 @@ export default function TicketLeaderboard() {
               <div className="text-sm font-medium">{t("TicketsLeaderboard:th.percent", "% of total")}</div>
             </div>
             <div className="w-full h-[320px]">
-              <ListAny
+              <LegacyList
                 rowComponent={LeaderboardRow}
                 rowCount={leaderboard.rows.length}
                 rowHeight={88}

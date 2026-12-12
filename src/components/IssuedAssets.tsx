@@ -1,17 +1,19 @@
+import type { KeyInput } from "@nanostores/query";
 import React, {
   useState,
   useEffect,
   useSyncExternalStore,
   useMemo,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type {
   Account,
   Asset,
   AssetBitassetData,
   AssetDynamicData,
+  AssetSummary,
+  PoolSummary,
 } from "@/types/chain";
 import { useStore } from "@nanostores/react";
 import {
@@ -80,48 +82,12 @@ import { createIssuedAssetsStore } from "@/nanoeffects/IssuedAssets.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 
 import { $currentUser, $userStorage } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNode } from "@/stores/node.ts";
 
 import AssetIssuerActions from "./AssetIssuerActions.tsx";
-
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Liquidity pool summary from the `pools` content collection. */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-}
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Parsed asset description JSON. */
 interface ParsedAssetDescription {
@@ -137,8 +103,6 @@ interface NodeInfo {
   url: string;
   chain: string;
 }
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 interface IssuedAssetRowProps {
   relevantAssets: Asset[];
@@ -271,7 +235,7 @@ function getHumanSupply(
 // @lat: [[ui-components#Trading and market components]]
 function extractAssetIdNumber(assetId: string | undefined) {
   const parts = String(assetId ?? "").split(".");
-  const maybe = parseInt(parts[2] ?? parts[parts.length - 1], 10);
+  const maybe = parseInt(parts[2] ?? parts[parts.length - 1]!, 10);
   return Number.isFinite(maybe) ? maybe : 0;
 }
 
@@ -464,8 +428,8 @@ function IssuedAssetRow({ index, style, relevantAssets, dynamicData, bitassetDat
           chain={chain}
           currentUser={currentUser}
           node={currentNode}
-          dynamicAssetData={relevantDynamicData}
-          bitassetData={relevantBitassetData}
+          dynamicAssetData={relevantDynamicData as NonNullable<React.ComponentProps<typeof AssetIssuerActions>["dynamicAssetData"]>}
+          bitassetData={relevantBitassetData as Exclude<React.ComponentProps<typeof AssetIssuerActions>["bitassetData"], undefined>}
           priceFeederAccounts={priceFeederAccounts}
           buttonVariant="outline"
           buttonSize="sm"
@@ -630,7 +594,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNode = useStore($currentNode);
 
@@ -681,8 +645,8 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
       const requiredStore = createIssuedAssetsStore<Asset[]>([
         usr.chain,
         usr.id,
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
@@ -827,8 +791,8 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
       const requiredStore = createObjectStore<AssetDynamicData[]>([
         usr.chain,
         JSON.stringify(dynamicDataIDs),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
@@ -888,8 +852,8 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
       const requiredStore = createObjectStore<AssetBitassetData[]>([
         usr.chain,
         JSON.stringify(bitassetDataIDs),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
@@ -946,8 +910,8 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
       const requiredStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify(priceFeederAccountIDs),
-        currentNode ? currentNode.url : (null as unknown as string),
-      ]);
+        currentNode ? currentNode.url : null,
+      ] as KeyInput);
 
       unsubscribe = requiredStore.subscribe(({ data, error, loading }) => {
         if (cancelled) {
@@ -1193,7 +1157,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                       key={opt.type}
                       type="button"
                       onClick={() => handleSortClick(opt.type)}
-                      variant={isActive ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
+                      variant={isActive ? ("" as React.ComponentProps<typeof Button>["variant"]) : "outline"}
                       size="sm"
                       className={cn(
                         "h-9 text-xs",
@@ -1348,7 +1312,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                         </div>
                       ) : null}
                       <div className="w-full h-[500px] block md:hidden">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                           key={listKey}
                           height={500}
                           width="100%"
@@ -1359,7 +1323,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                         />
                       </div>
                       <div className="w-full h-[500px] hidden md:block">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                           key={listKey}
                           height={500}
                           width="100%"
@@ -1437,7 +1401,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                         </div>
                       ) : null}
                       <div className="w-full h-[500px] block md:hidden">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                           key={listKey}
                           height={500}
                           width="100%"
@@ -1448,7 +1412,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                         />
                       </div>
                       <div className="w-full h-[500px] hidden md:block">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                           key={listKey}
                           height={500}
                           width="100%"
@@ -1498,7 +1462,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                   ) : (
                     <>
                       <div className="w-full h-[500px] block md:hidden">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                               key={listKey}
                               height={500}
                               width="100%"
@@ -1509,7 +1473,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                         />
                       </div>
                       <div className="w-full h-[500px] hidden md:block">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                               key={listKey}
                               height={500}
                               width="100%"
@@ -1550,7 +1514,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                   ) : (
                     <>
                       <div className="w-full h-[500px] block md:hidden">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                               key={listKey}
                               height={500}
                               width="100%"
@@ -1561,7 +1525,7 @@ export default function IssuedAssets(properties: IssuedAssetsProps) {
                         />
                       </div>
                       <div className="w-full h-[500px] hidden md:block">
-                        <ListAny
+                        <LegacyList<Omit<IssuedAssetRowProps, "index" | "style">>
                               key={listKey}
                               height={500}
                               width="100%"

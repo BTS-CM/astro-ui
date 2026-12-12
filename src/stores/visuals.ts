@@ -55,7 +55,7 @@ type VisualSettingsStore = Omit<MapStore<VisualSettings>, "setKey"> & {
 };
 
 const $visualSettings = (
-  persistentMap as unknown as (
+  persistentMap as (
     name: string,
     initial: VisualSettings
   ) => VisualSettingsStore

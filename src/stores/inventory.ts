@@ -7,18 +7,18 @@ export type PriceOption = {
 };
 
 export type InventoryItem = {
-  id?: string;
-  barcode?: string;
+  id?: string | undefined;
+  barcode?: string | undefined;
   name: string;
   category: string;
-  description?: string;
-  quantity?: number;
-  location?: string;
-  unitPrice?: string;
-  reorderLevel?: number;
-  supplier?: string;
-  unit?: string;
-  lastModified?: string; // ISO timestamp
+  description?: string | undefined;
+  quantity?: number | undefined;
+  location?: string | undefined;
+  unitPrice?: string | undefined;
+  reorderLevel?: number | undefined;
+  supplier?: string | undefined;
+  unit?: string | undefined;
+  lastModified?: string | undefined; // ISO timestamp
   prices: PriceOption[];
 };
 

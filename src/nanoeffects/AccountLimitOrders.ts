@@ -20,7 +20,7 @@ function getAccountLimitOrders(
   return new Promise<LimitOrder[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -70,10 +70,10 @@ function getAccountLimitOrders(
           // Compute a start id one higher than the last fetched id's numeric suffix.
           // The DB API treats the start id as inclusive, so passing the last id
           // would return it again and duplicate a row at every page boundary.
-          let startId = limitOrders[limitOrders.length - 1].id;
+          let startId = limitOrders[limitOrders.length - 1]!.id;
           try {
             const parts = startId.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               startId = parts.join(".");

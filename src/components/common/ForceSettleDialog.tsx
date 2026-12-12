@@ -152,7 +152,7 @@ export default function ForceSettleDialog({
         const assetStore = createObjectStore([
           chain,
           JSON.stringify([assetId]),
-          nodeUrl || (null as unknown as string),
+          (nodeUrl || null) as string,
         ]);
         const assetData = await fetchOnce<Asset>(assetStore);
         if (cancelled) return;
@@ -166,7 +166,7 @@ export default function ForceSettleDialog({
         const bitStore = createObjectStore([
           chain,
           JSON.stringify([bitassetId]),
-          nodeUrl || (null as unknown as string),
+          (nodeUrl || null) as string,
         ]);
         const bitData = await fetchOnce<ForceSettleBitasset>(bitStore);
         if (cancelled) return;
@@ -178,7 +178,7 @@ export default function ForceSettleDialog({
           const colStore = createObjectStore([
             chain,
             JSON.stringify([collateralId]),
-            nodeUrl || (null as unknown as string),
+            (nodeUrl || null) as string,
           ]);
           const colData = await fetchOnce<Asset>(colStore);
           if (cancelled) return;

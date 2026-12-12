@@ -14,6 +14,12 @@ Every component follows the same patterns:
 - Forms commonly build operation JSON and hand it to [[ui-components#Shared widgets]]' `DeepLinkDialog` for Beet signing.
 - Rows inside virtualized lists are memoized and receive stabilized props.
 
+## Shared component types
+
+[[src/types/ui.ts]] holds the React-layer types reused across components: the `Translator` function type and the react-window compatibility props (`LegacyListProps`, `LegacyListComponent`, `VirtualRowComponent`).
+
+[[src/components/common/legacyList.ts]] exports `LegacyList`, the single cast of react-window v2's `List` to those legacy props. Call sites import it instead of re-declaring their own `List` alias.
+
 ## Pages and layout
 
 Routing is Astro file-based: each `src/pages/*.astro` file loads collections in its frontmatter and mounts exactly one main React component between `<PageHeader>` and `<PageFooter>`. The shell itself is [[src/layouts/Layout.astro]], documented in [[architecture#Rendering model]].

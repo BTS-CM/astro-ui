@@ -35,7 +35,7 @@ class ObjectId {
       v.required(value, "ObjectId") as string,
       "ObjectId"
     );
-    return new ObjectId(parseInt(params[1]), parseInt(params[2]), BigInt(params[3]));
+    return new ObjectId(parseInt(params[1]!), parseInt(params[2]!), BigInt(params[3]!));
   }
 
   static fromLong(long: bigint): ObjectId {

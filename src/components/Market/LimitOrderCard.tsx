@@ -70,15 +70,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-import type { Asset } from "@/types/chain";
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import type { Asset, MarketSearchAsset } from "@/types/chain";
 
 /** Session user as stored in `$currentUser`. */
 interface MarketUser {
@@ -670,7 +662,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                   input &&
                                   input.length &&
                                   parsedInput &&
-                                  regex.test(parsedInput as unknown as string)
+                                  regex.test(parsedInput as number & string)
                                 ) {
                                   setPrice(
                                     parsedInput.toFixed(
@@ -718,7 +710,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                     sellOrders.length > 0
                                   ) {
                                     finalPrice = trimPrice(
-                                      parseFloat(sellOrders[0].price),
+                                      parseFloat(sellOrders[0]!.price),
                                       assetBData.precision
                                     );
                                   } else if (
@@ -727,7 +719,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                     buyOrders.length > 0
                                   ) {
                                     finalPrice = trimPrice(
-                                      parseFloat(buyOrders[0].price),
+                                      parseFloat(buyOrders[0]!.price),
                                       assetBData.precision
                                     );
                                   }
@@ -845,7 +837,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                   input &&
                                   input.length &&
                                   parsedInput &&
-                                  regex.test(parsedInput as unknown as string)
+                                  regex.test(parsedInput as number & string)
                                 ) {
                                   setAmount(
                                     parsedInput.toFixed(assetAData.precision)
@@ -904,7 +896,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                             (amount as number) -
                             (parseFloat(
                               assetABalance.replaceAll(",", "")
-                            ).toFixed(assetAData.precision) as unknown as number),
+                            ).toFixed(assetAData.precision) as number & string),
                           asset: thisAssetA,
                         })}
                       </FieldError>
@@ -988,7 +980,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                   input &&
                                   input.length &&
                                   parsedFloat &&
-                                  regex.test(parsedFloat as unknown as string)
+                                  regex.test(parsedFloat as number & string)
                                 ) {
                                   setTotal(
                                     parsedFloat.toFixed(assetBData.precision)
@@ -1045,7 +1037,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                             (total as number) -
                             (parseFloat(
                               assetBBalance.replaceAll(",", "")
-                            ).toFixed(assetBData.precision) as unknown as number),
+                            ).toFixed(assetBData.precision) as number & string),
                           asset: thisAssetB,
                         })}
                       </FieldError>
@@ -1319,7 +1311,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                       input.length &&
                                       regex.test(input)
                                     ) {
-                                      if ((input as unknown as number) >= 1 && (input as unknown as number) <= 100) {
+                                      if ((input as number & string) >= 1 && (input as number & string) <= 100) {
                                         setSpreadPercent(input);
                                         setInputChars(inputChars + 1);
                                       }
@@ -1402,7 +1394,7 @@ export default function LimitOrderCard(properties: LimitOrderCardProps) {
                                       input.length &&
                                       regex.test(input)
                                     ) {
-                                      if ((input as unknown as number) >= 0 && (input as unknown as number) <= 100) {
+                                      if ((input as number & string) >= 0 && (input as number & string) <= 100) {
                                         setSizePercent(input);
                                         setInputChars(inputChars + 1);
                                       }

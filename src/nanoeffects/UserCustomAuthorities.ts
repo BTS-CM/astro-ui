@@ -1,15 +1,14 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type {
   Authority,
   ChainObject,
   ObjectId,
   Timestamp,
 } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 /** `1.17.x` custom authority object as returned by `get_custom_authorities`. */
 export interface CustomAuthority extends ChainObject {
@@ -46,7 +45,7 @@ async function getUserCustomAuthorities(
   return new Promise<UserCustomAuthority[]>(async (resolve, reject) => {
     const node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey]!.nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {

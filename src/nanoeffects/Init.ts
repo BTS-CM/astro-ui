@@ -20,7 +20,7 @@ async function useInitCache(chain: string, _deps?: unknown) {
       setCurrentUser("null-account", "1.2.3", "1.2.3", "bitshares");
     } else if (lastAccount && lastAccount.length) {
       //console.log("Setting last account");
-      const user = lastAccount[0];
+      const user = lastAccount[0]!;
       setCurrentUser(user.username, user.id, user.referrer, user.chain);
     } else if (relevantUser) {
       //console.log("Setting first account");

@@ -6,7 +6,6 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Fuse, { type FuseResult } from "fuse.js";
-import { List } from "react-window";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -43,47 +42,15 @@ import { $favouriteAssets } from "@/stores/favourites.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 import { $assetHistory, addAssetHistory, clearAssetHistory } from "@/stores/assetHistory.ts";
 import { readableForeground } from "@/lib/tailwindPalette.ts";
+import type { MarketSearchAsset } from "@/types/chain";
+import { LegacyList } from "@/components/common/legacyList";
 import {
   $customTheme,
   $currentPage,
   getThemeForPage,
   resolvePageAccent,
 } from "@/stores/customTheme.ts";
-
-/**
- * react-window v2 dropped the height/width props from its `List` types;
- * they are still forwarded to the root element at runtime.
- */
-type RowBaseProps = {
-  ariaAttributes: {
-    "aria-posinset": number;
-    "aria-setsize": number;
-    role: "listitem";
-  };
-  index: number;
-  style: React.CSSProperties;
-};
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  style?: React.CSSProperties;
-  overscanCount?: number;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<NoInfer<RowProps> & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>
-) => React.ReactElement;
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Asset stored in `$favouriteAssets`. */
 interface FavouriteAsset {
@@ -304,7 +271,7 @@ const AssetRow = React.memo(function AssetRow({
   } else if (mode === "favourites") {
     res = relevantAssets[index];
   } else if (mode === "balances" && balances && balances.length) {
-    const _balance = balances[index];
+    const _balance = balances[index]!;
     res = marketSearchById
       ? marketSearchById.get(_balance.asset_id)
       : marketSearchContents.find((asset: MarketSearchAsset) => asset.id === _balance.asset_id);
@@ -482,7 +449,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as StoredBlocklist
+    () => getServerSnapshot<StoredBlocklist>()
   );
 
   // Re-render on theme/page switches so the fallback below stays current.
@@ -530,7 +497,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
               toHex(
                 sha256(
                   utf8ToBytes(
-                    asset.u.split(" ")[1].replace("(", "").replace(")", "")
+                    asset.u.split(" ")[1]!.replace("(", "").replace(")", "")
                   )
                 )
               )
@@ -652,7 +619,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
 
     let _featuredAssets = marketSearchContents.filter((asset: MarketSearchAsset) => {
       if (chain === "bitshares") {
-        if (_featuredIssuers.includes(asset.u.split(" ")[0])) {
+        if (_featuredIssuers.includes(asset.u.split(" ")[0]!)) {
           return true;
         }
         if (_featuredSymbols.some((str) => asset.s.includes(str))) {
@@ -1086,7 +1053,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
 
               {thisResult && thisResult.length ? (
                 <div className="w-full h-[340px] rounded-xl overscroll-contain">
-                  <ListAny
+                  <LegacyList<Omit<AssetRowProps, "index" | "style">>
                     height={340}
                     width="100%"
                     rowComponent={AssetRow}
@@ -1164,7 +1131,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
 
               <div className="w-full h-[340px] rounded-xl overscroll-contain">
                 {filteredBalances && filteredBalances.length ? (
-                  <ListAny
+                  <LegacyList<Omit<AssetRowProps, "index" | "style">>
                     height={340}
                     width="100%"
                     rowComponent={AssetRow}
@@ -1294,7 +1261,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
 
                   <div className="w-full h-[340px] rounded-xl overscroll-contain">
                     {filteredFeaturedCategoryAssets && filteredFeaturedCategoryAssets.length ? (
-                      <ListAny
+                      <LegacyList<Omit<AssetRowProps, "index" | "style">>
                         height={340}
                         width="100%"
                         rowComponent={AssetRow}
@@ -1384,7 +1351,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
 
               <div className="w-full h-[340px] rounded-xl overscroll-contain">
                 {filteredRelevantAssets && filteredRelevantAssets.length ? (
-                  <ListAny
+                  <LegacyList<Omit<AssetRowProps, "index" | "style">>
                     height={340}
                     width="100%"
                     rowComponent={AssetRow}
@@ -1487,7 +1454,7 @@ export default function AssetDropDown(properties: AssetDropDownProps) {
 
               <div className="w-full h-[340px] rounded-xl overscroll-contain">
                 {filteredRecentSearch && filteredRecentSearch.length > 0 ? (
-                  <ListAny
+                  <LegacyList<Omit<AssetRecentRowProps, "index" | "style">>
                     rowComponent={AssetRecentRow}
                     rowCount={filteredRecentSearch.length}
                     rowHeight={72}

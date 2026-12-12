@@ -247,7 +247,7 @@ export default function PlaceholderForm({ form, ratioValue }: PlaceholderFormPro
                       <span className="col-span-11">
                         <Input
                           value={ratioValue}
-                          placeholder={ratioValue as unknown as string}
+                          placeholder={ratioValue as number & string}
                           className="mb-3 border-[hsl(var(--accent-1)/0.2)] bg-card/60"
                           disabled
                           readOnly

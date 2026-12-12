@@ -70,7 +70,7 @@ async function generateQRContents(
         }
       }
       tr.add_type_operation(
-        opTypes[i],
+        opTypes[i]!,
         op as Parameters<TransactionBuilder["add_type_operation"]>[1]
       );
     }

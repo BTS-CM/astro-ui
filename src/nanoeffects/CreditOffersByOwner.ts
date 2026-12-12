@@ -1,11 +1,10 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type { Account, CreditOffer } from "@/types/chain";
 import { getObjects } from "./src/common";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 /** Credit offer enriched with its owner's account name. */
 export interface CreditOfferWithOwner extends CreditOffer {
@@ -22,7 +21,7 @@ function getCreditOffersByOwner(
   return new Promise<CreditOfferWithOwner[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey]!.nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -71,7 +70,7 @@ function getCreditOffersByOwner(
       }
 
       creditOffers.push(...newOffers);
-      last_id = pageOffers[pageOffers.length - 1].id;
+      last_id = pageOffers[pageOffers.length - 1]!.id;
 
       if (pageOffers.length < limit) {
         break;
@@ -89,12 +88,12 @@ function getCreditOffersByOwner(
     try {
       const accountData = (await getObjects(
         chain,
-        [creditOffers[0].owner_account],
+        [creditOffers[0]!.owner_account],
         node,
         currentAPI
       )) as Account[];
       fetchedAccount =
-        accountData && accountData.length ? accountData[0] : null;
+        accountData && accountData.length ? accountData[0]! : null;
     } catch (error) {
       console.log(error);
     }

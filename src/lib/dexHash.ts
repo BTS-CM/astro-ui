@@ -16,6 +16,6 @@ export function filterNodeDomain(url: string | null | undefined): string {
       .replace(/^ws:\/\//, "")
       .replace(/\/ws\/?$/, "")
       .replace(/\/$/, "")
-      .split("/")[0];
+      .split("/")[0]!;
   }
 }

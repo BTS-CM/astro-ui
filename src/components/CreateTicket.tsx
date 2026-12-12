@@ -41,6 +41,7 @@ import { Label } from "@/components/ui/label";
 
 import { humanReadableFloat, blockchainFloat } from "@/lib/common.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import ChainTypes from "@/bts/chain/ChainTypes.ts";
 import { createUserTicketsStore } from "@/nanoeffects/UserTickets.ts";
@@ -53,8 +54,8 @@ import {
 import { createAssetFromSymbolStore } from "@/nanoeffects/Assets.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 import type { Asset } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
-type User = ReturnType<typeof $currentUser.get>;
 
 interface ThumbsupAsset {
   id: string;
@@ -95,7 +96,7 @@ export default function CreateTicket() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -544,8 +545,8 @@ export default function CreateTicket() {
                 </span>
                 <Button
                   onClick={() => setLockType("lock_180_days")}
-                  variant={(lockType === "lock_180_days" ? "" : "outline") as unknown as React.ComponentProps<typeof Button>["variant"]}
-                  size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
+                  variant={(lockType === "lock_180_days" ? "" : "outline") as React.ComponentProps<typeof Button>["variant"]}
+                  size={"md" as React.ComponentProps<typeof Button>["size"]}
                   className={
                     lockType === "lock_180_days"
                       ? "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)]"
@@ -556,8 +557,8 @@ export default function CreateTicket() {
                 </Button>
                 <Button
                   onClick={() => setLockType("lock_360_days")}
-                  variant={(lockType === "lock_360_days" ? "" : "outline") as unknown as React.ComponentProps<typeof Button>["variant"]}
-                  size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
+                  variant={(lockType === "lock_360_days" ? "" : "outline") as React.ComponentProps<typeof Button>["variant"]}
+                  size={"md" as React.ComponentProps<typeof Button>["size"]}
                   className={
                     lockType === "lock_360_days"
                       ? "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)]"
@@ -568,8 +569,8 @@ export default function CreateTicket() {
                 </Button>
                 <Button
                   onClick={() => setLockType("lock_720_days")}
-                  variant={(lockType === "lock_720_days" ? "" : "outline") as unknown as React.ComponentProps<typeof Button>["variant"]}
-                  size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
+                  variant={(lockType === "lock_720_days" ? "" : "outline") as React.ComponentProps<typeof Button>["variant"]}
+                  size={"md" as React.ComponentProps<typeof Button>["size"]}
                   className={
                     lockType === "lock_720_days"
                       ? "bg-gradient-to-r from-[hsl(var(--accent-2))] to-[hsl(var(--accent-3))] text-[hsl(var(--accent-2-gradFg))] shadow-md shadow-[color:hsl(var(--accent-2)/0.3)]"
@@ -1132,7 +1133,7 @@ export default function CreateTicket() {
                       const op: TicketUpdateOperation = {
                         ticket: selectedTicket.id,
                         account: usr.id,
-                        target_type: mapStringToTargetType(newType),
+                        target_type: mapStringToTargetType(newType)!,
                         extensions: [],
                       };
                       const n = parseFloat(updateAmount);
@@ -1174,7 +1175,7 @@ export default function CreateTicket() {
 // @lat: [[ui-components#Governance components]]
 // Small wrapper to render DeepLinkDialog for ticket_update using current user
 interface DeepLinkTicketUpdateProps {
-  usr: User;
+  usr: CurrentUser;
   operation: TicketUpdateOperation | null;
   onDismiss: () => void;
 }

@@ -5,8 +5,7 @@ import React, {
   useMemo,
 } from "react";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { Account } from "@/types/chain";
 import { useStore } from "@nanostores/react";
@@ -45,6 +44,8 @@ import { $favouriteUsers } from "@/stores/favourites.ts";
 import { readableForeground } from "@/lib/tailwindPalette.ts";
 
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** A user persisted in the `$userStorage` map (mirrors `stores/users`). */
 interface StoredUser {
@@ -88,12 +89,6 @@ interface FavouriteRowProps {
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
-) => ReactElement | null;
-
-// react-window v2 types are stricter than the v1-style usage here: the old
-// v1 `height`/`width` props are no longer part of `ListProps`.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
 ) => ReactElement | null;
 
 interface StepIndicatorProps {
@@ -410,12 +405,12 @@ export default function AccountSelect(properties: AccountSelectProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as StoredUser
+    () => getServerSnapshot<StoredUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as BlocklistState
+    () => getServerSnapshot<BlocklistState>()
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -711,8 +706,8 @@ export default function AccountSelect(properties: AccountSelectProps) {
 
           <div className="w-full h-[340px] rounded-xl">
             {filteredUsers.length > 0 ? (
-              <ListAny<ExistingRowProps>
-                rowComponent={AccountSelectRow as unknown as RowComponent<ExistingRowProps>}
+              <LegacyList<ExistingRowProps>
+                rowComponent={AccountSelectRow as RowComponent<ExistingRowProps>}
                 rowCount={filteredUsers.length}
                 rowHeight={80}
                 height={340}
@@ -760,8 +755,8 @@ export default function AccountSelect(properties: AccountSelectProps) {
 
           <div className="w-full h-[340px] rounded-xl">
             {favouriteUsers.length > 0 ? (
-              <ListAny<FavouriteRowProps>
-                rowComponent={AccountSelectFavouriteRow as unknown as RowComponent<FavouriteRowProps>}
+              <LegacyList<FavouriteRowProps>
+                rowComponent={AccountSelectFavouriteRow as RowComponent<FavouriteRowProps>}
                 rowCount={favouriteUsers.length}
                 rowHeight={80}
                 height={340}

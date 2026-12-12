@@ -34,8 +34,8 @@ const globalParamsTEST = testFeeSchedule.map(collection => collection.data);
 		<PageHeader client:only="react" page="instant_trade" />
         <InstantTrading
             client:only="react"
-            _assetsBTS={assetsBTS as unknown as ComponentProps<typeof InstantTrading>["_assetsBTS"]}
-            _assetsTEST={assetsTEST as unknown as ComponentProps<typeof InstantTrading>["_assetsTEST"]}
+            _assetsBTS={assetsBTS as unknown as NonNullable<ComponentProps<typeof InstantTrading>["_assetsBTS"]>}
+            _assetsTEST={assetsTEST as unknown as NonNullable<ComponentProps<typeof InstantTrading>["_assetsTEST"]>}
             _poolsBTS={poolsBTS}
             _poolsTEST={poolsTEST}
             _marketSearchBTS={marketSearchBTS}

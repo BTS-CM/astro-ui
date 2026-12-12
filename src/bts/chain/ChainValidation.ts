@@ -26,7 +26,7 @@ const chainValidation = {
     const ref = value.split(".");
 
     for (let i = 0; i < ref.length; i++) {
-      const label = ref[i];
+      const label = ref[i]!;
 
       if (
         !(
@@ -69,7 +69,7 @@ const chainValidation = {
     }
     const ref = value.split(".");
     for (let i = 0; i < ref.length; i++) {
-      const label = ref[i];
+      const label = ref[i]!;
       if (!/^[~a-z]/.test(label)) {
         return suffix + "start with a letter.";
       }

@@ -1,3 +1,4 @@
+import type { KeyInput } from "@nanostores/query";
 import React, {
   useState,
   useEffect,
@@ -58,6 +59,7 @@ import { Timer, Send, ArrowRight, Info } from "lucide-react";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import {
@@ -78,31 +80,12 @@ import AccountSearch from "./AccountSearch.tsx";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import ExternalLink from "./common/ExternalLink.tsx";
-import type { ChainObject } from "@/types/chain";
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data?: { fee?: number; [key: string]: unknown } | null;
-  [key: string]: unknown;
-}
+import type {
+  AssetSummary,
+  ChainObject,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
 
 /** Account balance row with the amount treated numerically for display. */
 interface BalanceEntry {
@@ -128,9 +111,8 @@ interface TimedTransferProps {
   name?: unknown;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-
 import AssetDropDown from "./Market/AssetDropDownCard.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Account and wallet components]]
 export default function TimedTransfer(properties: TimedTransferProps) {
@@ -157,7 +139,7 @@ export default function TimedTransfer(properties: TimedTransferProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const {
@@ -232,7 +214,7 @@ export default function TimedTransfer(properties: TimedTransferProps) {
             const filteredData = data.filter((balance) =>
               assets.find((x) => x.id === balance.asset_id)
             );
-            setBalances(filteredData as unknown as BalanceEntry[]);
+            setBalances(filteredData as (AccountBalanceAmount & BalanceEntry)[]);
           }
         });
       }
@@ -247,8 +229,8 @@ export default function TimedTransfer(properties: TimedTransferProps) {
       const userStore = createObjectStore<ChainObject[]>([
         usr.chain,
         JSON.stringify([usr.id, targetUser.id]),
-        currentNodeUrl || (null as unknown as string),
-      ]);
+        currentNodeUrl || null,
+      ] as KeyInput);
       userStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           setBothUsers(data);
@@ -543,7 +525,7 @@ export default function TimedTransfer(properties: TimedTransferProps) {
                           marketSearch={marketSearch}
                           type={null}
                           chain={usr && usr.chain ? usr.chain : "bitshares"}
-                          balances={balances}
+                          balances={balances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                           initialMode="balances"
                           balancesOnly
                         />

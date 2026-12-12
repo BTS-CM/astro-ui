@@ -64,8 +64,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
-import type { Asset, AssetAmount, AssetDynamicData, ChainObject } from "@/types/chain";
+import type { Asset, AssetAmount, AssetDynamicData, ChainObject, FeeScheduleEntry, MarketSearchAsset } from "@/types/chain";
 import { $blockList } from "@/stores/blocklist.ts";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
@@ -80,20 +81,7 @@ import { pairRoomId } from "@/nanoeffects/Trollbox.ts";
 import MarketAssetCard from "./Market/MarketAssetCard.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import DepthChart from "./InstantTrade/DepthChart.tsx";
-
-/** Compressed market-search entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Fee-schedule entry (`fees` content collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: Record<string, number>;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Pool row from the pools content collection (plus display fields). */
 interface PoolEntry {
@@ -119,7 +107,7 @@ interface PoolEntry {
 /** Payload resolved by `createPoolAssetStore` (mirrors the nanoeffect's shape). */
 interface PoolAssetResult {
   foundPool: PoolEntry;
-  poolAsset: Asset | undefined;
+  poolAsset: ChainObject | undefined;
   assetA: ChainObject | undefined;
   assetB: ChainObject | undefined;
   assetADetails: ChainObject | undefined;
@@ -127,8 +115,6 @@ interface PoolAssetResult {
   bitassetA?: ChainObject;
   bitassetB?: ChainObject;
 }
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 interface SimpleSwapProps {
   _marketSearchBTS: MarketSearchAsset[];
@@ -159,12 +145,12 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
 
   const {
@@ -334,7 +320,7 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
         // If a pool is already selected and it's still valid, keep it. Otherwise, select the first one.
         const currentPoolIsValid = relevantPools.some((p) => p.id === pool);
         if (!currentPoolIsValid) {
-          setPool(relevantPools[0].id);
+          setPool(relevantPools[0]!.id);
         }
         setFinalPools(relevantPools);
       } else {
@@ -362,10 +348,10 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
       function defaultPool() {
         // Set default to the first pool in the overall list if no valid URL param
         if (pools && pools.length > 0) {
-          const firstPool = pools[0];
+          const firstPool = pools[0]!;
           setPool(firstPool.id);
-          setSelectedAssetASymbol(firstPool.asset_a_symbol);
-          setSelectedAssetBSymbol(firstPool.asset_b_symbol);
+          setSelectedAssetASymbol(firstPool.asset_a_symbol!);
+          setSelectedAssetBSymbol(firstPool.asset_b_symbol!);
         }
       }
 
@@ -452,7 +438,7 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
           const assetDataB = data.assetB; // Asset B from the pool's perspective
 
           setFoundPool(poolData);
-          setPoolShareDetails(data.poolAsset as unknown as AssetDynamicData);
+          setPoolShareDetails(data.poolAsset as AssetDynamicData);
 
           // IMPORTANT: Align state (assetA, assetB) with user selection (selectedAssetASymbol, selectedAssetBSymbol)
           if (assetDataA && assetDataB && poolData) {
@@ -462,8 +448,8 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
               setAssetB(assetDataB as Asset);
               form.setValue("assetA", assetDataA.symbol as string);
               form.setValue("assetB", assetDataB.symbol as string);
-              setAssetADetails(data.assetADetails as unknown as AssetDynamicData);
-              setAssetBDetails(data.assetBDetails as unknown as AssetDynamicData);
+              setAssetADetails(data.assetADetails as AssetDynamicData);
+              setAssetBDetails(data.assetBDetails as AssetDynamicData);
               setABitassetData(data.bitassetA as MarketBitassetData);
               setBBitassetData(data.bitassetB as MarketBitassetData);
             } else if (assetDataB.symbol === selectedAssetASymbol) {
@@ -472,8 +458,8 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
               setAssetB(assetDataA as Asset); // assetB state now holds the Buy asset's data
               form.setValue("assetA", assetDataB.symbol as string);
               form.setValue("assetB", assetDataA.symbol as string);
-              setAssetADetails(data.assetBDetails as unknown as AssetDynamicData);
-              setAssetBDetails(data.assetADetails as unknown as AssetDynamicData);
+              setAssetADetails(data.assetBDetails as AssetDynamicData);
+              setAssetBDetails(data.assetADetails as AssetDynamicData);
               setABitassetData(data.bitassetB as MarketBitassetData);
               setBBitassetData(data.bitassetA as MarketBitassetData);
             } else {
@@ -1648,7 +1634,7 @@ export default function SimpleSwap(properties: SimpleSwapProps) {
               account: usr.id,
               pool: pool,
               amount_to_sell: {
-                amount: blockchainFloat(sellAmount as unknown as number, assetA.precision),
+                amount: blockchainFloat(sellAmount as string & number, assetA.precision),
                 asset_id: assetA.id,
               },
               min_to_receive: {

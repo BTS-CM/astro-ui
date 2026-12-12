@@ -1,14 +1,6 @@
 import React, { useState, useEffect, useSyncExternalStore, memo, useMemo } from "react";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import { useStore } from "@nanostores/react";
 
 import { useTranslation } from "react-i18next";
@@ -21,6 +13,7 @@ import {
   updateNodes,
 } from "@/stores/node";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { chains } from "@/config/chains";
 import type { PingResult } from "@/types/electron";
 
@@ -38,8 +31,6 @@ interface NodeRowProps {
   chain: string;
   updateNodes: (chain: string, nodes: NodeEntry[]) => void;
 }
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 type ButtonVariant = React.ComponentProps<typeof Button>["variant"];
 
@@ -63,6 +54,7 @@ import {
 } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
 import { Server, ArrowUp, Wifi, Trash2 } from "lucide-react";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 
 const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes }: RowComponentProps<NodeRowProps>) {
@@ -71,7 +63,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
   const [pingResult, setPingResult] = useState<PingResult | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const nodeUrl = nodes[chain][index].url;
+  const nodeUrl = nodes[chain]![index]!.url;
 
   useEffect(() => {
     let cancelled = false;
@@ -111,23 +103,23 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
           <CardTitle>
             <div className={`grid grid-cols-4 gap-2 items-center mt-0 pt-0`}>
               <div className="col-span-4 md:col-span-3 font-mono text-sm">
-                {nodes[chain][index].url}
+                {nodes[chain]![index]!.url}
               </div>
               <div className="col-span-4 md:col-span-1 text-right flex items-center justify-end">
                 <Button
                   className="mr-2 border border-[hsl(var(--accent-1)/0.3)] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.1)]"
-                  variant={"none" as unknown as ButtonVariant}
+                  variant={"none" as ButtonVariant}
                   onClick={() => {
-                    const updatedNodes = [...nodes[chain]];
+                    const updatedNodes = [...nodes[chain]!];
                     const [selectedNode] = updatedNodes.splice(index, 1);
-                    updateNodes(chain, [selectedNode, ...updatedNodes]);
+                    updateNodes(chain, [selectedNode!, ...updatedNodes]);
                   }}
                 >
                   <ArrowUp className="h-4 w-4" />
                 </Button>
                 <Dialog open={open} onOpenChange={setOpen}>
                   <DialogTrigger asChild>
-                    <Button variant={"none" as unknown as ButtonVariant} className="mr-2 border border-[hsl(var(--accent-2)/0.3)] text-[hsl(var(--accent-2-fg))] hover:bg-[hsl(var(--accent-2)/0.1)]">
+                    <Button variant={"none" as ButtonVariant} className="mr-2 border border-[hsl(var(--accent-2)/0.3)] text-[hsl(var(--accent-2-fg))] hover:bg-[hsl(var(--accent-2)/0.1)]">
                       <Wifi className="h-4 w-4" />
                     </Button>
                   </DialogTrigger>
@@ -136,7 +128,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
                       <DialogTitle>Ping node</DialogTitle>
                       <DialogDescription>
                         Checking reachability for{" "}
-                        {nodes[chain][index].url}
+                        {nodes[chain]![index]!.url}
                       </DialogDescription>
                     </DialogHeader>
                     <div className="py-4">
@@ -185,10 +177,10 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
                   </DialogContent>
                 </Dialog>
                 <Button
-                  variant={"none" as unknown as ButtonVariant}
+                  variant={"none" as ButtonVariant}
                   className="border border-[hsl(var(--accent-danger)/0.3)] text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]"
                   onClick={() => {
-                    const updatedNodes = [...nodes[chain]];
+                    const updatedNodes = [...nodes[chain]!];
                     updatedNodes.splice(index, 1);
                     updateNodes(chain, updatedNodes);
                   }}
@@ -202,7 +194,7 @@ const NodeRow = memo(function NodeRow({ index, style, nodes, chain, updateNodes 
       </Card>
     </div>
   );
-}) as unknown as (
+}) as (
   props: RowComponentProps<NodeRowProps>
 ) => React.ReactElement | null;
 
@@ -214,7 +206,7 @@ export default function Nodes(properties: Record<string, unknown>) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
 
@@ -259,7 +251,7 @@ export default function Nodes(properties: Record<string, unknown>) {
               nodes[usr.chain as keyof typeof nodes].length ? (
                 <>
                   <div className="hidden md:block w-full h-[250px]">
-                    <ListAny
+                    <LegacyList<Omit<NodeRowProps, "index" | "style">>
                       rowComponent={NodeRow}
                       rowCount={nodes[usr.chain as keyof typeof nodes].length}
                       rowHeight={64}
@@ -269,7 +261,7 @@ export default function Nodes(properties: Record<string, unknown>) {
                     />
                   </div>
                   <div className="md:hidden w-full h-[250px]">
-                    <ListAny
+                    <LegacyList<Omit<NodeRowProps, "index" | "style">>
                       rowComponent={NodeRow}
                       rowCount={nodes[usr.chain as keyof typeof nodes].length}
                       rowHeight={75}

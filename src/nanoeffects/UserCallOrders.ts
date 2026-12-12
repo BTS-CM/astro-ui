@@ -1,10 +1,9 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type { CallOrder, Int64, ObjectId } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 /** Flattened margin position exposed to the UI. */
 export interface UserCallOrder {
@@ -27,7 +26,7 @@ async function getUserCallOrders(
   return new Promise<UserCallOrder[]>(async (resolve, reject) => {
     const node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {

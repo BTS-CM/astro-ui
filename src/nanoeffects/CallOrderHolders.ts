@@ -52,7 +52,7 @@ async function getCallOrderHolders(
   let currentAPI: ChainApi;
   const node = specificNode
     ? specificNode
-    : (chains as ChainConfigMap)[chain].nodeList[0].url;
+    : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
   try {
     currentAPI = await Apis.instance(

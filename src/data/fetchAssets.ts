@@ -62,7 +62,7 @@ const getAllAssetData = async (chain: string) => {
     objectIds = objectIds.filter((id) => !existingAssets.includes(id));
     objectIds = objectIds.filter((id) => {
       // Filtering out dead assets
-      const idValue = id.split(".")[2];
+      const idValue = id.split(".")[2]!;
       return parseInt(idValue) > 200;
     });
     console.log(`Found ${existingAssetFile.length} existing assets`);

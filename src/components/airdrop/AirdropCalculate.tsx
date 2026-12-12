@@ -42,7 +42,7 @@ import WinnerDetailDialog from "@/components/airdrop/WinnerDetailDialog.tsx";
 import { Users, Cog, Gift, Send, Radio, Calculator, Check, Layers, Coins, Loader2 } from "lucide-react";
 import { Buffer } from "buffer";
 if (typeof globalThis !== "undefined" && !globalThis.Buffer) globalThis.Buffer = Buffer;
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 
 import {
   parseRecipients,
@@ -79,9 +79,14 @@ import { humanReadableFloat } from "@/lib/common.ts";
 import { createChainParametersStore } from "@/nanoeffects/ChainParameters.ts";
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNode } from "@/stores/node.ts";
-import type { Asset } from "@/types/chain";
+import type {
+  Asset,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import type { TFunction } from "i18next";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // ---------------------------------------------------------------------------
 // Local domain types
@@ -96,22 +101,7 @@ interface AirdropAsset {
   market_fee_percent: number;
   max_market_fee: number | string;
   max_supply: number | string;
-  bitasset_data_id?: string;
-}
-
-/** Compressed market-search row (see `marketDataSchema`). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** One fee-schedule entry (`fees.json` → `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown } | null;
-  [key: string]: unknown;
+  bitasset_data_id?: string | undefined;
 }
 
 /** Serialized size model of a transfer operation vs the transaction header. */
@@ -123,7 +113,7 @@ interface ByteModel {
 /** One weighted participant of the candidate pool. */
 interface LeaderboardEntry {
   id: string;
-  name?: string;
+  name?: string | undefined;
   amount: number;
   range: { from: number; to: number };
 }
@@ -147,7 +137,7 @@ interface WinningTicket {
 /** One row of the winner results table. */
 interface WinnerRow {
   id: string;
-  name?: string;
+  name?: string | undefined;
   qty?: number;
   ticketsValue?: number;
   percent?: string;
@@ -217,22 +207,6 @@ type RowBaseProps = {
   index: number;
   style: React.CSSProperties;
 };
-
-/**
- * react-window v2 dropped the height/width props from its `List` types;
- * they are still forwarded to the root element at runtime.
- */
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<NoInfer<RowProps> & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>,
-) => React.ReactElement;
 
 interface PoolRowProps extends RowBaseProps {
   items: LeaderboardEntry[];
@@ -620,7 +594,7 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>,
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>(),
   );
   const currentNode = useStore($currentNode);
 
@@ -783,13 +757,13 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
         setPoolCount(manualEntries.length);
       } else if (poolSource === "tickets") {
         const tickets = await fetchTickets(chain, 0, currentNode ? currentNode.url : null);
-        const filtered = ((tickets || []) as unknown as AirdropTicket[]).filter(
+        const filtered = ((tickets || []) as AirdropTicket[]).filter(
           (x) => x.target_type !== "liquid" && x.current_type !== "liquid",
         );
         const tallies: Record<string, number> = {};
         for (const tk of filtered) {
           const acct = tk.account;
-          let amt = parseInt(tk.amount?.amount ?? (0 as unknown as string), 10);
+          let amt = parseInt(tk.amount?.amount ?? (0 as string & number), 10);
           let boost = 1;
           switch (tk.target_type ?? tk.current_type) {
             case "lock_180_days":
@@ -1072,7 +1046,7 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
 
   const fetchLatestBlockNum = async () => {
     const res = await getCurrentBlock(chain, currentNode ? currentNode.url : null);
-    const num = res && ((res as unknown as BlockNumberFields).blockNumber ?? (res as unknown as BlockNumberFields).block?.block_num ?? (res as unknown as BlockNumberFields).block_num);
+    const num = res && ((res as BlockNumberFields).blockNumber ?? (res as BlockNumberFields).block?.block_num ?? (res as BlockNumberFields).block_num);
     if (num != null) {
       const n = Number(num);
       setCurrentBlockNum(n);
@@ -1136,7 +1110,7 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
     [byteModel, chainParams],
   );
   useEffect(() => {
-    const offlineFee = getTransferFeeSat(globalParams);
+    const offlineFee = getTransferFeeSat(globalParams as Parameters<typeof getTransferFeeSat>[0]);
     if (!currentNode) return;
     const store = createChainParametersStore<ChainParams | undefined>([chain, currentNode.url]);
     const sub = store.subscribe(({data, error, loading}) => {
@@ -1368,7 +1342,7 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
         filteredSignature,
         selectedKeys,
         deduplicate,
-        leaderboard,
+        leaderboard as Parameters<typeof executeCalculation>[3],
         opts,
       );
       setLastRun({ filteredSignature, opts });
@@ -1402,8 +1376,8 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
     const sats = apportion(totalSat, shares);
     return rows.map((row, i) => ({
       account: row.id,
-      humanAmount: sats[i] / 10 ** precision,
-      satoshis: sats[i],
+      humanAmount: sats[i]! / 10 ** precision,
+      satoshis: sats[i]!,
     }));
   };
 
@@ -1941,10 +1915,10 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
                         <div className="col-span-1 text-right">TCR</div>
                         <div className="col-span-1 text-right">Ratio</div>
                       </div>
-                      <div className="w-full h-[360px]"><ListAny height={360} width="100%" rowComponent={CallOrderRowMemo} rowCount={rawCallOrders.length} rowHeight={52} rowProps={callOrderRowProps} /></div>
+                      <div className="w-full h-[360px]"><LegacyList<Omit<CallOrderRowProps, "index" | "style">> height={360} width="100%" rowComponent={CallOrderRowMemo} rowCount={rawCallOrders.length} rowHeight={52} rowProps={callOrderRowProps} /></div>
                     </>
                   ) : (
-                    <div className="w-full h-[360px]"><ListAny height={360} width="100%" rowComponent={PoolRowMemo} rowCount={leaderboard.length} rowHeight={52} rowProps={poolRowProps} /></div>
+                    <div className="w-full h-[360px]"><LegacyList<Omit<PoolRowProps, "index" | "style">> height={360} width="100%" rowComponent={PoolRowMemo} rowCount={leaderboard.length} rowHeight={52} rowProps={poolRowProps} /></div>
                   )}
                 </div>
               </div>
@@ -1964,7 +1938,7 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
           <div className={poolCount === 0 && !syntheticAll ? "pointer-events-none opacity-50" : ""}>
           <CardContent className="grid grid-cols-1 gap-2">
             <div className="w-full border border-border/60 rounded-xl overflow-hidden bg-card/30 mt-3">
-              <div className="w-full h-[360px]"><ListAny height={360} width="100%" rowComponent={AlgoRowMemo} rowCount={ALGOS.length} rowHeight={70} rowProps={algoRowProps} /></div>
+              <div className="w-full h-[360px]"><LegacyList<Omit<AlgoRowProps, "index" | "style">> height={360} width="100%" rowComponent={AlgoRowMemo} rowCount={ALGOS.length} rowHeight={70} rowProps={algoRowProps} /></div>
             </div>
 
             {selected.barrel_of_fish && (
@@ -2307,9 +2281,9 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
                 </button>
               </div>
               <div className="w-full border border-border/60 rounded-xl overflow-hidden bg-card/30">
-                <div className="w-full h-[420px]"><ListAny height={420} width="100%" rowComponent={WinnerRowMemo} rowCount={resultsPageItems.length} rowHeight={52} rowProps={winnerRowProps} /></div>
+                <div className="w-full h-[420px]"><LegacyList<Omit<WinnerTableRowProps, "index" | "style">> height={420} width="100%" rowComponent={WinnerRowMemo} rowCount={resultsPageItems.length} rowHeight={52} rowProps={winnerRowProps} /></div>
                 <WinnerDetailDialog
-                  winner={selectedWinner}
+                  winner={selectedWinner as React.ComponentProps<typeof WinnerDetailDialog>["winner"]}
                   filteredSignature={lastRun.filteredSignature}
                   opts={lastRun.opts}
                   initialAlgo={resultFilter !== "all" ? resultFilter : null}
@@ -2452,7 +2426,7 @@ export default function AirdropCalculate(props: AirdropCalculateProps) {
               )}
 
               {executeBatches.length > 0 && (
-                <div className="w-full h-[400px]"><ListAny height={400} width="100%" rowComponent={BatchRowMemo} rowCount={executeBatches.length} rowHeight={BATCH_ROW_HEIGHT} rowProps={batchRowProps} /></div>
+                <div className="w-full h-[400px]"><LegacyList<Omit<BatchRowProps, "index" | "style">> height={400} width="100%" rowComponent={BatchRowMemo} rowCount={executeBatches.length} rowHeight={BATCH_ROW_HEIGHT} rowProps={batchRowProps} /></div>
               )}
             </CardContent>
           </Card>

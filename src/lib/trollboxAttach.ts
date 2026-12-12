@@ -38,20 +38,20 @@ export interface AttachmentShape {
 
 /** Minimal asset fields used by attachment resolution. */
 export interface AssetLike {
-  id?: string;
-  symbol?: string;
+  id?: string | undefined;
+  symbol?: string | undefined;
   precision: number;
-  max_supply?: string | number | null;
-  options?: { max_supply?: string | number | null } | null;
-  bitasset_data_id?: string;
+  max_supply?: string | number | null | undefined;
+  options?: { max_supply?: string | number | null | undefined } | null | undefined;
+  bitasset_data_id?: string | undefined;
   [key: string]: unknown;
 }
 
 /** Minimal liquidity-pool fields used by attachment resolution. */
 export interface PoolLike {
-  id?: string;
-  asset_a_symbol?: string;
-  asset_b_symbol?: string;
+  id?: string | undefined;
+  asset_a_symbol?: string | undefined;
+  asset_b_symbol?: string | undefined;
   [key: string]: unknown;
 }
 
@@ -121,7 +121,7 @@ function toTypeNumber(t: unknown): number | null {
     typeof t === "string" &&
     Object.prototype.hasOwnProperty.call(TYPE_NUMBER, t)
   ) {
-    return TYPE_NUMBER[t];
+    return TYPE_NUMBER[t]!;
   }
   return null;
 }
@@ -140,7 +140,7 @@ function toIdNumber(value: unknown, space: string): number | null {
   }
   if (typeof value === "string") {
     const m = LEGACY_ID_RE.exec(value);
-    if (!m || `1.${m[1]}.` !== space || m[2].length > 15) {
+    if (!m || `1.${m[1]!}.` !== space || m[2]!.length > 15) {
       return null;
     }
     const n = Number(m[2]);

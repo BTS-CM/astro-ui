@@ -5,12 +5,7 @@ import { docsSchema } from '@astrojs/starlight/schema';
 
 import bts_assetIssuers from "@/data/bitshares/assetIssuers.json";
 import test_assetIssuers from "@/data/bitshares_testnet/assetIssuers.json";
-
-/** One `[operationId, feeParams]` entry of fees.json. */
-interface FeeScheduleEntry {
-  id: number;
-  data: Record<string, number>;
-}
+import type { FeeScheduleEntry } from "@/types/chain";
 
 /** Asset row from allAssets.json used by the market search collection. */
 interface MarketDataAsset {
@@ -43,7 +38,7 @@ const btsFeeSchedule = defineCollection({
     parser: (text) => {
       try {
         const data = JSON.parse(text) as [number, Record<string, number>][];
-        const preprocessedData = data.map((x) => {
+        const preprocessedData: FeeScheduleEntry[] = data.map((x) => {
           return {
             id: x[0],
             data: x[1],
@@ -68,7 +63,7 @@ const testFeeSchedule = defineCollection({
     parser: (text) => {
       try {
         const data = JSON.parse(text) as [number, Record<string, number>][];
-        const preprocessedData = data.map((x) => {
+        const preprocessedData: FeeScheduleEntry[] = data.map((x) => {
           return {
             id: x[0],
             data: x[1],

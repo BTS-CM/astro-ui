@@ -7,31 +7,19 @@ import React, {
   useCallback,
 } from "react";
 import type { ReactElement } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
+import type { AssetSummary } from "@/types/chain";
 import type { ChainObject } from "@/types/chain";
 import type { AccountOptions } from "@/types/chain";
 import type { FetcherValue } from "@nanostores/query";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here: the old
-// v1 `height`/`width` props are no longer part of `ListProps`.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
+import { LegacyList } from "@/components/common/legacyList";
 
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
-
-/** Asset summary passed from the page's content collections. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-}
 
 /** Balance row from `get_account_balances`. */
 interface BalanceRow {
@@ -75,13 +63,6 @@ interface MemoAccount extends ChainObject {
   options: AccountOptions;
 }
 
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
-}
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -108,6 +89,7 @@ import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { Button } from "@/components/ui/button";
@@ -154,6 +136,7 @@ import {
   hasReceivedInvoice,
   saveReceivedInvoice,
 } from "@/stores/invoices";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Account and wallet components]]
 /**
@@ -164,7 +147,7 @@ async function decompressAndGetJson(
 ): Promise<InvoiceData | undefined> {
   const compressedBytes = decode(invoiceData);
 
-  const decompressedStream = new Blob([compressedBytes as unknown as BlobPart])
+  const decompressedStream = new Blob([compressedBytes as BlobPart])
     .stream()
     .pipeThrough(new DecompressionStream("gzip"));
 
@@ -292,8 +275,8 @@ interface PayFinalRowProps {
 // @lat: [[ui-components#Account and wallet components]]
 function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }: RowComponentProps<PayFinalRowProps>) {
     const assetSymbols = Object.keys(totalAssetAmounts);
-    const assetSymbol = assetSymbols[index];
-    const totalAmount = totalAssetAmounts[assetSymbol];
+    const assetSymbol = assetSymbols[index]!;
+    const totalAmount = totalAssetAmounts[assetSymbol]!;
     const foundAsset = assets.find((a) => a.symbol === assetSymbol);
 
     const balanceEntry = balances
@@ -303,7 +286,7 @@ function PayFinalRow({ index, style, totalAssetAmounts, assets, balances, t }: R
       : null;
 
     const balanceAmount = balanceEntry
-      ? humanReadableFloat(balanceEntry.amount as unknown as number, foundAsset!.precision)
+      ? humanReadableFloat(balanceEntry.amount as string & number, foundAsset!.precision)
       : 0;
 
     const sufficientBalance = balanceAmount >= totalAmount;
@@ -373,7 +356,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -440,7 +423,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
       console.error("Error processing invoice code:", error);
     }
 
-    setProcessedInvoiceCode(processedCode ?? (true as unknown as Partial<InvoiceData>));
+    setProcessedInvoiceCode(processedCode ?? (true as boolean & Partial<InvoiceData>));
   }, [invoiceCode]);
 
   // Allow passing encoded invoice via prop `id` or URL query param `?id=...`
@@ -464,7 +447,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
       (async () => {
         try {
           const processed = await decompressAndGetJson(urlProvidedCode);
-          setProcessedInvoiceCode(processed ?? (true as unknown as Partial<InvoiceData>));
+          setProcessedInvoiceCode(processed ?? (true as boolean & Partial<InvoiceData>));
         } catch (e: unknown) {
           console.error("Error processing urlProvidedCode:", e);
         }
@@ -516,7 +499,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
       const userStore = createObjectStore([
         usr.chain,
         JSON.stringify([usr.id, recipientId]),
-        currentNodeUrl || (null as unknown as string),
+        (currentNodeUrl || null) as string,
       ]);
       userStore.subscribe(({ data, error, loading }: FetcherValue<unknown>) => {
         if (data && !error && !loading) {
@@ -550,7 +533,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
       if (!totals[ipm.asset]) {
         totals[ipm.asset] = Number(ipm.price);
       } else {
-        totals[ipm.asset] += Number(ipm.price);
+        totals[ipm.asset]! += Number(ipm.price);
       }
     });
     return totals;
@@ -562,7 +545,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
     // So if there's 4 items being bought, but only 1 asset being used to pay with, we'll do only 1 transfer.
     // But if there's 4 items and 4 different assets, that'll require 4 transfer operations in the operation JSON array.
     return Object.keys(totalAssetAmounts).map((assetSymbol) => {
-      const totalAmount = totalAssetAmounts[assetSymbol];
+      const totalAmount = totalAssetAmounts[assetSymbol]!;
       const foundAsset = assets.find((a) => a.symbol === assetSymbol);
       return {
         fee: {
@@ -577,8 +560,8 @@ export default function PayInvoice(properties: PayInvoiceProps) {
         },
         memo: {
           // clear-text until processed by beeteos!
-          from: (bothUsers as MemoAccount[])[0].options.memo_key, // self (invoice payer)
-          to: (bothUsers as MemoAccount[])[1].options.memo_key, // invoice creator
+          from: (bothUsers as MemoAccount[])[0]!.options.memo_key, // self (invoice payer)
+          to: (bothUsers as MemoAccount[])[1]!.options.memo_key, // invoice creator
           nonce: String(Date.now()),
           message: identifier,
         },
@@ -598,16 +581,16 @@ export default function PayInvoice(properties: PayInvoiceProps) {
   const handleSelectPayment = useCallback((value: string, it: InvoiceItem) => {
     let parts = value.split("_");
     let index = parts.at(-1);
-    let chosenPrice = it.prices[Number(index)];
+    let chosenPrice = it.prices[Number(index)]!;
 
     setItemPaymentMethods((prev) => {
       const idx = prev.findIndex((p) => p.itemId === it.id);
       if (idx >= 0) {
         const updated = [...prev];
-        updated[idx] = { ...chosenPrice, itemId: it.id };
+        updated[idx] = { ...chosenPrice!, itemId: it.id };
         return updated;
       }
-      return [...prev, { ...chosenPrice, itemId: it.id }];
+      return [...prev, { ...chosenPrice!, itemId: it.id }];
     });
   }, []);
   const chosenRowProps = useMemo(() => ({ selectedItems, t, itemPaymentMethods, onSelectPayment: handleSelectPayment }), [selectedItems, t, itemPaymentMethods, handleSelectPayment]);
@@ -661,7 +644,7 @@ export default function PayInvoice(properties: PayInvoiceProps) {
                             />
                             <Input
                               value={t("PayInvoice:format.recipientField", {
-                                name: bothUsers ? bothUsers[1].name : "",
+                                name: bothUsers ? bothUsers[1]!.name : "",
                                 id: recipientId,
                               })}
                               readOnly
@@ -744,10 +727,10 @@ export default function PayInvoice(properties: PayInvoiceProps) {
                                   </div>
                                 </div>
                                 <div className="w-full h-[300px]">
-                                  <ListAny<PayChosenRowProps>
+                                  <LegacyList<PayChosenRowProps>
                                     height={300}
                                     width="100%"
-                                    rowComponent={MemoPayChosenRow as unknown as RowComponent<PayChosenRowProps>}
+                                    rowComponent={MemoPayChosenRow as RowComponent<PayChosenRowProps>}
                                     rowCount={selectedItems.length}
                                     rowHeight={64}
                                     rowProps={chosenRowProps}
@@ -852,10 +835,10 @@ export default function PayInvoice(properties: PayInvoiceProps) {
                               </div>
                             </div>
                           <div className="w-full h-[300px]">
-                            <ListAny<PayFinalRowProps>
+                            <LegacyList<PayFinalRowProps>
                               height={300}
                               width="100%"
-                              rowComponent={MemoPayFinalRow as unknown as RowComponent<PayFinalRowProps>}
+                              rowComponent={MemoPayFinalRow as RowComponent<PayFinalRowProps>}
                               rowCount={Object.keys(totalAssetAmounts).length}
                               rowHeight={42}
                               rowProps={finalRowProps}

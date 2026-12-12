@@ -33,7 +33,7 @@ const ECSignature = function (this: ECSignature, r: bigint, s: bigint) {
 
   this.r = r;
   this.s = s;
-} as unknown as ECSignatureConstructor;
+} as ECSignatureConstructor;
 
 // Import operations
 ECSignature.parseCompact = function (buffer: Buffer) {
@@ -177,7 +177,7 @@ function toDERInteger(value: bigint): Buffer {
   // strip leading zero bytes unless needed for sign
   var i = 0;
   while (i < bytes.length - 1 && bytes[i] === 0x00) i++;
-  if (bytes[i] & 0x80) {
+  if (bytes[i]! & 0x80) {
     // prepend zero for positive sign
     return Buffer.concat([Buffer.from([0x00]), bytes.slice(i)]);
   }

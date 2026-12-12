@@ -34,3 +34,6 @@ export const chains = {
     ],
   },
 };
+
+/** Key of a configured chain in `chains`. */
+export type ChainKey = keyof typeof chains;

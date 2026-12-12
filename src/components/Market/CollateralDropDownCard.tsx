@@ -5,7 +5,7 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Fuse, { type FuseResult } from "fuse.js";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { useTranslation } from "react-i18next";
@@ -32,14 +32,8 @@ import {
 
 import { $blockList } from "@/stores/blocklist.ts";
 import { assetAmountRegex } from "@/lib/common";
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import type { MarketSearchAsset } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One collateral entry picked from the dropdown. */
 interface ChosenAsset {
@@ -55,33 +49,6 @@ interface StoredBlocklist {
   timestamp: number;
 }
 
-/**
- * react-window v2 dropped the height/width props from its `List` types;
- * they are still forwarded to the root element at runtime.
- */
-type RowBaseProps = {
-  ariaAttributes: {
-    "aria-posinset": number;
-    "aria-setsize": number;
-    role: "listitem";
-  };
-  index: number;
-  style: React.CSSProperties;
-};
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  style?: React.CSSProperties;
-  overscanCount?: number;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>
-) => React.ReactElement;
-
 interface CollateralRowProps {
   index: number;
   style: React.CSSProperties;
@@ -94,7 +61,7 @@ interface CollateralRowProps {
 
 const CollateralRow = React.memo(function CollateralRow({ index, style, thisResult, chosenAssets, storeCallback, setDialogOpen, t }: CollateralRowProps) {
     // The list is only rendered once a search produced results.
-    const res = thisResult![index];
+    const res = thisResult![index]!;
     let _value: number | string = 0.0;
     return (
       <div style={{ ...style, paddingBottom: "10px", paddingRight: "10px", overflow: "hidden" }}>
@@ -118,7 +85,7 @@ const CollateralRow = React.memo(function CollateralRow({ index, style, thisResu
             <Input
               name="price"
               className="mt-5"
-              placeholder={_value as unknown as string}
+              placeholder={_value as number & string}
               onKeyPress={(event) => {
                 if (event.key === "." && (event.target as HTMLInputElement).value.includes(".")) {
                   event.preventDefault();
@@ -184,7 +151,7 @@ export default function CollateralDropDownCard(properties: CollateralDropDownCar
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as StoredBlocklist
+    () => getServerSnapshot<StoredBlocklist>()
   );
 
   const fuse = useMemo(() => {
@@ -207,7 +174,7 @@ export default function CollateralDropDownCard(properties: CollateralDropDownCar
             toHex(
               sha256(
                 utf8ToBytes(
-                  asset.u.split(" ")[1].replace("(", "").replace(")", "")
+                  asset.u.split(" ")[1]!.replace("(", "").replace(")", "")
                 )
               )
             )
@@ -285,7 +252,7 @@ export default function CollateralDropDownCard(properties: CollateralDropDownCar
           />
           {thisResult && thisResult.length ? (
             <div className="w-full h-[300px]">
-              <ListAny
+              <LegacyList<Omit<CollateralRowProps, "index" | "style">>
                 style={{ height: 300, width: "100%" }}
                 rowComponent={CollateralRow}
                 rowCount={thisResult.length}

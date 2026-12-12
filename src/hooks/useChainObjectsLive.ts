@@ -451,8 +451,8 @@ export interface LiveAccountBalance {
   id?: string;
   asset_id: string;
   asset_type?: string;
-  amount?: string;
-  balance?: string;
+  amount?: string | undefined;
+  balance?: string | undefined;
 }
 
 // @lat: [[data-layer#React hooks]]
@@ -589,7 +589,7 @@ export function useAccountBalancesLive(options: {
         if (!acc || acc === true || !acc.balances) return;
         const out: LiveAccountBalance[] = [];
         for (const assetType of Object.keys(acc.balances)) {
-          const balId = acc.balances[assetType];
+          const balId = acc.balances[assetType]!;
           const b = chain_store.getObject(balId) as
             | ChainObject
             | true

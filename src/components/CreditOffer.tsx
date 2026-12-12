@@ -77,6 +77,7 @@ import {
 } from "@/lib/common.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import type { KeyInput } from "@nanostores/query";
 
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
@@ -89,29 +90,14 @@ import { $blockList } from "@/stores/blocklist.ts";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 import { Avatar } from "./Avatar.tsx";
-import type { ChainObject, CreditOffer as CreditOfferObject } from "@/types/chain";
-
-/** Asset summary entry from the asset snapshot collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  bitasset_data_id?: string;
-}
-
-/** Compressed market-search entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Fee-schedule entry (`fees` content collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: Record<string, number>;
-}
+import type {
+  AssetSummary,
+  ChainObject,
+  CreditOffer as CreditOfferObject,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** `1.21.x` credit offer object as returned by the node. */
 type OfferObject = CreditOfferObject & { owner_name?: string };
@@ -147,7 +133,6 @@ interface CreditOfferProps {
   _marketSearchTEST: MarketSearchAsset[];
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type TranslateFn = ReturnType<typeof useTranslation>["t"];
 
 // @lat: [[ui-components#DeFi components]]
@@ -192,7 +177,7 @@ function SectionHeader({
 }
 
 // @lat: [[ui-components#DeFi components]]
-function FieldHint({ text }: { text?: string }) {
+function FieldHint({ text }: { text?: string | undefined }) {
   if (!text) return null;
   return (
     <TooltipProvider delayDuration={300}>
@@ -260,12 +245,12 @@ export default function CreditOffer(properties: CreditOfferProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -297,8 +282,8 @@ export default function CreditOffer(properties: CreditOfferProps) {
         _chain === "bitshares" ? _marketSearchBTS : _marketSearchTEST;
       let mappedCache = targetCache.map((x) => {
         const split = x.u.split("(");
-        const name = split[0].replace(" ", "");
-        const id = split[1].replace(")", "").replace(" ", "");
+        const name = split[0]!.replace(" ", "");
+        const id = split[1]!.replace(")", "").replace(" ", "");
         return { name, id };
       });
 
@@ -367,7 +352,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
         _chain,
         JSON.stringify([id]),
         currentNodeUrl || null,
-      ] as unknown as KeyInput);
+      ] as KeyInput);
       offerStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
           const foundOffer = data[0];
@@ -447,7 +432,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
           const balanceAsset = assets.find((x) => x.id === balance.asset_id);
           if (!balanceAsset) return false;
           return (
-            humanReadableFloat(balance.amount as unknown as number, balanceAsset.precision) > 0
+            humanReadableFloat(balance.amount as number & string, balanceAsset.precision) > 0
           );
         })
         .map((balance) => balance.asset_id);
@@ -468,7 +453,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
 
   useEffect(() => {
     if (chosenCollateral == null && compatibleCollateral.length > 0) {
-      setChosenCollateral(compatibleCollateral[0].id);
+      setChosenCollateral(compatibleCollateral[0]!.id);
     }
   }, [chosenCollateral, compatibleCollateral]);
 
@@ -529,7 +514,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
       return {
         amount: collateralBalance
           ? humanReadableFloat(
-              collateralBalance.amount as unknown as number,
+              collateralBalance.amount as number & string,
               collateralAsset.precision
             )
           : 0,
@@ -644,13 +629,13 @@ export default function CreditOffer(properties: CreditOfferProps) {
     if (regex.test(input)) {
       let adjustedValue: string | number = input;
 
-      if (availableAmount && (input as unknown as number) > availableAmount) {
+      if (availableAmount && (input as number & string) > availableAmount) {
         adjustedValue = availableAmount;
-      } else if ((input as unknown as number) < minAmount) {
+      } else if ((input as number & string) < minAmount) {
         adjustedValue = minAmount;
       } else if (
         input.toString().split(".").length > 1 &&
-        input.toString().split(".")[1].length > foundAsset!.precision
+        input.toString().split(".")[1]!.length > foundAsset!.precision
       ) {
         adjustedValue = parseFloat(input).toFixed(foundAsset!.precision);
       }
@@ -673,10 +658,10 @@ export default function CreditOffer(properties: CreditOfferProps) {
           _chain,
           JSON.stringify([relevantOffer.owner_account]),
           currentNodeUrl || null,
-        ] as unknown as KeyInput);
+        ] as KeyInput);
         userStore.subscribe(({data, error, loading}) => {
           if (data && !error && !loading) {
-            const foundUser = data[0];
+            const foundUser = data[0]!;
             const newOwner = { id: foundUser.id, name: foundUser.name as string };
             setCreditOfferOwner(newOwner);
           }
@@ -711,7 +696,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
     (collateralInfo && !collateralInfo.holding) ||
     (collateralInfo &&
       collateralInfo.holding &&
-      collateralInfo.amount < (requiredCollateralAmount as unknown as number));
+      collateralInfo.amount < (requiredCollateralAmount as number & string));
 
   let submitHint = null;
   if (hasNoCompatibleCollateral) {
@@ -733,7 +718,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
   } else if (
     collateralInfo &&
     (!collateralInfo.holding ||
-      collateralInfo.amount < (requiredCollateralAmount as unknown as number))
+      collateralInfo.amount < (requiredCollateralAmount as number & string))
   ) {
     submitHint = t("CreditOffer:submitHint.submitHintBalance", {
       symbol: collateralInfo.symbol,
@@ -1251,14 +1236,14 @@ export default function CreditOffer(properties: CreditOfferProps) {
                             />
                             {collateralInfo &&
                             collateralInfo.holding &&
-                            collateralInfo.amount < (requiredCollateralAmount as unknown as number) ? (
+                            collateralInfo.amount < (requiredCollateralAmount as number & string) ? (
                               <FieldError>
                                 {t(
                                   "CreditOffer:cardContent.insufficientBalance",
                                   {
                                     symbol: collateralInfo.symbol,
                                     requiredMore: (
-                                      (requiredCollateralAmount as unknown as number) -
+                                      (requiredCollateralAmount as number & string) -
                                       collateralInfo.amount
                                     ).toFixed(collateralInfo.precision),
                                   }
@@ -1461,7 +1446,7 @@ export default function CreditOffer(properties: CreditOfferProps) {
                 },
                 collateral: {
                   amount: blockchainFloat(
-                    requiredCollateralAmount as unknown as number,
+                    requiredCollateralAmount as number & string,
                     collateralInfo!.precision
                   ),
                   asset_id: collateralInfo!.id,

@@ -5,32 +5,11 @@ import React, {
   useState,
   useCallback,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
-import type { VestingBalance } from "@/types/chain";
-// react-window v2 dropped the v1-style `height`/`width` props and types rows
-// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
-// the prop type locally while keeping the runtime `List` untouched.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  [key: string]: unknown;
-}
+import type { AssetSummary, VestingBalance } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 
 /** Fields of the cashback vesting policy object. */
 interface VestingPolicyFields {
@@ -47,7 +26,7 @@ interface VestingPolicyFields {
  */
 interface VestingBalanceEntry extends VestingBalance {
   balance_type: string;
-  policy: [unknown, VestingPolicyFields] & Record<string, unknown>;
+  policy: [number, VestingPolicyFields & Record<string, unknown>];
 }
 
 /** Selected vesting balance awaiting a withdraw deep link. */
@@ -68,7 +47,6 @@ interface VestingProps {
   _assetsTEST: AssetSummary[];
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 import { useStore } from "@nanostores/react";
 
 import { useTranslation } from "react-i18next";
@@ -105,6 +83,7 @@ import { humanReadableFloat } from "@/lib/common.ts";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 import { Coins, PiggyBank, TrendingUp, Clock, Calendar as Cal, ArrowUpCircle, Hourglass } from "lucide-react";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Account and wallet components]]
 function hoursTillExpiration(expirationTime: string | number | Date) {
@@ -117,7 +96,7 @@ function hoursTillExpiration(expirationTime: string | number | Date) {
 
 // @lat: [[ui-components#Account and wallet components]]
 function VestingRow({ index, style, chosenVestingData, assets, t, onClaim }: RowComponentProps<VestingRowProps>) {
-  let res = chosenVestingData[index];
+  let res = chosenVestingData[index]!;
   const foundAsset = assets.find((x) => x.id === res.balance.asset_id);
 
   if (!res || !foundAsset) {
@@ -212,7 +191,7 @@ export default function Vesting(properties: VestingProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -335,7 +314,7 @@ export default function Vesting(properties: VestingProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-4">
             <Button
               onClick={() => setVestingType("cashback")}
-              variant={vestingType === "cashback" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
+              variant={vestingType === "cashback" ? ("" as React.ComponentProps<typeof Button>["variant"]) : "outline"}
               className={
                 vestingType === "cashback"
                   ? "rounded-2xl border border-[hsl(var(--accent-1)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.07)] to-[hsl(var(--accent-1)/0.02)] text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.5)] h-auto py-3"
@@ -352,7 +331,7 @@ export default function Vesting(properties: VestingProps) {
             </Button>
             <Button
               onClick={() => setVestingType("market_fee_sharing")}
-              variant={vestingType === "market_fee_sharing" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
+              variant={vestingType === "market_fee_sharing" ? ("" as React.ComponentProps<typeof Button>["variant"]) : "outline"}
               className={
                 vestingType === "market_fee_sharing"
                   ? "rounded-2xl border border-[hsl(var(--accent-2)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-2)/0.07)] to-[hsl(var(--accent-2)/0.02)] text-[hsl(var(--accent-2-fg))] hover:border-[hsl(var(--accent-2)/0.5)] h-auto py-3"
@@ -372,7 +351,7 @@ export default function Vesting(properties: VestingProps) {
           <>
             {chosenVestingData && chosenVestingData.length ? (
               <div className="w-full mt-4 h-[400px]">
-                <ListAny
+                <LegacyList
                   height={400}
                   width="100%"
                   rowComponent={MemoVestingRow}

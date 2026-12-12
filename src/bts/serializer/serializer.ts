@@ -35,8 +35,8 @@ class Serializer {
     try {
       var iterable = this.keys;
       for (var i = 0, field: string | null; i < iterable.length; i++) {
-        field = iterable[i];
-        var type = this.types![field];
+        field = iterable[i]!;
+        var type = this.types![field]!;
         try {
           /*
           if (HEX_DUMP) {
@@ -76,8 +76,8 @@ class Serializer {
     try {
       var iterable = this.keys;
       for (var i = 0, field: string | null; i < iterable.length; i++) {
-        field = iterable[i];
-        var type = this.types![field];
+        field = iterable[i]!;
+        var type = this.types![field]!;
         type.appendByteBuffer(b, object[field]);
       }
     } catch (error) {
@@ -99,8 +99,8 @@ class Serializer {
     try {
       var iterable = this.keys;
       for (var i = 0, field: string | null; i < iterable.length; i++) {
-        field = iterable[i];
-        var type = this.types![field];
+        field = iterable[i]!;
+        var type = this.types![field]!;
         var value = serialized_object[field];
         var object = type.fromObject(value);
         result[field] = object;
@@ -127,8 +127,8 @@ class Serializer {
 
       var iterable = this.keys;
       for (var i = 0, field: string | null; i < iterable.length; i++) {
-        field = iterable[i];
-        var type = this.types[field];
+        field = iterable[i]!;
+        var type = this.types[field]!;
         var object = type.toObject(
           typeof serialized_object !== "undefined" && serialized_object !== null
             ? serialized_object[field]
@@ -160,8 +160,8 @@ class Serializer {
     a: Record<string, unknown>,
     b: Record<string, unknown>
   ): number {
-    let first_key = this.keys[0];
-    let first_type = this.types![first_key];
+    let first_key = this.keys[0]!;
+    let first_type = this.types![first_key]!;
 
     let valA = a[first_key];
     let valB = b[first_key];

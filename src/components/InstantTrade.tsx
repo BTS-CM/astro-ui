@@ -11,14 +11,16 @@ import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { useStore } from "@nanostores/react";
 import { ReloadIcon } from "@radix-ui/react-icons";
 import { useForm, Controller } from "react-hook-form";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type {
   Asset,
   AssetBitassetData,
   AssetDynamicData,
+  AssetSummary,
   ChainObject,
+  FeeScheduleEntry,
+  MarketSearchAsset,
 } from "@/types/chain";
 import type { OrderBook, OrderBookRow } from "@/nanoeffects/src/common";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
@@ -46,6 +48,7 @@ import CandleChart from "./InstantTrade/CandleChart.tsx";
 import DepthChart from "./InstantTrade/DepthChart.tsx";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl, $currentNodeChain } from "@/stores/node.ts";
 
 import {
@@ -92,43 +95,8 @@ import { Label } from "@/components/ui/label";
 
 import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
-
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data?: { fee?: number; [key: string]: unknown } | null;
-  [key: string]: unknown;
-}
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Account balance row as consumed by the asset picker. */
 interface BalanceEntry {
@@ -149,7 +117,6 @@ interface AssetFromSymbolResult {
   assetID: string;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type TrollboxFooterProps = React.ComponentProps<typeof TrollboxFooter>;
 
 interface InstantTradeRowProps {
@@ -250,7 +217,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNodeChain = useStore($currentNodeChain);
@@ -321,7 +288,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
           const filteredData = data.filter((balance) =>
             assets.find((x) => x.id === balance.asset_id)
           );
-          setBalances(filteredData as unknown as BalanceEntry[]);
+          setBalances(filteredData as BalanceEntry[]);
         }
       });
     }
@@ -393,8 +360,8 @@ export default function InstantTrade(properties: InstantTradeProps) {
         finalAssetA = "1.3.0";
         finalAssetB = defaultQuoteSymbol;
       } else {
-        let asset_a = market.split("_")[0].toUpperCase();
-        let asset_b = market.split("_")[1].toUpperCase();
+        let asset_a = market.split("_")[0]!.toUpperCase();
+        let asset_b = market.split("_")[1]!.toUpperCase();
 
         if (asset_a && asset_b && asset_b.length && asset_a === asset_b) {
           // Avoid invalid duplicate asset market pairs
@@ -541,7 +508,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
             const filteredData = data.filter((balance) =>
               assets.find((x) => x.id === balance.asset_id)
             );
-            setUsrBalances(filteredData as unknown as BalanceEntry[]);
+            setUsrBalances(filteredData as BalanceEntry[]);
           }
         });
       }
@@ -643,7 +610,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
         .toFixed(assetBData.precision);
       return totalBase;
     }
-  }, [buyOrders, assetBData]) as unknown as number;
+  }, [buyOrders, assetBData]) as string & number;
 
   const maxSellable = useMemo(() => {
     if (buyOrders && buyOrders.length && assetAData) {
@@ -653,7 +620,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
         .toFixed(assetAData.precision);
       return totalQuote;
     }
-  }, [buyOrders, assetAData]) as unknown as number;
+  }, [buyOrders, assetAData]) as string & number;
 
   const [clicked, setClicked] = useState(false);
   const [amountA, setAmountA] = useState<string | number>(0.0);
@@ -809,7 +776,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
     const foundBalance = balances.find((x) => x.asset_id === id);
     return foundBalance
       ? humanReadableFloat(
-          foundBalance.amount as unknown as number,
+          foundBalance.amount as string & number,
           assetData.precision
         ).toLocaleString(undefined, {
           minimumFractionDigits: assetData.precision,
@@ -1055,7 +1022,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
                   type={"quote"}
                   size="small"
                   chain={usr.chain}
-                  balances={balances}
+                  balances={balances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
                 />
               </div>
 
@@ -1085,7 +1052,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
                   type={"base"}
                   size="small"
                   chain={usr.chain}
-                  balances={balances}
+                  balances={balances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
                 />
               </div>
             </div>
@@ -1546,7 +1513,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
                     </div>
                     <div className="h-[300px] overflow-hidden rounded-lg bg-card/30 border border-border/40">
                       {buyOrders && buyOrderDetails ? (
-                        <ListAny
+                        <LegacyList
                           height={300}
                           width="100%"
                           rowComponent={MemoInstantTradeRow}
@@ -1641,7 +1608,7 @@ export default function InstantTrade(properties: InstantTradeProps) {
                 </div>
                 <div className="h-[300px] overflow-hidden rounded-lg bg-card/30 border border-border/40">
                   {orderCalc && orderCalc.orders && buyOrderDetails ? (
-                    <ListAny
+                    <LegacyList
                       height={300}
                       width="100%"
                       rowComponent={MemoInstantTradeRow}

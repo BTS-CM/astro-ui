@@ -63,21 +63,21 @@ export type CustomTheme = {
   seed: PaletteRef;
   tokenOverrides: Record<string, PaletteRef>;
   // Brand pair drives the hero panel + page-header backdrop.
-  brand?: AccentPair;
+  brand?: AccentPair | undefined;
   // Sparse per-section overrides; when unset a section (and its item cards) use
   // their built-in defaults, so an untouched theme looks identical to before.
   sectionAccents?: Partial<Record<NavSection, AccentPair>>;
   // Status role -> palette color name.
   statusAccents?: Partial<Record<StatusRole, string>>;
   // Per-page accent-role overrides (page components: primary/secondary/tertiary).
-  pageAccents?: Record<string, AccentTriple>;
+  pageAccents?: Record<string, AccentTriple> | undefined;
   // Optional single accent applied to all pages that lack a per-page override.
-  globalAccent?: AccentTriple;
+  globalAccent?: AccentTriple | undefined;
   // Optional dark-mode variants (SYS-03): when set, the dark-mode accent roles
   // use these instead of the light triples. Absence means "same in both modes"
   // (current behaviour for all presets) — never a fallback to defaults.
-  darkPageAccents?: Record<string, AccentTriple>;
-  darkStatusAccents?: Partial<Record<StatusRole, string>>;
+  darkPageAccents?: Record<string, AccentTriple> | undefined;
+  darkStatusAccents?: Partial<Record<StatusRole, string>> | undefined;
   // True while the theme is a draft — not yet persisted to storage.
   draft?: boolean;
 };
@@ -1918,7 +1918,7 @@ export function saveDraftTheme(
   const trimmedName = editedName.trim();
   // Find existing non-preset, non-draft theme with matching name
   const existingId = Object.keys(themes).find(
-    (k) => !PRESET_THEMES[k] && !themes[k].draft && themes[k].name === trimmedName
+    (k) => !PRESET_THEMES[k] && !themes[k]!.draft && themes[k]!.name === trimmedName
   );
   if (existingId) {
     // Overwrite existing theme (keep its id)
@@ -1958,7 +1958,7 @@ export function getThemes(): Record<string, CustomTheme> {
 // @lat: [[stores#Theme stores]]
 export function getActiveTheme(): CustomTheme {
   const state = $customTheme.get();
-  return state.themes[state.activeThemeId] || PRESET_THEMES.default;
+  return state.themes[state.activeThemeId] || PRESET_THEMES.default!;
 }
 
 // @lat: [[stores#Theme stores]]
@@ -1966,7 +1966,7 @@ export function getThemeForPage(pageSlug: string): CustomTheme {
   const state = $customTheme.get();
   const mapped = state.pageThemeMap[pageSlug];
   if (mapped && state.themes[mapped]) return state.themes[mapped];
-  return state.themes[state.activeThemeId] || PRESET_THEMES.default;
+  return state.themes[state.activeThemeId] || PRESET_THEMES.default!;
 }
 
 // @lat: [[stores#Theme stores]]
@@ -2327,7 +2327,7 @@ export function ensurePresetThemes(): void {
       let stale = false;
       const next = { ...map };
       for (const k of Object.keys(next)) {
-        if (!themes[next[k]]) {
+        if (!themes[next[k]!]) {
           delete next[k];
           stale = true;
         }

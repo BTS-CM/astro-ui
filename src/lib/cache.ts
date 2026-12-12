@@ -85,10 +85,10 @@ async function getAsset(chain: string, id: string) {
   let foundAsset;
   if (chain === "bitshares") {
     const btsAllAssets = await getCollection("btsAllAssets");
-    foundAsset = btsAllAssets.find((asset) => asset.id === id || (asset as unknown as { symbol?: string }).symbol === id);
+    foundAsset = btsAllAssets.find((asset) => asset.id === id || (asset as { symbol?: string }).symbol === id);
   } else if (chain === "bitshares_testnet") {
     const testAllAssets = await getCollection("testAllAssets");
-    foundAsset = testAllAssets.find((asset) => asset.id === id || (asset as unknown as { symbol?: string }).symbol === id);
+    foundAsset = testAllAssets.find((asset) => asset.id === id || (asset as { symbol?: string }).symbol === id);
   }
 
   if (foundAsset) {

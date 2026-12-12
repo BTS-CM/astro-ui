@@ -6,21 +6,7 @@ import React, {
   useRef,
   useCallback,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style height/width props; they are still
-// forwarded to the root element at runtime, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import {
   Check,
@@ -37,6 +23,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import Fuse from "fuse.js";
+import { LegacyList } from "@/components/common/legacyList";
 
 import pkg from "bs58";
 const { encode } = pkg;
@@ -89,6 +76,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 type TranslateFn = ReturnType<typeof useTranslation>["t"];
 
@@ -247,7 +235,7 @@ function InvoiceSelectableRow({ index, style, selectableItems, onSelect }: RowCo
     const priceLabel = it.unitPrice
       ? String(it.unitPrice)
       : it.prices && it.prices.length
-      ? `${it.prices[0].price} ${it.prices[0].asset}`
+      ? `${it.prices[0]!.price} ${it.prices[0]!.asset}`
       : "";
 
     return (
@@ -283,7 +271,7 @@ export default function InvoiceCreator(properties: Record<string, unknown>) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -348,9 +336,9 @@ export default function InvoiceCreator(properties: Record<string, unknown>) {
 
         if (existingIndex !== -1) {
           const updated = [...prev];
-          const currentQty = Number(updated[existingIndex].quantity) || 0;
+          const currentQty = Number(updated[existingIndex]!.quantity) || 0;
           updated[existingIndex] = {
-            ...updated[existingIndex],
+            ...updated[existingIndex]!,
             quantity: currentQty + quantity,
           };
           return updated;
@@ -505,7 +493,7 @@ export default function InvoiceCreator(properties: Record<string, unknown>) {
                       return;
                     }
                     const text =
-                      (result as unknown as { text?: string } | undefined)?.text ??
+                      (result as { text?: string } | undefined)?.text ??
                       (result && typeof result.getText === "function"
                         ? result.getText()
                         : null);
@@ -744,7 +732,7 @@ export default function InvoiceCreator(properties: Record<string, unknown>) {
                                           </div>
                                         </div>
                                         <div className="w-full h-[360px]">
-                                          <ListAny
+                                          <LegacyList<Omit<InvoiceSelectableRowProps, "index" | "style">>
                                             height={360}
                                             width="100%"
                                             rowComponent={MemoInvoiceSelectableRow}
@@ -794,7 +782,7 @@ export default function InvoiceCreator(properties: Record<string, unknown>) {
                             <div className="col-span-1"></div>
                           </div>
                           <div className="w-full h-[300px]">
-                            <ListAny
+                            <LegacyList<Omit<InvoiceChosenRowProps, "index" | "style">>
                               height={300}
                               width="100%"
                               rowComponent={MemoInvoiceChosenRow}

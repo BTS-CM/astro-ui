@@ -6,26 +6,8 @@ import React, {
   memo,
 } from "react";
 import type { CSSProperties } from "react";
-import { List } from "react-window";
 import type { TFunction } from "i18next";
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+import { LegacyList } from "@/components/common/legacyList";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -71,6 +53,7 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 import ExternalLink from "./common/ExternalLink.tsx";
 
 import type { Account, Proposal } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One operation tuple in a proposed transaction: `[opCode, opPayload]`. */
 type ProposalOperation = [number, Record<string, unknown>];
@@ -183,10 +166,10 @@ const operationStrings = [
 
 
 const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals, proposerAccounts, setViewJSON, setJSON, setApproveOpen, setRejectOpen, setRejectedProposalID, t }: ProposalRowProps) {
-  const proposal = filteredProposals![index];
+  const proposal = filteredProposals![index]!;
   const proposer = proposal.proposer;
   const expirationTime = new Date(proposal.expiration_time);
-  const reviewPeriodTime = new Date(proposal.review_period_time as string);
+  const reviewPeriodTime = new Date(proposal.review_period_time as string) as Date & number;
 
   const proposedTransaction = proposal.proposed_transaction;
   const operations = proposedTransaction.operations as ProposalOperation[];
@@ -238,7 +221,7 @@ const ProposalRow = memo(function ProposalRow({ index, style, filteredProposals,
               {reviewPeriodTime ? (
                 <div className="col-span-2">
                   {t("Proposals:reviewPeriodTime")}:{" "}
-                  <b>{(reviewPeriodTime as unknown as number) ? (reviewPeriodTime as unknown as number) / 1000 : 0}</b>
+                  <b>{reviewPeriodTime ? reviewPeriodTime / 1000 : 0}</b>
                 </div>
               ) : null}
             </div>
@@ -320,12 +303,12 @@ export default function Proposals(properties: ProposalsProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
 
   const { _globalParamsBTS, _globalParamsTEST } = properties;
@@ -447,7 +430,7 @@ export default function Proposals(properties: ProposalsProps) {
               <div className="grid grid-cols-1 gap-3">
                 {filteredProposals && filteredProposals.length ? (
                   <div className="w-full h-[500px] border-2">
-                    <ListAny
+                    <LegacyList<Omit<ProposalRowProps, "index" | "style">>
                       rowComponent={ProposalRow}
                       rowCount={filteredProposals.length}
                       rowHeight={292}

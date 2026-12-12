@@ -33,6 +33,7 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopMarketsStore, type TopMarket } from "@/nanoeffects/TopMarkets.ts";
 import { $currentUser } from "@/stores/users.ts";
 import PoolDialogs from "@/components/Market/PoolDialogs.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 interface FeaturedMarket extends TopMarket {
   "24h_volume": string | number;
@@ -49,7 +50,7 @@ export default function Featured(properties: FeaturedProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const chain = usr && usr.chain ? usr.chain : "bitshares";
@@ -88,13 +89,13 @@ export default function Featured(properties: FeaturedProps) {
       const pairUnderscore = market.pair.replace("/", "_");
       const [assetA, assetB] = market.pair.split("/");
       const assetAData = (assets?.find?.((a) => a.symbol === assetA) || {
-        id: assetA,
-        symbol: assetA,
-      }) as unknown as React.ComponentProps<typeof PoolDialogs>["assetAData"];
+        id: assetA!,
+        symbol: assetA!,
+      }) as React.ComponentProps<typeof PoolDialogs>["assetAData"];
       const assetBData = (assets?.find?.((a) => a.symbol === assetB) || {
-        id: assetB,
-        symbol: assetB,
-      }) as unknown as React.ComponentProps<typeof PoolDialogs>["assetBData"];
+        id: assetB!,
+        symbol: assetB!,
+      }) as React.ComponentProps<typeof PoolDialogs>["assetBData"];
 
       return (
         <div className="col-span-1 border-b-2 py-2" key={pairUnderscore}>
@@ -135,15 +136,15 @@ export default function Featured(properties: FeaturedProps) {
                 </DialogTrigger>
                 <DialogContent className="bg-card">
                   <PoolDialogs
-                    assetA={assetA}
-                    assetB={assetB}
+                    assetA={assetA!}
+                    assetB={assetB!}
                     assetAData={assetAData}
                     assetBData={assetBData}
                     chain={chain}
-                    _assetsBTS={_assetsBTS}
-                    _assetsTEST={_assetsTEST}
-                    _poolsBTS={poolsBTS}
-                    _poolsTEST={poolsTEST}
+                    _assetsBTS={_assetsBTS as NonNullable<FeaturedProps["_assetsBTS"]>}
+                    _assetsTEST={_assetsTEST as NonNullable<FeaturedProps["_assetsTEST"]>}
+                    _poolsBTS={poolsBTS as NonNullable<FeaturedProps["_poolsBTS"]>}
+                    _poolsTEST={poolsTEST as NonNullable<FeaturedProps["_poolsTEST"]>}
                   />
                 </DialogContent>
               </Dialog>

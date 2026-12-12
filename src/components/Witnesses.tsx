@@ -9,7 +9,7 @@ import React, {
 import type { CSSProperties } from "react";
 import { useChainObjectsLive } from "@/hooks/useChainObjectsLive";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import type { TFunction } from "i18next";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
@@ -60,24 +60,7 @@ import type {
   GlobalProperties,
   Witness,
 } from "@/types/chain";
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Witness object as returned by the chain (core names the key `signing_key`). */
 interface WitnessObject extends Witness {
@@ -212,7 +195,7 @@ const WitnessRow = React.memo(function WitnessRow({
   }
 
   const votes = witnessAccounts[witness.account_id]?.options.votes || [];
-  const filteredVotes = votes.filter((x) => parseInt(x.split(":")[0]) === 1);
+  const filteredVotes = votes.filter((x) => parseInt(x.split(":")[0]!) === 1);
 
   const innerRowProps = useMemo(
     () => ({
@@ -311,7 +294,7 @@ const WitnessRow = React.memo(function WitnessRow({
         filteredVotes.length > 0 &&
         witnessAccounts ? (
           <div className="w-full h-[400px]">
-            <ListAny
+                <LegacyList<Omit<LightWitnessRowProps, "index" | "style">>
               rowComponent={LightWitnessRow}
               rowCount={filteredVotes.length}
               rowHeight={75}
@@ -335,13 +318,13 @@ export default function Witnesses(properties: WitnessesProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>()
   );
 
   const _chain = useMemo(() => {
@@ -516,7 +499,7 @@ export default function Witnesses(properties: WitnessesProps) {
   // keep dynamic global parameters fresh from the live 2.1.0 push
   useEffect(() => {
     if (liveWitnessData.objects && liveWitnessData.objects["2.1.0"]) {
-      setDynamicGlobalParameters(liveWitnessData.objects["2.1.0"] as unknown as DynamicGlobalProperties);
+      setDynamicGlobalParameters(liveWitnessData.objects["2.1.0"] as DynamicGlobalProperties);
     }
   }, [liveWitnessData.objects]);
 
@@ -552,7 +535,7 @@ export default function Witnesses(properties: WitnessesProps) {
           id: w.id,
           account_id: w.witness_account,
           name: account.name,
-          total_votes: parseInt(w.total_votes as unknown as string, 10),
+          total_votes: parseInt(w.total_votes as string, 10),
           last_block_num: w.last_confirmed_block_num,
           last_aslot_time: lastAslotTime, // Store as Date object or null
           total_missed: w.total_missed,
@@ -691,7 +674,7 @@ export default function Witnesses(properties: WitnessesProps) {
                 </div>
               </div>
               <div className="w-full h-[500px]">
-                <ListAny
+            <LegacyList<Omit<WitnessRowProps, "index" | "style">>
                   rowComponent={WitnessRow}
                   rowCount={sortedWitnesses.length}
                   rowHeight={75}

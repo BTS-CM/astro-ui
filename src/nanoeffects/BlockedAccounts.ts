@@ -52,7 +52,7 @@ async function getBlockedaccounts(chain: string, node: string) {
       return;
     }
 
-    const blockedList = committeeAccount[0].blacklisted_accounts;
+    const blockedList = committeeAccount[0]!.blacklisted_accounts;
 
     // [1.2.x, ...] -> hex string
     let hashedBlockList = blockedList.map((account: string) =>
@@ -68,7 +68,7 @@ const [createBlockedAccountStore] = nanoquery({
     const chain = args[0] as string;
     const node = args[1]
       ? (args[1] as string)
-      : chains[chain as keyof typeof chains].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
     let response: string[] | undefined;
     try {

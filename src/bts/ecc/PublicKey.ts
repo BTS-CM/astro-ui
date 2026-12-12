@@ -101,7 +101,7 @@ class PublicKey {
     public_key: string,
     address_prefix: string = ChainConfig.address_prefix
   ): PublicKey {
-    if ((public_key as unknown as { Q?: unknown }).Q === null)
+    if ((public_key as string & { Q?: unknown }).Q === null)
       public_key = address_prefix + "1111111111111111111111111111111114T1Anm"; // null key
     var prefix = public_key.slice(0, address_prefix.length);
     assert.equal(
@@ -168,7 +168,7 @@ class PublicKey {
 
   toByteBuffer() {
     var b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
-    (this as unknown as { appendByteBuffer(b: ByteBuffer): void }).appendByteBuffer(b);
+    (this as this & { appendByteBuffer(b: ByteBuffer): void }).appendByteBuffer(b);
     return b.copy(0, b.offset);
   }
 
@@ -181,7 +181,7 @@ class PublicKey {
   }
 
   static fromPublicKeyStringHex(hex: string): PublicKey | null {
-    return PublicKey.fromPublicKeyString(Buffer.from(hex, "hex") as unknown as string);
+    return PublicKey.fromPublicKeyString(Buffer.from(hex, "hex") as string & Buffer);
   }
 
   /* </HEX> */

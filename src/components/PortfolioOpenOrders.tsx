@@ -7,10 +7,11 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { FetcherValue } from "@nanostores/query";
 import type {
+  AssetSummary,
   ChainObject,
   Int64,
   LimitOrder,
@@ -62,13 +63,6 @@ import {
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here: the old
-// v1 `height`/`width` props are no longer part of `ListProps`.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
-
 import {
   ArrowLeftRight,
   ArrowUpDown,
@@ -89,22 +83,17 @@ import { useDexAccountOrdersLive } from "@/hooks/useDexLiveSubscriptions";
 import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { $blockList } from "@/stores/blocklist.ts";
 import { $currentNodeUrl, $currentNodeChain } from "@/stores/node.ts";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import { humanReadableFloat } from "@/lib/common";
 import { cn } from "@/lib/utils";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const TIME_TICK_MS = 30_000;
-
-/** Asset summary passed from the page's content collections. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-}
 
 /** An open limit order: polled `limit_order_object` or a live ChainStore push. */
 interface OpenOrder extends ChainObject {
@@ -116,14 +105,6 @@ interface OpenOrder extends ChainObject {
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
-
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
-}
 
 /** Value shape of the `$blockList` persistent map. */
 interface BlocklistState {
@@ -535,12 +516,12 @@ export default function PortfolioOpenOrders({
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as BlocklistState
+    () => getServerSnapshot<BlocklistState>()
   );
 
   const _chain = useMemo(
@@ -553,7 +534,7 @@ export default function PortfolioOpenOrders({
     if (_chain !== "bitshares") return _assetsTEST;
     const relevantAssets = _assetsBTS.filter((asset) => {
       return !blocklist.users.includes(
-        toHex(sha256(utf8ToBytes(asset.issuer)))
+        toHex(sha256(utf8ToBytes(asset.issuer!)))
       );
     });
     return relevantAssets;
@@ -784,8 +765,8 @@ export default function PortfolioOpenOrders({
                   </Select>
                 </div>
                 <div className="w-full h-[600px] -mx-2 pt-2">
-                  <ListAny<OpenOrdersRowProps>
-                    rowComponent={OpenOrdersRow as unknown as RowComponent<OpenOrdersRowProps>}
+                  <LegacyList<OpenOrdersRowProps>
+                    rowComponent={OpenOrdersRow as RowComponent<OpenOrdersRowProps>}
                     rowCount={sortedOpenOrders!.length}
                     rowHeight={rowHeight}
                     height={600}

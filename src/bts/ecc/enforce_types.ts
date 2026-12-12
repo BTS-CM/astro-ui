@@ -46,5 +46,5 @@ export default function enforce(type: string, value: unknown): void {
 function getName(fn: { toString(): string }): string | null {
     // Why not fn.name: https://kangax.github.io/compat-table/es6/#function_name_property
     var match = fn.toString().match(/function (.*?)\(/);
-    return match ? match[1] : null;
+    return match ? match[1]! : null;
 }

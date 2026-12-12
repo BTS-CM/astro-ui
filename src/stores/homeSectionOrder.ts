@@ -52,7 +52,7 @@ export function moveSectionOrder(order: string[], from: number, to: number): str
   if (from < 0 || to < 0 || from >= order.length || to >= order.length) return order;
   const next = [...order];
   const [removed] = next.splice(from, 1);
-  next.splice(to, 0, removed);
+  next.splice(to, 0, removed!);
   return next;
 }
 

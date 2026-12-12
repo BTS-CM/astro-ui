@@ -65,7 +65,7 @@ function Slider({
 }: React.ComponentProps<typeof SliderPrimitive.Root> & { variant?: any }) {
   const v = (SLIDER_VARIANTS as any)[variant] || SLIDER_VARIANTS.default;
   const _values = React.useMemo(() => Array.isArray(value) ? value : Array.isArray(defaultValue) ? defaultValue : [min, max], [value, defaultValue, min, max]);
-  return <SliderPrimitive.Root data-slot="slider" defaultValue={defaultValue} value={value} min={min} max={max} className={cn("relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col", className)} {...props}>
+  return <SliderPrimitive.Root data-slot="slider" defaultValue={defaultValue as NonNullable<React.ComponentProps<typeof SliderPrimitive.Root>["defaultValue"]>} value={value as NonNullable<React.ComponentProps<typeof SliderPrimitive.Root>["value"]>} min={min} max={max} className={cn("relative flex w-full touch-none items-center select-none data-[disabled]:opacity-50 data-[orientation=vertical]:h-full data-[orientation=vertical]:min-h-44 data-[orientation=vertical]:w-auto data-[orientation=vertical]:flex-col", className)} {...props}>
       <SliderPrimitive.Track data-slot="slider-track" className={cn("relative grow overflow-hidden rounded-full bg-muted data-[orientation=horizontal]:h-1.5 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5", v.track)}>
         <SliderPrimitive.Range data-slot="slider-range" className={cn("absolute bg-primary data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full", v.range)} />
       </SliderPrimitive.Track>

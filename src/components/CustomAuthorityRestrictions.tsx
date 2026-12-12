@@ -345,7 +345,7 @@ export function makeRestriction({
 function defaultArgTagFor(field: OpField | undefined, rtype: number) {
   const argMeta =
     ARG_TYPES.find((a) => a.key === (field?.argKey ?? "account_id")) ??
-    ARG_TYPE_BY_SINGLE[7];
+    ARG_TYPE_BY_SINGLE[7]!;
   const cardinality = RESTRICTION_TYPE_BY_VALUE[rtype]?.argCardinality;
   return cardinality === "set" ? argMeta.set : argMeta.single;
 }
@@ -535,7 +535,7 @@ function validateOneRestriction(r: RestrictionRow, path: string): ValidationResu
 // @lat: [[ui-components#Governance components]]
 function validateNested(list: RestrictionRow[], path: string): ValidationResult {
   for (let i = 0; i < list.length; i++) {
-    const res = validateOneRestriction(list[i], `${path}.${i}`);
+    const res = validateOneRestriction(list[i]!, `${path}.${i}`);
     if (!res.ok) return res;
   }
   return { ok: true };
@@ -1164,12 +1164,12 @@ export function RestrictionBuilder<Row extends RestrictionRow = RestrictionRow>(
     // 2. Must be a well-formed array of restriction objects.
     const check = validateRestrictionsJSON(parsed);
     if (!check.ok) {
-      setJsonError(t(`CustomAuthorities:${check.key}`, check.params));
+      setJsonError(t(`CustomAuthorities:${check.key}`, check.params as Record<string, unknown>));
       return;
     }
 
     setJsonError("");
-    onChange(parsed as unknown as Row[]);
+    onChange(parsed as Row[]);
     setAdvanced(false);
   };
 
@@ -1186,7 +1186,7 @@ export function RestrictionBuilder<Row extends RestrictionRow = RestrictionRow>(
         restriction_type: 0,
         argTag: VOID_ARG_TAG,
         value: {},
-      }) as unknown as Row,
+      }) as Row & NormalizedRestriction,
     ]);
   };
 
@@ -1200,7 +1200,7 @@ export function RestrictionBuilder<Row extends RestrictionRow = RestrictionRow>(
               value=""
               onValueChange={(k) => {
                 const tpl = templates.find((x) => x.key === k);
-                if (tpl) onChange(tpl.build() as unknown as Row[]);
+                if (tpl) onChange(tpl.build() as Row[] & NormalizedRestriction[]);
               }}
             >
               <SelectTrigger className="h-7 w-[150px] text-xs gap-1">

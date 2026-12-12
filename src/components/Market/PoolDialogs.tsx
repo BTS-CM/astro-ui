@@ -4,7 +4,6 @@ import React, {
   useSyncExternalStore,
   useMemo,
 } from "react";
-import { List } from "react-window";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { useTranslation } from "react-i18next";
@@ -40,42 +39,9 @@ import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $blockList } from "@/stores/blocklist.ts";
 
 import type { TFunction } from "i18next";
-import type { Asset } from "@/types/chain";
-
-/**
- * react-window v2 dropped the height/width props from its `List` types;
- * they are still forwarded to the root element at runtime.
- */
-type RowBaseProps = {
-  ariaAttributes: {
-    "aria-posinset": number;
-    "aria-setsize": number;
-    role: "listitem";
-  };
-  index: number;
-  style: React.CSSProperties;
-};
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  style?: React.CSSProperties;
-  overscanCount?: number;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>
-) => React.ReactElement;
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import type { Asset, MarketSearchAsset, PoolSummary } from "@/types/chain";
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Content-collection asset summary (src/content.config.ts `assetSchema`). */
 interface ContentAsset {
@@ -86,22 +52,7 @@ interface ContentAsset {
   market_fee_percent: number;
   max_market_fee: number | string;
   max_supply: number | string;
-  bitasset_data_id?: string;
-}
-
-/** Content-collection liquidity-pool summary (src/content.config.ts `poolSchema`). */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
+  bitasset_data_id?: string | undefined;
 }
 
 /** Persisted blocklist shape (`$blockList`). */
@@ -166,16 +117,16 @@ interface PoolRowProps {
 }
 
 const PoolRowA = React.memo(function PoolRowA({ index, style, pools, t }: PoolRowProps) {
-    const pool = pools[index];
+    const pool = pools[index]!;
     const link = `/swap.html?pool=${pool.id}`;
     return (
       <div style={{ ...style, paddingBottom: 6, overflow: "hidden" }} key={`a_${pool.id}`} className="flex items-center justify-between gap-2">
         <a href={link} className="flex-1">
           <RowHyperlink
             id={pool.id}
-            share_asset_symbol={pool.share_asset_symbol}
-            asset_a_symbol={pool.asset_a_symbol}
-            asset_b_symbol={pool.asset_b_symbol}
+            share_asset_symbol={pool.share_asset_symbol!}
+            asset_a_symbol={pool.asset_a_symbol!}
+            asset_b_symbol={pool.asset_b_symbol!}
           />
         </a>
         <div className="flex-shrink-0 flex items-center gap-2">
@@ -202,16 +153,16 @@ const PoolRowA = React.memo(function PoolRowA({ index, style, pools, t }: PoolRo
   });
 
 const PoolRowB = React.memo(function PoolRowB({ index, style, pools, t }: PoolRowProps) {
-    const pool = pools[index];
+    const pool = pools[index]!;
     const link = `/swap.html?pool=${pool.id}`;
     return (
       <div style={{ ...style, paddingBottom: 6, overflow: "hidden" }} key={`b_${pool.id}`} className="flex items-center justify-between gap-2">
         <a href={link} className="flex-1">
           <RowHyperlink
             id={pool.id}
-            share_asset_symbol={pool.share_asset_symbol}
-            asset_a_symbol={pool.asset_a_symbol}
-            asset_b_symbol={pool.asset_b_symbol}
+            share_asset_symbol={pool.share_asset_symbol!}
+            asset_a_symbol={pool.asset_a_symbol!}
+            asset_b_symbol={pool.asset_b_symbol!}
           />
         </a>
         <div className="flex-shrink-0 flex items-center gap-2">
@@ -238,16 +189,16 @@ const PoolRowB = React.memo(function PoolRowB({ index, style, pools, t }: PoolRo
   });
 
 const PoolRowMarket = React.memo(function PoolRowMarket({ index, style, pools, t }: PoolRowProps) {
-    const pool = pools[index];
+    const pool = pools[index]!;
     const link = `/swap.html?pool=${pool.id}`;
     return (
       <div style={{ ...style, paddingBottom: 6, overflow: "hidden" }} key={`m_${pool.id}`} className="flex items-center justify-between gap-2">
         <a href={link} className="flex-1">
           <RowHyperlink
             id={pool.id}
-            share_asset_symbol={pool.share_asset_symbol}
-            asset_a_symbol={pool.asset_a_symbol}
-            asset_b_symbol={pool.asset_b_symbol}
+            share_asset_symbol={pool.share_asset_symbol!}
+            asset_a_symbol={pool.asset_a_symbol!}
+            asset_b_symbol={pool.asset_b_symbol!}
           />
         </a>
         <div className="flex-shrink-0 flex items-center gap-2">
@@ -300,7 +251,7 @@ export default function PoolDialogs(properties: PoolDialogsProps) {
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as StoredBlocklist
+    () => getServerSnapshot<StoredBlocklist>()
   );
 
   const { _assetsBTS, _assetsTEST, _poolsBTS, _poolsTEST } = properties;
@@ -475,7 +426,7 @@ export default function PoolDialogs(properties: PoolDialogsProps) {
               </div>
             </div>
             <div className="w-full h-[300px]">
-              <ListAny
+              <LegacyList<Omit<PoolRowProps, "index" | "style">>
                 height={300}
                 width="100%"
                 rowComponent={PoolRow}

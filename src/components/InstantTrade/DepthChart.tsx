@@ -132,7 +132,6 @@ export default function DepthChart({ bids, asks, baseSymbol, quoteSymbol, loadin
               <FastDepthChart
                 data={data}
                 theme={theme}
-                /* @ts-ignore — DepthChart has no worker, prop is no-op but keeps both charts explicitly inline */
                 {...{ performance: { indicatorWorker: false } }}
                 style={{ height: `${height}px`, width: "100%" }}
               />

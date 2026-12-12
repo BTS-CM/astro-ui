@@ -8,9 +8,8 @@ import type {
   ObjectId,
   Timestamp,
 } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
+import type { BtsApi } from "@/bts/ws/ApiInstances";
+import type { ChainKey } from "@/config/chains";
 
 /** `1.18.x` governance ticket object. */
 export interface Ticket extends ChainObject {
@@ -33,7 +32,7 @@ async function getTickets(
   return new Promise<Ticket[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -95,7 +94,7 @@ async function getTickets(
       }
 
       for (let k = 0; k < response.length; k++) {
-        const ticket = response[k];
+        const ticket = response[k]!;
         if (!ids.includes(ticket.id)) {
           ids.push(ticket.id);
           updatedTickets.push(ticket);

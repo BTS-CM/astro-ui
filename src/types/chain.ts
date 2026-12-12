@@ -119,6 +119,7 @@ export interface AssetDynamicData extends ChainObject {
 
 /** `2.4.x` market-issued asset data. */
 export interface AssetBitassetData extends ChainObject {
+  asset_id: ObjectId;
   current_feed: PriceFeed;
   current_feed_publication_time: Timestamp;
   options: {
@@ -130,10 +131,13 @@ export interface AssetBitassetData extends ChainObject {
     short_backing_asset: ObjectId;
     extensions: unknown[];
   };
-  feeds: [ObjectId, PriceFeed][];
+  /** `flat_map<account, pair<time, feed>>` serializes as nested pairs. */
+  feeds: [ObjectId, [Timestamp, PriceFeed]][];
   median_feed: PriceFeed;
   settlement_price: Price;
   settlement_fund: Int64;
+  individual_settlement_debt?: Int64;
+  individual_settlement_fund?: Int64;
   is_prediction_market: boolean;
   extensions: unknown[];
 }
@@ -143,6 +147,8 @@ export interface PriceFeed {
   maintenance_collateral_ratio: number;
   maximum_short_squeeze_ratio: number;
   core_exchange_rate: Price;
+  /** BSIP-77; absent on older nodes. */
+  initial_collateral_ratio?: number;
 }
 
 /** A `1.3.x` asset object. */
@@ -168,6 +174,8 @@ export interface LimitOrder extends ChainObject {
   sell_price: Price;
   deferred_fee: Int64;
   deferred_paid_fee?: AssetAmount;
+  on_fill?: unknown[];
+  take_profit_order_id?: ObjectId;
 }
 
 /** A `1.8.x` call order (margin position). */
@@ -176,6 +184,8 @@ export interface CallOrder extends ChainObject {
   collateral: Int64;
   debt: Int64;
   call_price: Price;
+  /** BSIP-77: maximum CR to maintain when selling collateral on margin call. */
+  target_collateral_ratio?: number;
 }
 
 /** A `1.4.x` force-settlement order. */
@@ -216,25 +226,52 @@ export interface Proposal extends ChainObject {
   fail_reason: string;
 }
 
-/** A `1.16.x` HTLC. */
-export interface Htlc extends ChainObject {
+/** Hash and time locks of an HTLC. */
+export interface HtlcConditions {
+  hash_lock: { preimage_hash: string; preimage_size: number };
+  time_lock: { expiration: Timestamp };
+}
+
+/** Escrowed transfer of an HTLC. */
+export interface HtlcTransfer {
   from: ObjectId;
   to: ObjectId;
   amount: Int64;
   asset_id: ObjectId;
-  conditions: {
-    hash_lock?: { preimage_hash: string; preimage_size: number };
-    time_lock?: { expiration: Timestamp };
-  };
-  transfer?: { from: ObjectId; to: ObjectId; amount: AssetAmount; memo?: string };
-  memo?: string;
 }
 
-/** A `1.13.x` vesting balance. */
+/** A `1.16.x` HTLC. */
+export interface Htlc extends ChainObject {
+  transfer: HtlcTransfer;
+  conditions: HtlcConditions;
+  memo?: { from: string; to: string; nonce: Int64; message: string } | null;
+}
+
+/** Linear vesting policy (`vesting_policy` variant 0). */
+export interface LinearVestingPolicy {
+  begin_timestamp: Timestamp;
+  vesting_cliff_seconds: number;
+  vesting_duration_seconds: number;
+  begin_balance: Int64;
+}
+
+/** Coin-days vesting policy (`vesting_policy` variant 1). */
+export interface CddVestingPolicy {
+  vesting_seconds: number;
+  coin_seconds_earned: string;
+  start_claim: Timestamp;
+  coin_seconds_earned_last_update: Timestamp;
+}
+
+/** A `1.13.x` vesting balance. `policy` is a `[type, policy]` static variant. */
 export interface VestingBalance extends ChainObject {
   owner: ObjectId;
   balance: AssetAmount;
-  policy: { vesting_seconds: number; start_claim: Timestamp } | Record<string, unknown>;
+  policy: [
+    type: number,
+    policy: LinearVestingPolicy | CddVestingPolicy | Record<string, unknown>,
+  ];
+  balance_type?: string;
 }
 
 /** A `1.14.x` worker object. */
@@ -256,7 +293,7 @@ export interface Worker extends ChainObject {
 export interface Witness extends ChainObject {
   witness_account: ObjectId;
   last_aslot: number;
-  signkey: string;
+  signing_key: string;
   vote_id: string;
   total_votes: Int64;
   url: string;
@@ -311,11 +348,18 @@ export interface CreditDeal extends ChainObject {
   debt_amount: Int64;
   collateral_asset: ObjectId;
   collateral_amount: Int64;
+  fee_rate: number;
   latest_repay_time: Timestamp;
+  auto_repay?: number;
+}
+
+/** A `2.x` credit deal summary (implementation space). */
+export interface CreditDealSummary extends ChainObject {
+  borrower: ObjectId;
+  offer_id: ObjectId;
+  offer_owner: ObjectId;
+  debt_asset: ObjectId;
   total_debt_amount: Int64;
-  total_collateral_amount: Int64;
-  deal_duration_seconds: number;
-  interest_rate: number;
 }
 
 /** A `2.0.0` global properties object. */
@@ -414,4 +458,188 @@ export interface TransactionObject {
 /** Signed transaction envelope. */
 export interface SignedTransactionObject extends TransactionObject {
   signatures: string[];
+}
+
+/** `more_data` bitfield: which `get_full_accounts` sections were truncated. */
+export interface MoreData {
+  balances: boolean;
+  vesting_balances: boolean;
+  limit_orders: boolean;
+  call_orders: boolean;
+  settle_orders: boolean;
+  proposals: boolean;
+  assets: boolean;
+  withdraws_from: boolean;
+  withdraws_to: boolean;
+  htlcs_from: boolean;
+  htlcs_to: boolean;
+}
+
+/** `get_full_accounts` entry (core `full_account`). */
+export interface FullAccount {
+  account: Account;
+  statistics: ChainObject;
+  registrar_name: string;
+  referrer_name: string;
+  lifetime_referrer_name: string;
+  votes: ChainObject[];
+  cashback_balance?: VestingBalance;
+  balances: AccountBalance[];
+  vesting_balances: VestingBalance[];
+  limit_orders: LimitOrder[];
+  call_orders: CallOrder[];
+  settle_orders: SettleOrder[];
+  proposals: Proposal[];
+  assets: ObjectId[];
+  withdraws_from: ChainObject[];
+  withdraws_to: ChainObject[];
+  htlcs_from: Htlc[];
+  htlcs_to: Htlc[];
+  more_data_available: MoreData;
+}
+
+/** `get_ticker` result (core `market_ticker`). */
+export interface MarketTicker {
+  time: Timestamp;
+  base: string;
+  quote: string;
+  latest: string;
+  lowest_ask: string;
+  lowest_ask_base_size: string;
+  lowest_ask_quote_size: string;
+  highest_bid: string;
+  highest_bid_base_size: string;
+  highest_bid_quote_size: string;
+  percent_change: string;
+  base_volume: string;
+  quote_volume: string;
+  mto_id?: ObjectId;
+}
+
+/** One order-book row (core `order`). */
+export interface OrderBookOrder {
+  price: string;
+  quote: string;
+  base: string;
+  id: ObjectId;
+  owner_id: ObjectId;
+  owner_name: string;
+  expiration: Timestamp;
+}
+
+/** `get_order_book` result (core `order_book`). */
+export interface OrderBook {
+  base: string;
+  quote: string;
+  bids: OrderBookOrder[];
+  asks: OrderBookOrder[];
+}
+
+/** One `get_market_history` bucket (market_history plugin `bucket_object`). */
+export interface MarketHistoryBucket extends ChainObject {
+  key: { base: ObjectId; quote: ObjectId; open: Timestamp; seconds?: number };
+  high_base: Int64;
+  high_quote: Int64;
+  low_base: Int64;
+  low_quote: Int64;
+  open_base: Int64;
+  open_quote: Int64;
+  close_base: Int64;
+  close_quote: Int64;
+  base_volume: Int64;
+  quote_volume: Int64;
+}
+
+/**
+ * `liquidity_pool_ticker_object` (market_history plugin): rolling and
+ * lifetime statistics attached to a liquidity pool.
+ */
+export interface LiquidityPoolStatistics extends ChainObject {
+  _24h_deposit_count?: number;
+  _24h_deposit_amount_a?: Int64;
+  _24h_deposit_amount_b?: Int64;
+  _24h_deposit_share_amount?: Int64;
+  _24h_withdrawal_count?: number;
+  _24h_withdrawal_amount_a?: Int64;
+  _24h_withdrawal_amount_b?: Int64;
+  _24h_withdrawal_share_amount?: Int64;
+  _24h_withdrawal_fee_a?: Int64;
+  _24h_withdrawal_fee_b?: Int64;
+  _24h_exchange_a2b_count?: number;
+  _24h_exchange_a2b_amount_a?: Int64;
+  _24h_exchange_a2b_amount_b?: Int64;
+  _24h_exchange_b2a_count?: number;
+  _24h_exchange_b2a_amount_a?: Int64;
+  _24h_exchange_b2a_amount_b?: Int64;
+  _24h_exchange_fee_a?: Int64;
+  _24h_exchange_fee_b?: Int64;
+  _24h_balance_delta_a?: Int64;
+  _24h_balance_delta_b?: Int64;
+  total_deposit_count?: number;
+  total_deposit_amount_a?: Int64;
+  total_deposit_amount_b?: Int64;
+  total_deposit_share_amount?: Int64;
+  total_withdrawal_count?: number;
+  total_withdrawal_amount_a?: Int64;
+  total_withdrawal_amount_b?: Int64;
+  total_withdrawal_share_amount?: Int64;
+  total_withdrawal_fee_a?: Int64;
+  total_withdrawal_fee_b?: Int64;
+  total_exchange_a2b_count?: number;
+  total_exchange_a2b_amount_a?: Int64;
+  total_exchange_a2b_amount_b?: Int64;
+  total_exchange_b2a_count?: number;
+  total_exchange_b2a_amount_a?: Int64;
+  total_exchange_b2a_amount_b?: Int64;
+  total_exchange_fee_a?: Int64;
+  total_exchange_fee_b?: Int64;
+}
+
+/** Asset row from the `allAssets` snapshot / asset dropdowns. */
+export interface AssetSummary {
+  id: ObjectId;
+  symbol: string;
+  precision: number;
+  issuer?: ObjectId | undefined;
+  bitasset_data_id?: ObjectId | undefined;
+  max_supply?: Int64 | undefined;
+  [key: string]: unknown;
+}
+
+/** Compact market-search entry: id, symbol, issuer label, precision. */
+export interface MarketSearchAsset {
+  id: ObjectId;
+  s: string;
+  u: string;
+  p: number;
+}
+
+/**
+ * Liquidity pool row covering both the `pools` and `allPools` snapshots
+ * (their field names differ; see the AssetSummary-style optional fields).
+ */
+export interface PoolSummary {
+  id: ObjectId;
+  asset_a_id?: ObjectId | undefined;
+  asset_a_symbol?: string | undefined;
+  asset_b_id?: ObjectId | undefined;
+  asset_b_symbol?: string | undefined;
+  share_asset_id?: ObjectId | undefined;
+  share_asset_symbol?: string | undefined;
+  asset_a?: ObjectId | undefined;
+  asset_b?: ObjectId | undefined;
+  share_asset?: ObjectId | undefined;
+  balance_a?: Int64 | undefined;
+  balance_b?: Int64 | undefined;
+  taker_fee_percent?: number | undefined;
+  withdrawal_fee_percent?: number | undefined;
+  statistics?: LiquidityPoolStatistics | undefined;
+  [key: string]: unknown;
+}
+
+/** A `current_fees.parameters` entry as passed around the UI. */
+export interface FeeScheduleEntry {
+  id: number | string;
+  data?: Record<string, number> | null | undefined;
+  [key: string]: unknown;
 }

@@ -25,16 +25,22 @@ var {
 } = types;
 
 // @lat: [[bts-serializer#Custom plugin operations]]
-type SerializerCtor = new (
-  operation_name: string,
-  serilization_types_object?: SerializerTypeTable
-) => SerializerImpl;
+type SerializerCtor = {
+  new (
+    operation_name: string,
+    serilization_types_object?: SerializerTypeTable
+  ): SerializerImpl;
+  (
+    operation_name: string,
+    serilization_types_object?: SerializerTypeTable
+  ): SerializerImpl;
+};
 var Serializer: SerializerCtor = function (
   operation_name: string,
   serilization_types_object?: SerializerTypeTable
 ) {
   return new SerializerImpl(operation_name, serilization_types_object);
-} as unknown as SerializerCtor;
+} as SerializerCtor;
 
 /** `account_storage_map` value: strings are Buffers after a wire decode. */
 export interface AccountStorageMapValue {
@@ -177,7 +183,7 @@ export function packAccountStorageMap({
     remove: !!remove,
     catalog,
     key_values: entries,
-  }) as unknown as AccountStorageMapValue;
+  }) as Record<string, unknown> & AccountStorageMapValue;
   const b = new ByteBuffer(ByteBuffer.DEFAULT_CAPACITY, ByteBuffer.LITTLE_ENDIAN);
   custom_plugin_operation.appendByteBuffer(b, [0, converted]);
   return b.copy(0, b.offset).toHex();
@@ -199,7 +205,7 @@ export function unpackCustomPluginData(
     const b = ByteBuffer.fromHex(hex, ByteBuffer.LITTLE_ENDIAN);
     [which, obj] = custom_plugin_operation.fromByteBuffer(
       b
-    ) as unknown as [number, AccountStorageMapValue | undefined];
+    ) as [number, AccountStorageMapValue | undefined];
     if (b.offset !== b.limit) {
       return null; // trailing garbage: not a clean packed payload
     }

@@ -3,7 +3,7 @@ import {
   MagnifyingGlassIcon,
   CheckIcon,
 } from "@radix-ui/react-icons";
-import { List, type ListProps, type RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -44,7 +44,8 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { getAccountBalances } from "@/nanoeffects/UserBalances.ts";
 
 import AccountSearch from "@/components/AccountSearch.tsx";
-import type { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import DeepLinkDialog from "@/components/common/DeepLinkDialog.tsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 
@@ -53,16 +54,6 @@ import {
   humanReadableFloat,
   getFlagBooleans,
 } from "@/lib/common.ts";
-
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
 
 import type {
   Account,
@@ -89,8 +80,6 @@ interface NodeInfo {
 
 /** Price-feed entry as serialized by the chain: `[account, [time, feed]]`. */
 type RawFeedEntry = [ObjectId, [Timestamp, PriceFeed]];
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 /** Props accepted by the issuer actions menu. */
 interface AssetIssuerActionsProps {
@@ -195,7 +184,7 @@ interface PriceFeedRowProps {
 }
 
 function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, asset, priceFeederAccounts, priceFeederIndex, onSelect }: RowComponentProps<PriceFeedRowProps>) {
-    const priceFeed = bitassetData!.feeds[index] as unknown as RawFeedEntry;
+    const priceFeed = bitassetData!.feeds[index];
     if (
       !priceFeed ||
       !priceFeed[1] ||
@@ -261,7 +250,7 @@ function AssetIssuerPriceFeedRow({ index, style, bitassetData, collateralAsset, 
 }
 const MemoAssetIssuerPriceFeedRow = React.memo(
   AssetIssuerPriceFeedRow
-) as unknown as (props: RowComponentProps<PriceFeedRowProps>) => React.ReactElement | null;
+) as (props: RowComponentProps<PriceFeedRowProps>) => React.ReactElement | null;
 
 // @lat: [[ui-components#Trading and market components]]
 interface PriceFeederRowProps {
@@ -318,7 +307,7 @@ function AssetIssuerPriceFeederRow({ index, style, priceFeedPublishers, onRemove
 }
 const MemoAssetIssuerPriceFeederRow = React.memo(
   AssetIssuerPriceFeederRow
-) as unknown as (props: RowComponentProps<PriceFeederRowProps>) => React.ReactElement | null;
+) as (props: RowComponentProps<PriceFeederRowProps>) => React.ReactElement | null;
 
 // @lat: [[ui-components#Trading and market components]]
 function AssetIssuerActions(props: AssetIssuerActionsProps) {
@@ -379,7 +368,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
       case "current":
         return bitassetData.current_feed.settlement_price;
       case "price_feed":
-        return (bitassetData.feeds as unknown as RawFeedEntry[])[priceFeederIndex][1][1].settlement_price;
+        return bitassetData.feeds[priceFeederIndex]![1][1].settlement_price;
     }
   }, [globalSettlementMode, bitassetData, priceFeederIndex]);
 
@@ -502,7 +491,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
 
       store.subscribe(({ data, error, loading }) => {
         if (!loading && !error && data && data.length) {
-          setDynamicData(data[0]);
+          setDynamicData(data[0]!);
         }
       });
     }
@@ -529,7 +518,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
 
       store.subscribe(({ data, error, loading }) => {
         if (!loading && !error && data && data.length) {
-          setBitassetDetails(data[0]);
+          setBitassetDetails(data[0]!);
         }
       });
     }
@@ -1295,7 +1284,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
               <div className="grid grid-cols-12 mt-1">
                 <span className="col-span-9 border border-border rounded">
                   <div className="w-full h-[210px]">
-                    <ListAny
+                    <LegacyList
                       height={210}
                       width="100%"
                       rowComponent={MemoAssetIssuerPriceFeederRow}
@@ -1635,7 +1624,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
                   onClick={() => {
                     setGlobalSettlementMode("median");
                   }}
-                  variant={globalSettlementMode === "median" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
+                  variant={globalSettlementMode === "median" ? ("" as React.ComponentProps<typeof Button>["variant"]) : "outline"}
                 >
                   {t("IssuedAssets:medianFeedPrice")}
                 </Button>
@@ -1643,7 +1632,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
                   onClick={() => {
                     setGlobalSettlementMode("current");
                   }}
-                  variant={globalSettlementMode === "current" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"}
+                  variant={globalSettlementMode === "current" ? ("" as React.ComponentProps<typeof Button>["variant"]) : "outline"}
                 >
                   {t("IssuedAssets:currentFeedPrice")}
                 </Button>
@@ -1655,7 +1644,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
                       setGlobalSettlementMode("price_feed");
                     }}
                     variant={
-                      globalSettlementMode === "price_feed" ? ("" as unknown as React.ComponentProps<typeof Button>["variant"]) : "outline"
+                      globalSettlementMode === "price_feed" ? ("" as React.ComponentProps<typeof Button>["variant"]) : "outline"
                     }
                   >
                     {t("IssuedAssets:specificPriceFeed")}
@@ -1675,7 +1664,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
                       type="header"
                     />
                     <div className="w-full h-[150px]">
-                      <ListAny
+                      <LegacyList
                         height={150}
                         width="100%"
                         rowComponent={MemoAssetIssuerPriceFeedRow}
@@ -1694,7 +1683,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
                   />
                   <Input
                     value={`${
-                      parseFloat(currentFeedSettlementPrice as unknown as string) > 0
+                      parseFloat(currentFeedSettlementPrice as number & string) > 0
                         ? currentFeedSettlementPrice
                         : "??? ⚠️"
                     } ${collateralAsset!.symbol}/${asset.symbol}`}
@@ -1726,7 +1715,7 @@ function AssetIssuerActions(props: AssetIssuerActionsProps) {
                     />
                     <Input
                       value={`${humanReadableFloat(
-                        parseInt(parseInt(globalSettleObject!.base.amount as string) as unknown as string),
+                        parseInt(parseInt(globalSettleObject!.base.amount as string) as number & string),
                         asset.precision
                       )} ${asset.symbol} (${asset.id})`}
                       readOnly={true}

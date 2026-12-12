@@ -20,7 +20,7 @@ function getSameTFundsByAsset(
   return new Promise<SameTFund[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as keyof typeof chains].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
     let currentAPI;
     try {
@@ -62,7 +62,7 @@ function getSameTFundsByAsset(
         const bumpId = (id: string) => {
           try {
             const parts = id.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               return parts.join(".");
@@ -74,7 +74,7 @@ function getSameTFundsByAsset(
         };
 
         let start_id = bumpId(
-          firstPageOffers[firstPageOffers.length - 1].id
+          firstPageOffers[firstPageOffers.length - 1]!.id
         );
 
         for (let i = 1; i < maxIterations; i++) {
@@ -96,7 +96,7 @@ function getSameTFundsByAsset(
           if (pageOffers.length < limit) {
             break;
           }
-          start_id = bumpId(pageOffers[pageOffers.length - 1].id);
+          start_id = bumpId(pageOffers[pageOffers.length - 1]!.id);
         }
       }
     }

@@ -168,9 +168,9 @@ async function fetchMarketSlices(
     fullAccountRes.ok &&
     Array.isArray(fullAccountRes.value) &&
     fullAccountRes.value.length &&
-    fullAccountRes.value[0][1]?.limit_orders
+    fullAccountRes.value[0]![1]?.limit_orders
   ) {
-    accountLimitOrders = fullAccountRes.value[0][1].limit_orders!
+    accountLimitOrders = fullAccountRes.value[0]![1].limit_orders!
       .filter((x) => {
         return (
           [baseId, quoteId].includes(x.sell_price.base.asset_id) &&
@@ -262,7 +262,7 @@ async function subscribeMarketOrderBookDirect(
     const pollOnce = async () => {
       if (unsubscribedPoll) return;
       if (shouldSkipBackgroundWork()) return;
-      const nodePoll = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      const nodePoll = specificNode ? specificNode : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
       let pollApi: ChainApi | null = null;
       try {
         pollApi = await Apis.instance(nodePoll, true, 4000, { enableDatabase: true, enableHistory: true }, () => {});
@@ -288,7 +288,7 @@ async function subscribeMarketOrderBookDirect(
     };
   }
 
-  const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain].nodeList[0].url;
+  const node = specificNode ? specificNode : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
   const api = await Apis.instance(
     node,
     true,

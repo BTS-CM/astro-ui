@@ -38,22 +38,16 @@ import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { humanReadableFloat } from "@/lib/common.ts";
-import type { ChainObject, CreditDeal } from "@/types/chain";
+import type {
+  AssetSummary,
+  ChainObject,
+  CreditDeal,
+  FeeScheduleEntry,
+} from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const AUTO_REPAY_OPTIONS = [0, 1, 2];
-
-/** Asset summary row from the asset snapshot collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
-
-/** Fee-schedule entry (`fees` collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data: Record<string, number>;
-}
 
 /** `1.22.x` credit deal as returned by the node. */
 interface CreditDealObject extends CreditDeal {
@@ -71,8 +65,6 @@ interface EditCreditDealProps {
 }
 
 type TranslateFn = ReturnType<typeof useTranslation>["t"];
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#DeFi components]]
 function autoRepayLabel(t: TranslateFn, value: number) {
@@ -100,7 +92,7 @@ export default function EditCreditDeal(properties: EditCreditDealProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -138,7 +130,7 @@ export default function EditCreditDeal(properties: EditCreditDealProps) {
     if (globalParams && globalParams.length) {
       const found = globalParams.find((x) => x.id === 76);
       if (found && found.data) {
-        return humanReadableFloat(found.data.fee, 5);
+        return humanReadableFloat(found.data.fee!, 5);
       }
     }
     return null;
@@ -425,9 +417,11 @@ export default function EditCreditDeal(properties: EditCreditDealProps) {
               <CardContent className="p-5 sm:p-6 pt-2">
                 <Select
                   value={
-                    selectedRepay === null || selectedRepay === undefined
+                    (selectedRepay === null || selectedRepay === undefined
                       ? undefined
-                      : String(selectedRepay)
+                      : String(selectedRepay)) as NonNullable<
+                      React.ComponentProps<typeof Select>["value"]
+                    >
                   }
                   onValueChange={(value) => setSelectedRepay(parseInt(value, 10))}
                 >

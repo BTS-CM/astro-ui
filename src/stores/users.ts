@@ -3,12 +3,15 @@ import { persistentMap } from "@nanostores/persistent";
 
 import { setCurrentNode } from "@/stores/node";
 
-type User = {
+export type User = {
   username: string;
   id: string;
   chain: string;
   referrer: string;
 };
+
+/** The current user as read from the store (same shape as `User`). */
+export type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 /**
  * Declaring the current user map nanostore
@@ -124,7 +127,7 @@ function removeUser(id: string) {
   $userStorage.setKey("users", newUsers);
 
   const lastUser = $userStorage.get().lastAccount;
-  if (lastUser && lastUser.length && lastUser[0].id === id) {
+  if (lastUser && lastUser.length && lastUser[0]!.id === id) {
     $userStorage.setKey("lastAccount", []);
   }
 }

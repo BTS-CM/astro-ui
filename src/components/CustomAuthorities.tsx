@@ -65,9 +65,9 @@ import {
   normalizeRestrictions,
 } from "@/components/CustomAuthorityRestrictions.tsx";
 import type { Authority } from "@/types/chain";
-
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
+import type { Translator } from "@/types/ui";
+import type { CurrentUser } from "@/stores/users";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 type AuthorityAction = "create" | "update" | "delete";
 
@@ -176,7 +176,7 @@ export default function CustomAuthorities() {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   const _chain = useMemo(
     () => (usr && usr.chain ? usr.chain : "bitshares"),
@@ -495,7 +495,7 @@ interface AuthorityFormProps {
   authority: UserCustomAuthority | null;
   account?: string;
   chain: string;
-  usr: User;
+  usr: CurrentUser;
   t: Translator;
   onClose: () => void;
   onSubmit: (trx: Record<string, unknown>, opName: string) => void;

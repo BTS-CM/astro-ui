@@ -20,7 +20,7 @@ async function accountSearch(
       const nodes = $nodes.get();
       const relevantNodes = nodes[chain as keyof typeof nodes];
 
-      node = relevantNodes[0].url;
+      node = relevantNodes[0]!.url;
     }
 
     let currentAPI: ChainApi;
@@ -54,7 +54,7 @@ async function accountSearch(
     }
 
     currentAPI.close();
-    resolve(object[0]);
+    resolve(object[0]!);
   });
 }
 

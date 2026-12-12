@@ -93,7 +93,7 @@ var _my = {
 
   to_number: function (value: WireValue, field_name = ""): number {
     if (this.is_empty(value)) {
-      return value as unknown as number;
+      return value as never;
     }
     this.no_overflow53(value, field_name);
     var int_value = (() => {
@@ -108,7 +108,7 @@ var _my = {
 
   to_long(value: WireValue, field_name = "", unsigned = false): bigint {
     if (this.is_empty(value)) {
-      return value as unknown as bigint;
+      return value as never;
     }
     if (typeof value === "bigint") {
       return value;
@@ -130,7 +130,7 @@ var _my = {
 
   to_string(value: WireValue, field_name = ""): string {
     if (this.is_empty(value)) {
-      return value as unknown as string;
+      return value as never;
     }
     if (typeof value === "string") {
       return value;
@@ -218,7 +218,7 @@ var _my = {
     field_name?: string
   ): number {
     if (this.is_empty(value)) {
-      return value as unknown as number;
+      return value as never;
     }
     this.require_object_type(reserve_spaces, type, value, field_name);
     return this.to_number(value.split(".")[2]);
@@ -239,7 +239,7 @@ var _my = {
     field_name?: string
   ): number {
     if (this.is_empty(value)) {
-      return value as unknown as number;
+      return value as never;
     }
     this.require_object_type(0, type, value, field_name);
     return this.to_number(value.split(".")[2]);
@@ -260,7 +260,7 @@ var _my = {
     field_name?: string
   ): number {
     if (this.is_empty(value)) {
-      return value as unknown as number;
+      return value as never;
     }
     this.require_object_type(1, type, value, field_name);
     return this.to_number(value.split(".")[2]);
@@ -268,7 +268,7 @@ var _my = {
 
   get_protocol_type: function (value: string, field_name?: string): number {
     if (this.is_empty(value)) {
-      return value as unknown as number;
+      return value as never;
     }
     this.require_object_id(value, field_name);
     var values = value.split(".");
@@ -280,7 +280,7 @@ var _my = {
       return value;
     }
     var type_id = this.get_protocol_type(value, field_name);
-    return Object.keys(ChainTypes.object_type)[type_id];
+    return Object.keys(ChainTypes.object_type)[type_id]!;
   },
 
   require_implementation_type: function (
@@ -298,7 +298,7 @@ var _my = {
     field_name?: string
   ): number {
     if (this.is_empty(value)) {
-      return value as unknown as number;
+      return value as never;
     }
     this.require_object_type(2, type, value, field_name);
     return this.to_number(value.split(".")[2]);
@@ -314,7 +314,7 @@ var _my = {
     }
     if (typeof value === "string") {
       var int = parseInt(value);
-      if ((value as unknown as number) > MAX_SAFE_INT || (value as unknown as number) < MIN_SAFE_INT) {
+      if ((value as number & string) > MAX_SAFE_INT || (value as number & string) < MIN_SAFE_INT) {
         throw new Error(`overflow ${field_name} ${value}`);
       }
       return;

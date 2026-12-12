@@ -50,6 +50,7 @@ import { $currentUser } from "@/stores/users.ts";
 import { Avatar } from "../Avatar.tsx";
 import AccountSearch from "../AccountSearch.tsx";
 import { QRCode, type QRRenderOptions } from "react-qrcode-logo";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 type ButtonVariant = React.ComponentProps<typeof Button>["variant"];
 
@@ -74,9 +75,9 @@ type ProposalTransaction = {
 interface DeepLinkDialogProps {
   trxJSON: unknown[] | null;
   operationNames: string[];
-  username?: string;
+  username?: string | undefined;
   usrChain: string;
-  userID?: string;
+  userID?: string | undefined;
   dismissCallback: (open: boolean) => void;
   headerText?: React.ReactNode;
   proposal?: boolean;
@@ -225,7 +226,7 @@ export default function DeepLinkDialog(properties: DeepLinkDialogProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -417,7 +418,7 @@ const [qrECL, setQRECL] = useState("M");
           console.error("Error calculating fee:", error);
         }
         if (singleFee != null) {
-          const feeObj = { amount: parseInt(singleFee as unknown as string), asset_id: "1.3.0" };
+          const feeObj = { amount: parseInt(singleFee as number & string), asset_id: "1.3.0" };
           feeProcessedOperations = feeProcessedOperations.map((op) => ({
             ...(op as object),
             fee: feeObj,
@@ -427,7 +428,7 @@ const [qrECL, setQRECL] = useState("M");
 
       let _adjusted_proposed_ops = feeProcessedOperations.map(
         (operation, index): ProposalOperation => ({
-          op: [operationNumbers[operationNames[index]], operation],
+          op: [operationNumbers[operationNames[index]!]!, operation],
         })
       );
 
@@ -451,7 +452,7 @@ const [qrECL, setQRECL] = useState("M");
         console.log({ error });
       }
 
-      _trx[0].fee = {
+      _trx[0]!.fee = {
         amount: finalFee ?? 0,
         asset_id: "1.3.0",
       };
@@ -510,7 +511,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("object")}
-                  variant={(activeTab === "object" ? "" : "outline") as unknown as ButtonVariant}
+                  variant={(activeTab === "object" ? "" : "outline") as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.viewTRXObject")}
                 </Button>
@@ -519,7 +520,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("deeplink")}
-                  variant={(activeTab === "deeplink" ? "" : "outline") as unknown as ButtonVariant}
+                  variant={(activeTab === "deeplink" ? "" : "outline") as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.rawDeeplink")}
                 </Button>
@@ -528,7 +529,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("localJSON")}
-                  variant={(activeTab === "localJSON" ? "" : "outline") as unknown as ButtonVariant}
+                  variant={(activeTab === "localJSON" ? "" : "outline") as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.localJSONFile")}
                 </Button>
@@ -537,7 +538,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("qr")}
-                  variant={(activeTab === "qr" ? "" : "outline") as unknown as ButtonVariant}
+                  variant={(activeTab === "qr" ? "" : "outline") as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.qrCode")}
                 </Button>
@@ -546,7 +547,7 @@ const [qrECL, setQRECL] = useState("M");
                   <Button
                     className="col-span-1"
                     onClick={() => setActiveTab("propose")}
-                    variant={(activeTab === "propose" ? "" : "outline") as unknown as ButtonVariant}
+                    variant={(activeTab === "propose" ? "" : "outline") as ButtonVariant}
                   >
                     {t("DeepLinkDialog:tabs.propose")}
                   </Button>
@@ -555,7 +556,7 @@ const [qrECL, setQRECL] = useState("M");
                 <Button
                   className="col-span-1"
                   onClick={() => setActiveTab("totp")}
-                  variant={(activeTab === "totp" ? "" : "outline") as unknown as ButtonVariant}
+                  variant={(activeTab === "totp" ? "" : "outline") as ButtonVariant}
                 >
                   {t("DeepLinkDialog:tabs.totp")}
                 </Button>
@@ -600,15 +601,15 @@ const [qrECL, setQRECL] = useState("M");
                     {t("DeepLinkDialog:tabsContent.usingDeeplink")}
                   </Label>
                   <ol className="ml-4">
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step1")}</li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
+                    <li {...{ type: "1" }}>{t("DeepLinkDialog:tabsContent.step1")}</li>
+                    <li {...{ type: "1" }}>
                       {t("DeepLinkDialog:tabsContent.step2", {
                         operationName: [...new Set(operationNames)].join(", "),
                       })}
                     </li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step3")}</li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step4")}</li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>{t("DeepLinkDialog:tabsContent.step5")}</li>
+                    <li {...{ type: "1" }}>{t("DeepLinkDialog:tabsContent.step3")}</li>
+                    <li {...{ type: "1" }}>{t("DeepLinkDialog:tabsContent.step4")}</li>
+                    <li {...{ type: "1" }}>{t("DeepLinkDialog:tabsContent.step5")}</li>
                   </ol>
                   {deeplink ? (
                     <div className="flex space-x-3">
@@ -636,21 +637,21 @@ const [qrECL, setQRECL] = useState("M");
                     {t("DeepLinkDialog:tabsContent.viaLocalFile")}
                   </Label>
                   <ol className="ml-4">
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
+                    <li {...{ type: "1" }}>
                       {t("DeepLinkDialog:tabsContent.step1Local")}
                     </li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
+                    <li {...{ type: "1" }}>
                       {t("DeepLinkDialog:tabsContent.step2Local", {
                         operationName: [...new Set(operationNames)].join(", "),
                       })}
                     </li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
+                    <li {...{ type: "1" }}>
                       {t("DeepLinkDialog:tabsContent.step3Local")}
                     </li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
+                    <li {...{ type: "1" }}>
                       {t("DeepLinkDialog:tabsContent.step4Local")}
                     </li>
-                    <li {...({ type: "1" } as unknown as React.LiHTMLAttributes<HTMLLIElement>)}>
+                    <li {...{ type: "1" }}>
                       {t("DeepLinkDialog:tabsContent.step5Local")}
                     </li>
                   </ol>
@@ -686,10 +687,10 @@ const [qrECL, setQRECL] = useState("M");
                       {qrContents ? (
                         <QRCode
                           value={JSON.stringify(qrContents)}
-                          ecLevel={qrECL as QRRenderOptions["ecLevel"]}
+                          ecLevel={qrECL as NonNullable<QRRenderOptions["ecLevel"]>}
                           size={parseInt(qrSize, 10)}
                           quietZone={parseInt(qrQZ, 10)}
-                          qrStyle={qrStyle as QRRenderOptions["qrStyle"]}
+                          qrStyle={qrStyle as NonNullable<QRRenderOptions["qrStyle"]>}
                           bgColor={qrBGC}
                           fgColor={qrFGC}
                         />
@@ -1043,7 +1044,7 @@ const [qrECL, setQRECL] = useState("M");
                       onClick={() => {
                         setProposalDialogOpen(true);
                       }}
-                      variant={"" as unknown as ButtonVariant}
+                      variant={"" as ButtonVariant}
                     >
                       Submit
                     </Button>

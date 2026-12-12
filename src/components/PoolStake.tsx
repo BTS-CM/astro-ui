@@ -8,21 +8,7 @@ import React, {
   useCallback,
 } from "react";
 import { useForm, Controller } from "react-hook-form";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style height/width props; they are still
-// forwarded to the root element at runtime, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex as toHex, utf8ToBytes } from "@noble/hashes/utils.js";
@@ -85,7 +71,7 @@ import {
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { createPoolAssetStore } from "@/nanoeffects/Assets.ts";
-import type { Asset, AssetBitassetData, AssetDynamicData, AssetAmount, ChainObject } from "@/types/chain";
+import type { Asset, AssetBitassetData, AssetDynamicData, AssetAmount, AssetSummary, ChainObject, FeeScheduleEntry, MarketSearchAsset } from "@/types/chain";
 import { createUserBalancesStore } from "@/nanoeffects/UserBalances.ts";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { useChainObjectsLive, useAccountBalancesLive } from "@/hooks/useChainObjectsLive";
@@ -93,6 +79,8 @@ import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import { LegacyList } from "@/components/common/legacyList";
+import type { CurrentUser } from "@/stores/users";
 import { $blockList } from "@/stores/blocklist.ts";
 
 import MarketAssetCard from "./Market/MarketAssetCard.tsx";
@@ -143,28 +131,7 @@ import {
   RefreshCw,
   ArrowDownUp,
 } from "lucide-react";
-
-/** Asset summary entry from the asset snapshot collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-}
-
-/** Compressed market-search entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Fee-schedule entry (`fees` content collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: Record<string, number>;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Pool row from the pools content collection (plus display fields). */
 interface PoolEntry {
@@ -191,7 +158,7 @@ interface PoolEntry {
 /** Payload resolved by `createPoolAssetStore` (mirrors the nanoeffect's shape). */
 interface PoolAssetResult {
   foundPool: PoolEntry;
-  poolAsset: Asset | undefined;
+  poolAsset: ChainObject | undefined;
   assetA: ChainObject | undefined;
   assetB: ChainObject | undefined;
   assetADetails: ChainObject | undefined;
@@ -211,7 +178,6 @@ interface PoolStakeFormValues {
   withdrawalAmount: string;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type MarketBitassetData = React.ComponentProps<typeof MarketAssetCard>["bitassetData"];
 /** The pool list row shares no props with the list itself. */
 type PoolRowProps = object;
@@ -247,12 +213,12 @@ export default function PoolStake(properties: PoolStakeProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser,
+    () => getServerSnapshot<CurrentUser>(),
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as ReturnType<typeof $blockList.get>,
+    () => getServerSnapshot<ReturnType<typeof $blockList.get>>(),
   );
 
   const {
@@ -286,7 +252,7 @@ export default function PoolStake(properties: PoolStakeProps) {
 
     const relevantAssets = _assetsBTS.filter((asset) => {
       return !blocklist.users.includes(
-        toHex(sha256(utf8ToBytes(asset.issuer))),
+        toHex(sha256(utf8ToBytes(asset.issuer!))),
       );
     });
 
@@ -308,7 +274,7 @@ export default function PoolStake(properties: PoolStakeProps) {
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
-        toHex(sha256(utf8ToBytes(poolShareAsset.issuer))),
+        toHex(sha256(utf8ToBytes(poolShareAsset.issuer!))),
       );
     });
 
@@ -412,7 +378,7 @@ export default function PoolStake(properties: PoolStakeProps) {
         // If a pool is already selected and it's still valid, keep it. Otherwise, select the first one.
         const currentPoolIsValid = relevantPools.some((p) => p.id === pool);
         if (!currentPoolIsValid) {
-          setPool(relevantPools[0].id);
+          setPool(relevantPools[0]!.id);
         }
         setFinalPools(relevantPools);
       } else {
@@ -478,8 +444,8 @@ export default function PoolStake(properties: PoolStakeProps) {
   const [poolShareDetails, setPoolShareDetails] = useState<AssetDynamicData | null>(null);
 
   // Initial runtime value is "" (falsy sentinel); typed as the asset it will hold.
-  const [assetA, setAssetA] = useState<Asset>("" as unknown as Asset);
-  const [assetB, setAssetB] = useState<Asset>("" as unknown as Asset);
+  const [assetA, setAssetA] = useState<Asset>("" as never);
+  const [assetB, setAssetB] = useState<Asset>("" as never);
 
   const [assetADetails, setAssetADetails] = useState<AssetDynamicData | null>(null);
   const [assetBDetails, setAssetBDetails] = useState<AssetDynamicData | null>(null);
@@ -508,35 +474,35 @@ export default function PoolStake(properties: PoolStakeProps) {
             const assetDataB = data.assetB;
 
             setFoundPool(poolData);
-            setPoolShareDetails(data.poolAsset as unknown as AssetDynamicData);
+            setPoolShareDetails(data.poolAsset as AssetDynamicData);
 
             if (assetDataA && assetDataB && poolData) {
               if (assetDataA.symbol === selectedAssetASymbol) {
                 setAssetA(assetDataA as Asset);
                 setAssetB(assetDataB as Asset);
-                setAssetADetails(data.assetADetails as unknown as AssetDynamicData);
-                setAssetBDetails(data.assetBDetails as unknown as AssetDynamicData);
+                setAssetADetails(data.assetADetails as AssetDynamicData);
+                setAssetBDetails(data.assetBDetails as AssetDynamicData);
                 if (data.bitassetA) setABitassetData(data.bitassetA as MarketBitassetData);
                 if (data.bitassetB) setBBitassetData(data.bitassetB as MarketBitassetData);
               } else if (assetDataB.symbol === selectedAssetASymbol) {
                 setAssetA(assetDataB as Asset);
                 setAssetB(assetDataA as Asset);
-                setAssetADetails(data.assetBDetails as unknown as AssetDynamicData);
-                setAssetBDetails(data.assetADetails as unknown as AssetDynamicData);
+                setAssetADetails(data.assetBDetails as AssetDynamicData);
+                setAssetBDetails(data.assetADetails as AssetDynamicData);
                 if (data.bitassetB) setABitassetData(data.bitassetB as MarketBitassetData);
                 if (data.bitassetA) setBBitassetData(data.bitassetA as MarketBitassetData);
               } else {
                 // Fallback if symbols don't match (e.g. initial load or URL param)
                 setAssetA(assetDataA as Asset);
                 setAssetB(assetDataB as Asset);
-                setAssetADetails(data.assetADetails as unknown as AssetDynamicData);
-                setAssetBDetails(data.assetBDetails as unknown as AssetDynamicData);
+                setAssetADetails(data.assetADetails as AssetDynamicData);
+                setAssetBDetails(data.assetBDetails as AssetDynamicData);
                 if (data.bitassetA) setABitassetData(data.bitassetA as MarketBitassetData);
                 if (data.bitassetB) setBBitassetData(data.bitassetB as MarketBitassetData);
               }
             }
 
-            setFoundPoolDetails(data.foundPoolDetails as unknown as AssetDynamicData);
+            setFoundPoolDetails(data.foundPoolDetails as AssetDynamicData);
           }
         });
       } catch (error) {
@@ -604,7 +570,7 @@ export default function PoolStake(properties: PoolStakeProps) {
         assets.find((x) => x.id === balance.asset_id),
       );
       if (filteredData.length) {
-        setUsrBalances(filteredData as unknown as AssetAmount[]);
+        setUsrBalances(filteredData as AssetAmount[]);
       }
     }
   }, [liveStakeBalances.balances, assets]);
@@ -911,13 +877,13 @@ export default function PoolStake(properties: PoolStakeProps) {
 
   const isStakeOverBalance = useMemo(() => {
     return (
-      parseFloat(aStake as unknown as string) > userBalanceA + 1e-12 ||
-      parseFloat(bStake as unknown as string) > userBalanceB + 1e-12
+      parseFloat(aStake as number & string) > userBalanceA + 1e-12 ||
+      parseFloat(bStake as number & string) > userBalanceB + 1e-12
     );
   }, [aStake, bStake, userBalanceA, userBalanceB]);
 
   const isUnstakeOverBalance =
-    parseFloat(withdrawAmount as unknown as string) > userShareBalance + 1e-12;
+    parseFloat(withdrawAmount as number & string) > userShareBalance + 1e-12;
 
   const [showDialog, setShowDialog] = useState(false);
   const [poolKey, setPoolKey] = useState("default_pool_key");
@@ -950,7 +916,7 @@ export default function PoolStake(properties: PoolStakeProps) {
   }, [pool, assetAId, assetBId]);
 
   const poolRow = useCallback(({ index, style }: RowComponentProps<PoolRowProps>) => {
-    const _pool = finalPools[index];
+    const _pool = finalPools[index]!;
 
     const assetDetailA = assetA;
     const assetDetailB = assetB;
@@ -1030,10 +996,10 @@ export default function PoolStake(properties: PoolStakeProps) {
   const [stakeTab, setStakeTab] = useState("stake");
 
   const isStakeSubmitDisabled =
-    !(parseFloat(aStake as unknown as string) > 0 && parseFloat(bStake as unknown as string) > 0) ||
+    !(parseFloat(aStake as number & string) > 0 && parseFloat(bStake as number & string) > 0) ||
     isStakeOverBalance;
   const isUnstakeSubmitDisabled =
-    !(parseFloat(withdrawAmount as unknown as string) > 0) || isUnstakeOverBalance;
+    !(parseFloat(withdrawAmount as number & string) > 0) || isUnstakeOverBalance;
   const isSubmitDisabled =
     stakeTab === "stake" ? isStakeSubmitDisabled : isUnstakeSubmitDisabled;
 
@@ -1373,7 +1339,7 @@ export default function PoolStake(properties: PoolStakeProps) {
                               finalPools.length * 40,
                             )}px] overflow-auto`}
                           >
-                            <ListAny
+                            <LegacyList
                               rowComponent={poolRow}
                               rowCount={finalPools.length}
                               rowHeight={40}
@@ -1569,7 +1535,7 @@ export default function PoolStake(properties: PoolStakeProps) {
                                             name="stakeA"
                                             render={({ field }) => (
                                               <Input
-                                                placeholder={aStake as unknown as string}
+                                                placeholder={aStake as number & string}
                                                 className="mb-2 mt-1"
                                                 value={field.value ?? ""}
                                                 onChange={(event) => {
@@ -1665,7 +1631,7 @@ export default function PoolStake(properties: PoolStakeProps) {
                                             name="stakeB"
                                             render={({ field }) => (
                                               <Input
-                                                placeholder={bStake as unknown as string}
+                                                placeholder={bStake as number & string}
                                                 className="mb-2 mt-1"
                                                 value={field.value ?? ""}
                                                 onChange={(event) => {
@@ -1810,7 +1776,7 @@ export default function PoolStake(properties: PoolStakeProps) {
                                             name="withdrawalAmount"
                                             render={({ field }) => (
                                               <Input
-                                                placeholder={withdrawAmount as unknown as string}
+                                                placeholder={withdrawAmount as number & string}
                                                 className="mb-2 mt-1"
                                                 value={field.value ?? ""}
                                                 onChange={(event) => {

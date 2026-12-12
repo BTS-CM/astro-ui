@@ -6,29 +6,6 @@ import React, {
   useCallback,
   memo,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style height/width props; they are still
-// forwarded to the root element at runtime, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
-
-/** Asset summary entry from the asset snapshot collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
-
 /** Offer filter/sort controls. */
 interface OfferControls {
   lendingAsset: string;
@@ -43,7 +20,6 @@ interface AssetOption {
 }
 
 type TranslateFn = ReturnType<typeof useTranslation>["t"];
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type OfferWithOwner = CreditOfferWithOwner;
 
 /** Props of the shared offer card body. */
@@ -195,7 +171,7 @@ const CreditOffersCommonRow = memo(function CreditOffersCommonRow({ style, res, 
   );
 });
 
-const CreditOffersRow = memo(function CreditOffersRow({ index, style, offers, assets, t, usr, onDeleteRequest }: RowComponentProps<CreditOffersRowProps>) {
+const CreditOffersRow = memo(function CreditOffersRow({ index, style, offers, assets, t, usr, onDeleteRequest }: CreditOffersRowProps & { index: number; style: React.CSSProperties }) {
   const res = offers[index];
   if (!res) return null;
   const foundAsset = assets.find((x) => x.id === res.asset_type);
@@ -233,7 +209,9 @@ import {
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createCreditOfferByOwnerStore } from "@/nanoeffects/CreditOffersByOwner.ts";
 import type { CreditOfferWithOwner } from "@/nanoeffects/CreditOffersByOwner.ts";
-import type { CreditOffer } from "@/types/chain";
+import type { AssetSummary, CreditOffer } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
@@ -241,6 +219,7 @@ import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { humanReadableFloat } from "@/lib/common.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#DeFi components]]
 function hoursTillExpiration(expirationTime: string) {
@@ -459,7 +438,7 @@ export default function CreditOffers(properties: CreditOffersProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -650,7 +629,7 @@ export default function CreditOffers(properties: CreditOffersProps) {
                 ) : null}
                 {displayedOffers && displayedOffers.length ? (
                   <div className="w-full mt-3 h-[500px]">
-                    <ListAny
+                    <LegacyList<Omit<CreditOffersRowProps, "index" | "style">>
                       rowComponent={CreditOffersRow}
                       rowCount={displayedOffers.length}
                       rowHeight={245}

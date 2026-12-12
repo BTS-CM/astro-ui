@@ -109,7 +109,7 @@ async function getTopActiveMarkets(
     if (existing) {
       existing.count += b.doc_count;
     } else {
-      const [base, quote] = [pays, receives].sort();
+      const [base, quote] = [pays, receives].sort() as [string, string];
       merged.set(key, { base, quote, count: b.doc_count });
     }
   }

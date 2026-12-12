@@ -106,10 +106,12 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { $blockList, updateBlockList } from "@/stores/blocklist.ts";
 
 import { createBlockedAccountStore } from "@/nanoeffects/BlockedAccounts.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One homepage tile: nav target plus i18n keys. */
 interface HomeCard {
@@ -120,7 +122,6 @@ interface HomeCard {
   hoverKeys: string[];
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type BlockListState = ReturnType<typeof $blockList.get>;
 
 const ITEM_ICONS: Record<string, LucideIcon> = {
@@ -308,13 +309,13 @@ export default function Home(properties: Record<string, unknown>) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser,
+    () => getServerSnapshot<CurrentUser>(),
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a store value.
-    () => true as unknown as BlockListState,
+    () => getServerSnapshot<BlockListState>(),
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -523,7 +524,7 @@ const renderHoverCard = (card: HomeCard, sectionKey: string) => {
   );
 
   const renderSection = (cards: HomeCard[], sectionKey: string, index: number) => {
-    const meta = SECTION_META[sectionKey] || SECTION_META.settings;
+    const meta = SECTION_META[sectionKey] || SECTION_META.settings!;
     const pair = resolveSectionAccent(theme, sectionKey);
     const style = sectionAccentStyles(pair.primary, pair.secondary, isDark);
     const SectionIcon = meta.icon;
@@ -620,7 +621,7 @@ const renderHoverCard = (card: HomeCard, sectionKey: string) => {
     const { initialIndex, index } = source;
     if (initialIndex === index) return;
     setSectionOrder(moveSectionOrder(orderedKeys, initialIndex, index));
-    const movedKey = orderedKeys[initialIndex];
+    const movedKey = orderedKeys[initialIndex]!;
     const movedMeta = SECTION_META[movedKey];
     if (movedMeta) {
       setAnnouncement(

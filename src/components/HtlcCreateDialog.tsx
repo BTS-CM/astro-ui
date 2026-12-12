@@ -45,6 +45,7 @@ import {
 } from "@/components/ui/tooltip";
 
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type { AssetSummary } from "@/types/chain";
 import { humanReadableFloat, blockchainFloat, trimPrice } from "@/lib/common";
 import {
   createUserBalancesStore,
@@ -57,14 +58,6 @@ import AssetDropDownCard from "./Market/AssetDropDownCard.tsx";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 
 import { Lock, Clock, Hash, User, Coins, Send, AlertTriangle, Shield, KeyRound, Info, Zap } from "lucide-react";
-
-/** A market-search asset row as handed to the asset picker. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  bitasset_data_id?: string;
-}
 
 /** Account identity used for the recipient field. */
 interface HtlcAccount {
@@ -244,7 +237,7 @@ export default function HtlcCreateDialog(properties: HtlcCreateDialogProps) {
     if (foundAsset && balances) {
       const balanceInfo = balances.find((b) => b.asset_id === foundAsset.id);
       return balanceInfo
-        ? humanReadableFloat(balanceInfo.amount as unknown as number, foundAsset.precision)
+        ? humanReadableFloat(balanceInfo.amount as string & number, foundAsset.precision)
         : 0;
     }
     return 0;
@@ -310,7 +303,7 @@ export default function HtlcCreateDialog(properties: HtlcCreateDialogProps) {
         },
         preimage_hash: [preimageHashCipher, preimageHash], // Include cipher type
         preimage_size: preimageSize,
-        claim_period_seconds: parseInt(claimPeriodSeconds as unknown as string, 10),
+        claim_period_seconds: parseInt(claimPeriodSeconds as number & string, 10),
         extensions: {},
       },
     ];
@@ -474,13 +467,13 @@ export default function HtlcCreateDialog(properties: HtlcCreateDialogProps) {
                     />
                     <AssetDropDownCard
                       assetSymbol={selectedAssetSymbol ?? ""}
-                      assetData={foundAsset}
+                      assetData={foundAsset as Exclude<React.ComponentProps<typeof AssetDropDownCard>["assetData"], undefined>}
                       storeCallback={setSelectedAssetSymbol}
                       otherAsset={null}
-                      marketSearch={marketSearch as React.ComponentProps<typeof AssetDropDownCard>["marketSearch"]}
+                      marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDownCard>["marketSearch"], undefined>}
                       type={"sell"}
                       chain={_chain}
-                      balances={balances as React.ComponentProps<typeof AssetDropDownCard>["balances"]}
+                      balances={balances as Exclude<React.ComponentProps<typeof AssetDropDownCard>["balances"], undefined>}
                       size="small"
                       autoWidth
                       triggerClassName="shrink-0"
@@ -520,10 +513,10 @@ export default function HtlcCreateDialog(properties: HtlcCreateDialogProps) {
                                   const fixed = parseFloat(val).toFixed(
                                     foundAsset.precision
                                   );
-                                  setAmount(fixed as unknown as number);
+                                  setAmount(fixed as string & number);
                                   field.onChange(fixed);
                                 } else {
-                                  setAmount(val as unknown as number);
+                                  setAmount(val as string & number);
                                   field.onChange(val);
                                 }
                               }

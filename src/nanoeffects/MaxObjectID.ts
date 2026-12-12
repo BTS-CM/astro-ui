@@ -1,10 +1,9 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type { ObjectId } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 // @lat: [[data-layer#Explorer and ledger]]
 // Get the latest ID for an object in the blockchain
@@ -17,7 +16,7 @@ async function getMaxObjectIDs(
   return new Promise<number>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -68,7 +67,7 @@ async function getMaxObjectIDs(
     currentAPI.close();
 
     // The next object ID is the maximum object ID plus one, so subtract one to get the maximum object ID
-    resolve(parseInt(nextObjectId.split(".")[2]) - 1);
+    resolve(parseInt(nextObjectId.split(".")[2]!) - 1);
   });
 }
 

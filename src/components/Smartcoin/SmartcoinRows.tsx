@@ -99,7 +99,7 @@ export function timeAgo(dateString: string, t: TFunction) {
 // @lat: [[ui-components#Smartcoin detail components]]
 export function MarginPositionRow({ index, style, assetCallOrders, parsedCollateralAsset, parsedAsset, currentFeedSettlementPrice }: MarginPositionRowProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  const res = assetCallOrders[index];
+  const res = assetCallOrders[index]!;
   const collateralAmount = humanReadableFloat(
     res.collateral as number,
     parsedCollateralAsset.p
@@ -185,7 +185,7 @@ export function OrderRow({ index, style, activeOrderTab, buyOrders, sellOrders, 
 
 // @lat: [[ui-components#Smartcoin detail components]]
 export function SettlementRow({ index, style, assetSettleOrders }: SettlementRowProps) {
-  let res = assetSettleOrders[index];
+  let res = assetSettleOrders[index]!;
   return (
     <div className="grid grid-cols-3 md:grid-cols-6 items-center gap-1 rounded-md px-1 font-mono tabular-nums text-[13px] hover:bg-accent/40 transition-colors" style={style}>
       <div className="col-span-1 truncate">{res.account_id_type ?? ""}</div>
@@ -198,7 +198,7 @@ export function SettlementRow({ index, style, assetSettleOrders }: SettlementRow
 // @lat: [[ui-components#Smartcoin detail components]]
 export function PriceFeedRow({ index, style, finalBitasset, parsedAsset, parsedCollateralAsset }: PriceFeedRowProps) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
-  let res = finalBitasset.feeds[index];
+  let res = finalBitasset.feeds[index]!;
   const userID = res[0];
   const date = res[1][0];
   const feedObj = res[1][1];

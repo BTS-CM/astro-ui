@@ -1,10 +1,9 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
+import type { ChainKey } from "@/config/chains";
 import type { Int64 } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
 
 /**
  * Raw `bucket_object` row from the market_history plugin. Fields are
@@ -53,7 +52,7 @@ const BUCKET_COUNT = 200; // per window, matches bitshares-ui MarketsActions.js:
 
 // @lat: [[data-layer#Market and DEX data]]
 function nodeUrl(chain: string, specificNode?: string | null) {
-  return specificNode ? specificNode : chains[chain as ChainKey].nodeList[0].url;
+  return specificNode ? specificNode : chains[chain as ChainKey].nodeList[0]!.url;
 }
 
 // @lat: [[data-layer#Market and DEX data]]
@@ -272,8 +271,8 @@ export async function getCandleHistory(
 
   const inverted = (() => {
     try {
-      const bNum = parseInt(baseId.split(".")[2], 10);
-      const qNum = parseInt(quoteId.split(".")[2], 10);
+      const bNum = parseInt(baseId.split(".")[2]!, 10);
+      const qNum = parseInt(quoteId.split(".")[2]!, 10);
       return bNum > qNum;
     } catch { return false; }
   })();

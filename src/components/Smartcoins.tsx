@@ -7,8 +7,7 @@ import React, {
   useRef,
   memo,
 } from "react";
-import { List } from "react-window";
-import Fuse, { type FuseResult } from "fuse.js";
+import Fuse, { type FuseResult, type IFuseOptions } from "fuse.js";
 import { useStore } from "@nanostores/react";
 import { QuestionMarkCircledIcon } from "@radix-ui/react-icons";
 import { User, Coins, Tag, Activity, CircleDollarSign, Gavel, Package, ShieldCheck, Eye, EyeOff, TriangleAlert } from "lucide-react";
@@ -57,9 +56,10 @@ import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import { $currentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import type { ChainObject, Int64 } from "@/types/chain";
-
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
+import type { Translator } from "@/types/ui";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One `{ amount }` leg of a bitasset price. */
 interface BitassetAmount {
@@ -147,7 +147,7 @@ interface SmartcoinRow {
   minCollateralHuman: number | null;
   permissions: Record<string, boolean>;
   flags: Record<string, boolean>;
-  bitasset_data_id?: string;
+  bitasset_data_id?: string | undefined;
   isGloballySettled: boolean;
   biddingDisabled: boolean;
   /** Pre-existing: read by the card but never populated by the enrichment pass. */
@@ -163,24 +163,6 @@ interface SmartcoinsProps {
   _issuersTEST?: SmartcoinIssuer[];
   id?: string;
 }
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number | string | ((index: number, props: RowProps) => number);
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
 
 // Hoisted memo row: stable identity across parent renders so react-window
 // rows don't remount on every keystroke or background live update.
@@ -347,7 +329,7 @@ interface BitassetRowProps {
 }
 
 const BitassetRow = memo(function BitassetRow({ index, style, rows, t }: BitassetRowProps) {
-  return <SmartcoinCard index={index} style={style} row={rows[index]} t={t} />;
+  return <SmartcoinCard index={index} style={style} row={rows[index]!} t={t} />;
 });
 
 // @lat: [[ui-components#DeFi components]]
@@ -635,7 +617,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -724,7 +706,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
     async function discovering() {
       try {
         const snapMax = snapshotBitassets.reduce(
-          (m, x) => Math.max(m, parseInt(x.id.split(".")[2])),
+          (m, x) => Math.max(m, parseInt(x.id.split(".")[2]!)),
           -1
         );
         const maxId = await getMaxObjectIDs(_chain, 2, 4, nodeUrl);
@@ -820,7 +802,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
   // subscriptions are disallowed) does a single background refresh instead
   // of polling, so list traffic stays one-shot on both chains.
   const isTestnet = Boolean(
-    (chains as unknown as Record<string, { testnet?: boolean }>)[_chain]?.testnet
+    (chains as Record<string, { testnet?: boolean }>)[_chain]?.testnet
   );
   // Snapshot ids plus any discovered newcomers (deduped); the live overlay
   // tracks this full set so filtering stays correct for new bitassets too.
@@ -888,8 +870,8 @@ export default function Smartcoins(properties: SmartcoinsProps) {
   }, [discoveryDone, isTestnet, _chain, bitassetIds, currentNodeUrl]);
 
   const liveBitassetMap = isTestnet
-    ? testnetBitassets as unknown as Record<string, BitassetData> | null
-    : liveMainnetBitassets.objects as unknown as Record<string, BitassetData> | null;
+    ? testnetBitassets as Record<string, BitassetData> | null
+    : liveMainnetBitassets.objects as Record<string, BitassetData> | null;
 
   // Snapshot plus discovered newcomers (deduped by id); live objects
   // overlay on top of this combined base in the merge below.
@@ -921,12 +903,12 @@ export default function Smartcoins(properties: SmartcoinsProps) {
     let changed = prev.length !== allBitassets.length;
     const next = new Array<BitassetData>(allBitassets.length);
     for (let i = 0; i < allBitassets.length; i++) {
-      const s = allBitassets[i];
+      const s = allBitassets[i]!;
       const entry = (liveBitassetMap && liveBitassetMap[s.id]) || s;
       if (!changed && prevById.get(s.id) !== entry) {
         changed = true;
       }
-      next[i] = entry;
+      next[i] = entry!;
     }
     if (!changed) {
       return prev;
@@ -1066,7 +1048,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
       }
     }
     for (const id of Object.keys(liveAssets)) {
-      m.set(id, liveAssets[id]);
+      m.set(id, liveAssets[id]!);
     }
     return m;
   }, [baseAssetData, liveAssets]);
@@ -1079,7 +1061,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
       }
     }
     for (const id of Object.keys(liveIssuers)) {
-      m.set(id, liveIssuers[id]);
+      m.set(id, liveIssuers[id]!);
     }
     return m;
   }, [assetIssuers, liveIssuers]);
@@ -1090,7 +1072,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
   const dynamicById = useMemo(() => {
     const m = new Map<string, DynamicAssetData>();
     for (const id of Object.keys(liveDynamics)) {
-      m.set(id, liveDynamics[id]);
+      m.set(id, liveDynamics[id]!);
     }
     return m;
   }, [liveDynamics]);
@@ -1302,7 +1284,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
         const collateralAssetBalance = balanceByAssetId.get(row.collateralId);
 
         return !collateralAssetBalance ||
-          (collateralAssetBalance && !collateralAssetBalance.amount as unknown as number > 0)
+          (collateralAssetBalance && !collateralAssetBalance.amount as boolean & number > 0)
           ? false
           : true;
       });
@@ -1344,7 +1326,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
     return new Fuse(enrichedAll, {
       includeScore: true,
       threshold: 0.2,
-      keys: keys,
+      keys: keys as Exclude<IFuseOptions<SmartcoinRow>["keys"], undefined>,
     });
   }, [enrichedAll, activeSearch]);
 
@@ -1689,7 +1671,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         onClick={() => {
                           setMode("bitassets");
                         }}
-                        variant={`${mode === "bitassets" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        variant={`${mode === "bitassets" ? "" : "outline"}` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 md:mb-3 md:ml-2 ${mode === "bitassets" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:bitassets")}
@@ -1698,7 +1680,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         onClick={() => {
                           setMode("honest");
                         }}
-                        variant={`${mode === "honest" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        variant={`${mode === "honest" ? "" : "outline"}` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 md:mb-3 md:ml-2 ${mode === "honest" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         Honest™️ Smartcoins
@@ -1709,7 +1691,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         }}
                         variant={`${
                           mode === "privateSmartcoins" ? "" : "outline"
-                        }` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        }` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 md:mb-3 md:mr-2 ${mode === "privateSmartcoins" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:privateSmartcoins")}
@@ -1732,14 +1714,14 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                     ) : (
                       <div className="w-full max-h-[600px] overflow-auto">
                         <div className="hidden md:block">
-                          <ListAny
+                          <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                             rowComponent={BitassetRow}
                             rowCount={displayedBitassetData.length}
                             rowHeight={174}
                             rowProps={bitassetRowProps} height={600} width="100%" />
                         </div>
                         <div className="block md:hidden">
-                          <ListAny
+                          <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                             rowComponent={BitassetRow}
                             rowCount={displayedBitassetData.length}
                             rowHeight={195}
@@ -1762,7 +1744,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         onClick={() => {
                           setMode("bitassets");
                         }}
-                        variant={`${mode === "bitassets" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        variant={`${mode === "bitassets" ? "" : "outline"}` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "bitassets" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:bitassets")}
@@ -1771,7 +1753,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         onClick={() => {
                           setMode("honest");
                         }}
-                        variant={`${mode === "honest" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        variant={`${mode === "honest" ? "" : "outline"}` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "honest" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         Honest™️ Smartcoins
@@ -1782,7 +1764,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         }}
                         variant={`${
                           mode === "privateSmartcoins" ? "" : "outline"
-                        }` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        }` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 mr-2 ${mode === "privateSmartcoins" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:privateSmartcoins")}
@@ -1805,14 +1787,14 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                     ) : (
                       <div className="w-full max-h-[600px] overflow-auto">
                         <div className="hidden md:block">
-                          <ListAny
+                          <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                             rowComponent={BitassetRow}
                             rowCount={displayedBitassetData.length}
                             rowHeight={174}
                             rowProps={bitassetRowProps} height={600} width="100%" />
                         </div>
                         <div className="block md:hidden">
-                          <ListAny
+                          <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                             rowComponent={BitassetRow}
                             rowCount={displayedBitassetData.length}
                             rowHeight={195}
@@ -1835,7 +1817,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         onClick={() => {
                           setMode("bitassets");
                         }}
-                        variant={`${mode === "bitassets" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        variant={`${mode === "bitassets" ? "" : "outline"}` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "bitassets" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:bitassets")}
@@ -1844,7 +1826,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         onClick={() => {
                           setMode("honest");
                         }}
-                        variant={`${mode === "honest" ? "" : "outline"}` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        variant={`${mode === "honest" ? "" : "outline"}` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 ml-2 ${mode === "honest" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         Honest™️ Smartcoins
@@ -1855,7 +1837,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         }}
                         variant={`${
                           mode === "privateSmartcoins" ? "" : "outline"
-                        }` as unknown as React.ComponentProps<typeof Button>["variant"]}
+                        }` as React.ComponentProps<typeof Button>["variant"]}
                         className={`h-6 mb-3 mr-2 ${mode === "privateSmartcoins" ? "bg-gradient-to-r from-[hsl(var(--accent-1))] to-[hsl(var(--accent-2))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_0_15px_-3px] shadow-[color:hsl(var(--accent-1)/0.4)] border-0" : ""}`}
                       >
                         {t("Smartcoins:privateSmartcoins")}
@@ -1880,7 +1862,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                     ) : (
                       <div className="w-full max-h-[600px] overflow-auto">
                         <div className="hidden md:block">
-                          <ListAny
+                          <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                             rowComponent={BitassetRow}
                             rowCount={
                               displayedBitassetData
@@ -1891,7 +1873,7 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                             rowProps={bitassetRowProps} height={600} width="100%" />
                         </div>
                         <div className="block md:hidden">
-                          <ListAny
+                          <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                             rowComponent={BitassetRow}
                             rowCount={
                               displayedBitassetData
@@ -1998,14 +1980,14 @@ export default function Smartcoins(properties: SmartcoinsProps) {
                         {displayedSearchRows && displayedSearchRows.length ? (
                           <div className="w-full max-h-[600px] overflow-auto">
                             <div className="hidden md:block">
-                              <ListAny
+                              <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                                 rowComponent={BitassetRow}
                                 rowCount={displayedSearchRows.length}
                                 rowHeight={174}
                                 rowProps={searchRowProps} height={600} width="100%" />
                             </div>
                             <div className="block md:hidden">
-                              <ListAny
+                              <LegacyList<Omit<BitassetRowProps, "index" | "style">>
                                 rowComponent={BitassetRow}
                                 rowCount={displayedSearchRows.length}
                                 rowHeight={195}

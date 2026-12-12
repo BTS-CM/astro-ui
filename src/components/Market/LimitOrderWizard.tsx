@@ -1,5 +1,4 @@
 import React, { useMemo, useState, useEffect } from "react";
-import { List } from "react-window";
 import { useStore } from "@nanostores/react";
 import { ReloadIcon, HeartFilledIcon, HeartIcon } from "@radix-ui/react-icons";
 
@@ -51,15 +50,8 @@ import {
   Wallet,
 } from "lucide-react";
 
-import type { LimitOrder } from "@/types/chain";
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
+import type { LimitOrder, MarketSearchAsset } from "@/types/chain";
+import { LegacyList } from "@/components/common/legacyList";
 
 /** Content-collection asset summary (src/content.config.ts `assetSchema`). */
 interface ContentAsset {
@@ -70,7 +62,7 @@ interface ContentAsset {
   market_fee_percent: number;
   max_market_fee: number | string;
   max_supply: number | string;
-  bitasset_data_id?: string;
+  bitasset_data_id?: string | undefined;
 }
 
 /** One account-balance row (`get_account_balances`). */
@@ -97,33 +89,6 @@ interface OperationRow extends MarketOrderRow {
   final_asset_sold?: string;
   final_price?: number;
 }
-
-/**
- * react-window v2 dropped the height/width props from its `List` types;
- * they are still forwarded to the root element at runtime.
- */
-type RowBaseProps = {
-  ariaAttributes: {
-    "aria-posinset": number;
-    "aria-setsize": number;
-    role: "listitem";
-  };
-  index: number;
-  style: React.CSSProperties;
-};
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  style?: React.CSSProperties;
-  overscanCount?: number;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<NoInfer<RowProps> & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>
-) => React.ReactElement;
 
 interface LimitOrderRowProps {
   index: number;
@@ -167,13 +132,13 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
     const percentageCommitted =
       existingOperation
         ? (
-            (parseFloat(existingOperation.final_buy_amount as string) / parseFloat(_amountOffered as unknown as string)) *
+            (parseFloat(existingOperation.final_buy_amount as string) / parseFloat(_amountOffered as number & string)) *
             100
           ).toFixed(1)
         : 0;
 
     const price = (
-      parseFloat(_amountSellerDesires as unknown as string) / parseFloat(_amountOffered as unknown as string)
+      parseFloat(_amountSellerDesires as number & string) / parseFloat(_amountOffered as number & string)
     ).toFixed(_assetLimitOrderWants.precision);
 
     const sellingAssetBalance = updatedBalances.find(
@@ -182,7 +147,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
 
     let totalAmountRequired = 0;
     for (let i = 0; i < index; i++) {
-      const priorOrder = marketLimitOrders[i];
+      const priorOrder = marketLimitOrders[i]!;
       const priorOrderAsset = assets.find(
         (x: ContentAsset) => x.id === priorOrder.sell_price.quote.asset_id
       )!;
@@ -196,17 +161,17 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
 
       if (priorOrderOperation) {
         const remainingAmount =
-          parseFloat(priorOrderAmount as unknown as string) -
+          parseFloat(priorOrderAmount as number & string) -
           parseFloat(
             (priorOrderOperation.final_buy_amount as number *
-              (priorOrderOperation.final_price as number)) as unknown as string
+              (priorOrderOperation.final_price as number)) as number & string
           );
         if (remainingAmount <= 0) {
           continue;
         }
         totalAmountRequired += remainingAmount;
       } else {
-        totalAmountRequired += parseFloat(priorOrderAmount as unknown as string);
+        totalAmountRequired += parseFloat(priorOrderAmount as number & string);
       }
     }
 
@@ -216,13 +181,13 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
 
     const previousOperation =
       index > 0
-        ? operations.find((op: OperationRow) => op.id === marketLimitOrders[index - 1].id)
+        ? operations.find((op: OperationRow) => op.id === marketLimitOrders[index - 1]!.id)
         : null;
 
     const previousRowOfferedAmount =
       previousOperation && marketLimitOrders[index - 1]
         ? humanReadableFloat(
-            marketLimitOrders[index - 1].sell_price.base.amount,
+            marketLimitOrders[index - 1]!.sell_price.base.amount,
             _assetLimitOrderOffers.precision
           )
         : 0;
@@ -251,7 +216,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
       parseFloat(sellingAssetBalance.amount) > 0
         ? (parseFloat(sellingAssetBalance.amount) +
             parseFloat((existingOperation?.final_buy_amount || 0) as string) * parseFloat(price)) /
-          parseFloat(_amountSellerDesires as unknown as string)
+          parseFloat(_amountSellerDesires as number & string)
         : 0;
 
     return (
@@ -279,7 +244,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                 <div className="w-full bg-[hsl(var(--accent-1)/0.2)] rounded-full h-1.5">
                   <div
                     className="bg-[hsl(var(--accent-1))] h-1.5 rounded-full transition-all"
-                    style={{ width: `${Math.min(100, percentageCommitted as unknown as number)}%` }}
+                    style={{ width: `${Math.min(100, percentageCommitted as number & string)}%` }}
                   />
                 </div>
               ) : (
@@ -341,7 +306,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                               const value = e.currentTarget.value;
                               if (regex.test(value)) {
                                 setTempBuyAmount(
-                                  (value as unknown as number) > _amountOffered ? _amountOffered : value
+                                  (value as number & string) > _amountOffered ? _amountOffered : value
                                 );
                               }
                             }}
@@ -358,16 +323,16 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                                     if (
                                       !sellingAssetBalance ||
                                       !sellingAssetBalance.amount ||
-                                      (sellingAssetBalance.amount as unknown as number) <= 0
+                                      (sellingAssetBalance.amount as number & string) <= 0
                                     ) {
                                       setTempBuyAmount(0);
                                       return;
                                     }
                                     if (percentPossible > 1) {
-                                      setTempBuyAmount(parseFloat(_amountOffered as unknown as string));
+                                      setTempBuyAmount(parseFloat(_amountOffered as number & string));
                                     } else {
                                       setTempBuyAmount(
-                                        parseFloat((_amountOffered * percentPossible) as unknown as string)
+                                        parseFloat((_amountOffered * percentPossible) as number & string)
                                       );
                                     }
                                   }}
@@ -392,7 +357,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                             </span>
                             <div className="flex items-baseline gap-1">
                               <span className="font-mono text-sm tabular-nums text-[hsl(var(--accent-success-fg))] font-semibold">
-                                {parseFloat((tempBuyAmount as number * (price as unknown as number)) as unknown as string).toFixed(
+                                {parseFloat((tempBuyAmount as number * (price as number & string)) as number & string).toFixed(
                                   sellingAssetData.precision
                                 )}
                               </span>
@@ -423,7 +388,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                               </span>
                               <span className="font-mono text-xs text-foreground/70">
                                 {(
-                                  parseFloat(_quoteFee as unknown as string) * parseFloat(tempBuyAmount as string)
+                                  parseFloat(_quoteFee as number & string) * parseFloat(tempBuyAmount as string)
                                 ).toFixed(buyingAssetData.precision)}{" "}
                                 {buyingAssetData.symbol}
                                 <span className="text-muted-foreground/50 ml-1">
@@ -460,7 +425,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                             }
 
                             for (let i = 0; i < index; i++) {
-                              const priorOrder = marketLimitOrders[i];
+                              const priorOrder = marketLimitOrders[i]!;
 
                               const _assetPurchased = assets.find(
                                 (x: ContentAsset) => x.id === priorOrder.sell_price.quote.asset_id
@@ -489,7 +454,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                               );
                               if (existingPriorOperationIndex !== -1) {
                                 _ops[existingPriorOperationIndex] = {
-                                  ..._ops[existingPriorOperationIndex],
+                                  ..._ops[existingPriorOperationIndex]!,
                                   final_buy_amount: _amountSold,
                                   final_asset_purchased: _assetLimitOrderOffers.id,
                                   final_asset_sold: _assetLimitOrderWants.id,
@@ -512,7 +477,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                                 i < marketLimitOrders.length;
                                 i++
                               ) {
-                                const subsequentOrder = marketLimitOrders[i];
+                                const subsequentOrder = marketLimitOrders[i]!;
                                 const existingSubsequentOperationIndex =
                                   _ops.findIndex(
                                     (op) => op.id === subsequentOrder.id
@@ -530,7 +495,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
 
                             if (existingOperationIndex !== -1) {
                               _ops[existingOperationIndex] = {
-                                ..._ops[existingOperationIndex],
+                                ..._ops[existingOperationIndex]!,
                                 final_buy_amount: tempBuyAmount,
                               };
                             } else {
@@ -573,7 +538,7 @@ const LimitOrderRow = React.memo(function LimitOrderRow({ index, style, marketLi
                       if (existingOperationIndex !== -1) {
                         _ops.splice(existingOperationIndex, 1);
                         for (let i = index + 1; i < marketLimitOrders.length; i++) {
-                          const subsequentOrder = marketLimitOrders[i];
+                          const subsequentOrder = marketLimitOrders[i]!;
                           const idx = _ops.findIndex(
                             (op) => op.id === subsequentOrder.id
                           );
@@ -819,7 +784,7 @@ export default function LimitOrderWizard(properties: LimitOrderWizardProps) {
                   type={"quote"}
                   size="small"
                   chain={chain}
-                  balances={usrBalances}
+                  balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                 />
                 <TooltipProvider delayDuration={200}>
                   <Tooltip>
@@ -918,7 +883,7 @@ export default function LimitOrderWizard(properties: LimitOrderWizardProps) {
                   type={"base"}
                   size="small"
                   chain={chain}
-                  balances={usrBalances}
+                  balances={usrBalances as Exclude<React.ComponentProps<typeof AssetDropDown>["balances"], undefined>}
                 />
                 <TooltipProvider delayDuration={200}>
                   <Tooltip>
@@ -990,7 +955,7 @@ export default function LimitOrderWizard(properties: LimitOrderWizardProps) {
             </div>
           ) : (
             <div className="w-full h-[300px] p-1">
-              <ListAny
+              <LegacyList<Omit<LimitOrderRowProps, "index" | "style">>
                 height={300}
                 width="100%"
                 rowComponent={LimitOrderRow}

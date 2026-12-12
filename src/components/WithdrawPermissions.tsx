@@ -5,7 +5,7 @@ import React, {
   useMemo,
 } from "react";
 import type { CSSProperties } from "react";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 import type { TFunction } from "i18next";
 
 import { format } from "date-fns";
@@ -37,6 +37,7 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { useStore } from "@nanostores/react";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
@@ -53,51 +54,13 @@ import WithdrawDialog from "./WithdrawDialog.tsx";
 
 import { Shield, ShieldCheck, ShieldAlert, Clock, ArrowUpRight, ArrowDownLeft, Trash2, FileCheck } from "lucide-react";
 
-import type { Account } from "@/types/chain";
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data: { fee: number; [key: string]: unknown };
-  [key: string]: unknown;
-}
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
+import type {
+  Account,
+  AssetSummary,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Shared state handed to the edit dialog from a paying-permission row. */
 interface EditDialogData {
@@ -143,7 +106,7 @@ interface WithdrawPermissionsProps {
 
 // @lat: [[ui-components#Account and wallet components]]
 function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions, assets, accounts, t, onEdit }: PayingWithdrawPermissionRowProps) {
-    const currentWithdrawPermission = payerWithdrawalPermissions![index];
+    const currentWithdrawPermission = payerWithdrawalPermissions![index]!;
     const withdrawAsset = assets!.find(
       (x) => x.id === currentWithdrawPermission.withdrawal_limit.asset_id
     )!;
@@ -197,14 +160,14 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
         ? parseInt(
             (remainingTime / (withdrawal_period_sec * 1000))
               .toString()
-              .split(".")[0]
+              .split(".")[0]!
           )
         : (remainingTime / (withdrawal_period_sec * 1000)).toFixed(3);
 
     const maximumClaimable = (
       withdrawAmount -
       claimed_this_period +
-      (remainingPeriods as unknown as number) * withdrawAmount
+      (remainingPeriods as number) * withdrawAmount
     ).toFixed(withdrawAsset.precision);
 
     return (
@@ -283,9 +246,9 @@ function PayingWithdrawPermissionRow({ index, style, payerWithdrawalPermissions,
               <WithdrawDialog
                 usr={onEdit.usr}
                 assets={onEdit.assets!}
-                marketSearch={onEdit.marketSearch}
-                balances={onEdit.balances as unknown as React.ComponentProps<typeof WithdrawDialog>["balances"]}
-                globalParams={onEdit.globalParams}
+                marketSearch={onEdit.marketSearch as NonNullable<React.ComponentProps<typeof WithdrawDialog>["marketSearch"]>}
+                balances={onEdit.balances as Exclude<React.ComponentProps<typeof WithdrawDialog>["balances"], undefined> & AccountBalanceAmount[]}
+                globalParams={onEdit.globalParams as Exclude<React.ComponentProps<typeof WithdrawDialog>["globalParams"], undefined>}
                 showDialog={onEdit.showEditDialog}
                 setShowDialog={onEdit.setShowEditDialog}
                 mode="edit"
@@ -340,7 +303,7 @@ const MemoPayingWithdrawPermissionRow = React.memo(PayingWithdrawPermissionRow);
 
 // @lat: [[ui-components#Account and wallet components]]
 function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermissions, assets, t, usr }: ReceivingWithdrawPermissionRowProps) {
-    const currentWithdrawPermission = receivingWithdrawalPermissions![index];
+    const currentWithdrawPermission = receivingWithdrawalPermissions![index]!;
     const withdrawAsset = assets!.find(
       (x) => x.id === currentWithdrawPermission.withdrawal_limit.asset_id
     )!;
@@ -387,14 +350,14 @@ function ReceivingWithdrawPermissionRow({ index, style, receivingWithdrawalPermi
         ? parseInt(
             (remainingTime / (withdrawal_period_sec * 1000))
               .toString()
-              .split(".")[0]
+              .split(".")[0]!
           )
         : (remainingTime / (withdrawal_period_sec * 1000)).toFixed(3);
 
     const maximumClaimable = (
       withdrawAmount -
       claimed_this_period +
-      (remainingPeriods as unknown as number) * withdrawAmount
+      (remainingPeriods as number) * withdrawAmount
     ).toFixed(withdrawAsset.precision);
 
     const [openClaimDialog, setOpenClaimDialog] = useState(false);
@@ -540,7 +503,7 @@ export default function WithdrawPermissions(properties: WithdrawPermissionsProps
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const {
@@ -725,9 +688,9 @@ export default function WithdrawPermissions(properties: WithdrawPermissionsProps
       key={createPrefillTarget ? `create-${createPrefillTarget.id}` : "create"}
       usr={usr}
       assets={assets!}
-      marketSearch={marketSearch}
-      balances={balances as unknown as React.ComponentProps<typeof WithdrawDialog>["balances"]}
-      globalParams={globalParams}
+      marketSearch={marketSearch as NonNullable<React.ComponentProps<typeof WithdrawDialog>["marketSearch"]>}
+      balances={balances as Exclude<React.ComponentProps<typeof WithdrawDialog>["balances"], undefined> & AccountBalanceAmount[]}
+      globalParams={globalParams as Exclude<React.ComponentProps<typeof WithdrawDialog>["globalParams"], undefined>}
       showDialog={showCreateDialog}
       setShowDialog={setShowCreateDialog}
       mode="create"
@@ -787,7 +750,7 @@ export default function WithdrawPermissions(properties: WithdrawPermissionsProps
                 <>
                   <div className="col-span-9">
                     <div className="w-full h-[400px]">
-                      <ListAny
+                      <LegacyList<Omit<PayingWithdrawPermissionRowProps, "index" | "style">>
                         height={400}
                         width="100%"
                         rowHeight={270}
@@ -842,7 +805,7 @@ export default function WithdrawPermissions(properties: WithdrawPermissionsProps
               receivingWithdrawalPermissions.length ? (
                 <div className="col-span-12">
                   <div className="w-full h-[400px]">
-                    <ListAny
+                    <LegacyList<Omit<ReceivingWithdrawPermissionRowProps, "index" | "style">>
                       height={400}
                       width="100%"
                       rowHeight={270}

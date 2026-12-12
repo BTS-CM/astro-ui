@@ -4,6 +4,9 @@ import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { assetAmountRegex } from "@/lib/common.ts";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
+// react-hook-form boundary: `Control<T>` is invariant (private members) and the
+// shared `FormField` takes `ComponentProps<typeof Controller>`, which erases the
+// generic to `FieldValues`; `form.control` therefore needs a double assertion.
 import type { Control, FieldValues, UseFormReturn } from "react-hook-form";
 
 import {
@@ -220,6 +223,10 @@ export default function CDPForm({
                   </span>
                 </div>
                 <FormField
+                  // react-hook-form's Control<T> is invariant (private members) and the
+                  // shared FormField takes Controller props erased to FieldValues; this
+                  // assertion is the only way to pass the precisely typed control.
+                  // same Control<T> invariance as above
                   control={form.control as unknown as Control<FieldValues>}
                   name="account"
                   render={() => (
@@ -286,6 +293,7 @@ export default function CDPForm({
                   </a>
                 </div>
                 <FormField
+                  // same Control<T> invariance as above
                   control={form.control as unknown as Control<FieldValues>}
                   name="borrowAsset"
                   render={() => (
@@ -359,6 +367,7 @@ export default function CDPForm({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormField
+                // Control<T> is invariant and FormField's props erase it to FieldValues.
                 control={form.control as unknown as Control<FieldValues>}
                 name="debtAmount"
               render={({ field }) => (
@@ -456,7 +465,7 @@ export default function CDPForm({
                                   {t("Smartcoin:provideNewDebtAmount")}
                                 </Label>{" "}
                                 <Input
-                                  placeholder={debtAmount as unknown as string}
+                                  placeholder={debtAmount as number & string}
                                   className="mb-2 mt-1"
                                   onChange={(event) => {
                                     const input = event.target.value;
@@ -494,6 +503,7 @@ export default function CDPForm({
             />
 
             <FormField
+              // Control<T> is invariant and FormField's props erase it to FieldValues.
               control={form.control as unknown as Control<FieldValues>}
               name="collateralAmount"
               render={({ field }) => (
@@ -601,7 +611,7 @@ export default function CDPForm({
                                   )}
                                 </Label>{" "}
                                 <Input
-                                  placeholder={collateralAmount as unknown as string}
+                                  placeholder={collateralAmount as number & string}
                                   className="mb-2 mt-1"
                                   onChange={(event) => {
                                     const input = event.target.value;
@@ -642,6 +652,7 @@ export default function CDPForm({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <FormField
+                // Control<T> is invariant and FormField's props erase it to FieldValues.
                 control={form.control as unknown as Control<FieldValues>}
                 name="ratioValue"
               render={({ field }) => (
@@ -704,7 +715,7 @@ export default function CDPForm({
                           {ratioValue ? (
                             <Input
                               {...({ label: t("Smartcoin:ratioOfCollateralToDebt") } as LegacyInputLabel)}
-                              placeholder={ratioValue as unknown as string}
+                              placeholder={ratioValue as number & string}
                               disabled
                               readOnly
                             />
@@ -724,7 +735,7 @@ export default function CDPForm({
                               step={0.01}
                               onValueChange={(value) => {
                                 debouncedSetRatioValue(
-                                  value[0],
+                                  value[0]!,
                                   currentFeedSettlementPrice,
                                   debtAmount,
                                   collateralAmount,
@@ -760,7 +771,7 @@ export default function CDPForm({
                                   {t("Smartcoin:provideNewRatio")}
                                 </Label>{" "}
                                 <Input
-                                  placeholder={ratioValue as unknown as string}
+                                  placeholder={ratioValue as number & string}
                                   className="mb-2 mt-1"
                                   onChange={(event) => {
                                     const input = event.target.value;
@@ -806,6 +817,7 @@ export default function CDPForm({
             />
 
             <FormField
+              // Control<T> is invariant and FormField's props erase it to FieldValues.
               control={form.control as unknown as Control<FieldValues>}
               name="tcrValue"
                 render={({ field }) => (
@@ -866,7 +878,7 @@ export default function CDPForm({
                           <div className="flex-1 min-w-0 space-y-3">
                             <Input
                               {...({ label: t("Smartcoin:ratioOfCollateralToDebt") } as LegacyInputLabel)}
-                              placeholder={tcrValue as unknown as string}
+                              placeholder={tcrValue as string & number}
                               disabled
                               readOnly
                             />
@@ -879,7 +891,7 @@ export default function CDPForm({
                               step={0.1}
                               onValueChange={(value) => {
                                 debouncedSetTCRValue(
-                                  value[0],
+                                  value[0]!,
                                   parsedBitasset.mcr
                                 );
                               }}
@@ -905,7 +917,7 @@ export default function CDPForm({
                                   {t("Smartcoin:provideNewTCR")}
                                 </Label>{" "}
                                 <Input
-                                  placeholder={tcrValue as unknown as string}
+                                  placeholder={tcrValue as string & number}
                                   className="mb-2 mt-1"
                                   onChange={(event) => {
                                     const input = event.target.value;

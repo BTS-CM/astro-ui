@@ -50,11 +50,13 @@ import {
 } from "@/nanoeffects/Objects.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { humanReadableFloat } from "@/lib/common.ts";
 import { opTypes, operationTypes } from "@/lib/opTypes.ts";
 import type { CommitteeMember } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Scalar value as it arrives over JSON-RPC; 64-bit ints may be strings. */
 type ChainValue = string | number | boolean | null | undefined;
@@ -146,8 +148,6 @@ interface ValidationState {
   feeErrors: Record<string, string>;
   valid: boolean;
 }
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // Operation ids the chain emits itself (fill_order, balance settlement
 // cancels, FBA payouts, bid executions, HTLC redeemed/refund, expired credit
@@ -525,18 +525,18 @@ function SectionCard({ title, accent = 1, Icon, children }: SectionCardProps) { 
             <span
               className={cn(
                 "flex items-center justify-center w-7 h-7 rounded-lg shrink-0",
-                SECTION_TINT[accent]?.chip ?? SECTION_TINT[1].chip
+                SECTION_TINT[accent]?.chip ?? SECTION_TINT[1]!.chip
               )}
             >
               <Icon
                 className={cn(
                   "h-4 w-4",
-                  SECTION_TINT[accent]?.icon ?? SECTION_TINT[1].icon
+                  SECTION_TINT[accent]?.icon ?? SECTION_TINT[1]!.icon
                 )}
               />
             </span>
           ) : null}
-          <span className={SECTION_TINT[accent]?.title ?? SECTION_TINT[1].title}>
+          <span className={SECTION_TINT[accent]?.title ?? SECTION_TINT[1]!.title}>
             {title}
           </span>
         </CardTitle>
@@ -623,7 +623,7 @@ function TypeBadge({ type }: { type?: string }) {
 interface ParamFieldProps {
   fieldKey: string;
   label: string;
-  hint?: string;
+  hint?: string | undefined;
   value: string;
   error: string[] | null;
   disabled: boolean;
@@ -698,7 +698,7 @@ const ParamField = memo(function ParamField({
       ) : null}
     </div>
   );
-}) as unknown as (props: ParamFieldProps) => React.ReactElement | null;
+}) as (props: ParamFieldProps) => React.ReactElement | null;
 
 // @lat: [[ui-components#Governance components]]
 export default function CommitteeParams() {
@@ -707,7 +707,7 @@ export default function CommitteeParams() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -1571,7 +1571,7 @@ export default function CommitteeParams() {
                     defaultValue: section,
                   })}
                   accent={SECTION_STYLE[section]?.accent ?? 1}
-                  Icon={SECTION_STYLE[section]?.Icon}
+                  Icon={SECTION_STYLE[section]?.Icon as LucideIcon}
                 >
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     {SCALAR_FIELDS.filter((f) => f.section === section).map(
@@ -1587,8 +1587,8 @@ export default function CommitteeParams() {
               title={t("CommitteeParams:sec_htlc", {
                 defaultValue: "HTLC options",
               })}
-              accent={SECTION_STYLE.htlc.accent}
-              Icon={SECTION_STYLE.htlc.Icon}
+              accent={SECTION_STYLE.htlc!.accent}
+              Icon={SECTION_STYLE.htlc!.Icon}
             >
               <label className="flex items-center gap-2 text-sm">
                 <Switch
@@ -1655,8 +1655,8 @@ export default function CommitteeParams() {
               title={t("CommitteeParams:sec_customAuth", {
                 defaultValue: "Custom authority options",
               })}
-              accent={SECTION_STYLE.customAuth.accent}
-              Icon={SECTION_STYLE.customAuth.Icon}
+              accent={SECTION_STYLE.customAuth!.accent}
+              Icon={SECTION_STYLE.customAuth!.Icon}
             >
               <label className="flex items-center gap-2 text-sm">
                 <Switch
@@ -1721,8 +1721,8 @@ export default function CommitteeParams() {
               title={t("CommitteeParams:sec_market", {
                 defaultValue: "Market extensions",
               })}
-              accent={SECTION_STYLE.market.accent}
-              Icon={SECTION_STYLE.market.Icon}
+              accent={SECTION_STYLE.market!.accent}
+              Icon={SECTION_STYLE.market!.Icon}
             >
               <label className="flex items-center gap-2 text-sm">
                 <Switch
@@ -1842,8 +1842,8 @@ export default function CommitteeParams() {
               title={t("CommitteeParams:sec_fees", {
                 defaultValue: "Fee schedule",
               })}
-              accent={SECTION_STYLE.fees.accent}
-              Icon={SECTION_STYLE.fees.Icon}
+              accent={SECTION_STYLE.fees!.accent}
+              Icon={SECTION_STYLE.fees!.Icon}
             >
               <p className="text-xs text-muted-foreground leading-relaxed">
                 {t("CommitteeParams:feesDesc", {

@@ -11,11 +11,10 @@ import type {
   ReactElement,
   SetStateAction,
 } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { FetcherValue } from "@nanostores/query";
 import { useStore } from "@nanostores/react";
-import { List } from "react-window";
 import { CrossCircledIcon } from "@radix-ui/react-icons";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -69,39 +68,19 @@ import AccountSearch from "./AccountSearch.tsx";
 import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 import { Avatar } from "./Avatar.tsx";
 import { Avatar as Av, AvatarFallback } from "@/components/ui/avatar";
-
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
+import { LegacyList } from "@/components/common/legacyList";
+import type { CurrentUser } from "@/stores/users";
+import type {
+  AssetSummary,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
-
-/** Asset summary passed from the page's content collections. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-}
-
-/** Compressed market-search entry (`marketData` collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Fee-schedule entry (`fees` collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data: Record<string, number>;
-}
 
 /** One asset leg of an offer. */
 interface OfferEntry {
@@ -131,14 +110,6 @@ interface Shortfall {
   symbol: string;
   amount: string;
   balance: number;
-}
-
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
 }
 
 /** One transaction operation tuple. */
@@ -175,7 +146,7 @@ const getBalance = (
   if (!balances || !assetId) return 0;
   const balanceObj = balances.find((b) => b.asset_id === assetId);
   return balanceObj
-    ? humanReadableFloat(balanceObj.amount as unknown as number, precision)
+    ? humanReadableFloat(balanceObj.amount as number & string, precision)
     : 0;
 };
 
@@ -190,8 +161,8 @@ interface OfferRowActionsProps {
   symbol?: string;
   onEdit: () => void;
   onRemove: () => void;
-  editLabel?: string;
-  removeLabel?: string;
+  editLabel?: string | undefined;
+  removeLabel?: string | undefined;
 }
 
 function OfferRowActions({ symbol, onEdit, onRemove, editLabel, removeLabel }: OfferRowActionsProps) {
@@ -359,7 +330,7 @@ export default function Barter(properties: BarterProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
   const currentNodeChain = useStore($currentNodeChain);
@@ -453,10 +424,10 @@ export default function Barter(properties: BarterProps) {
       const proposalFeeObj = globalParams.find((x) => x.id === 22);
       const transferFeeObj = globalParams.find((x) => x.id === 0);
       setProposalFee(
-        proposalFeeObj ? humanReadableFloat(proposalFeeObj.data.fee, 5) : 0
+        proposalFeeObj ? humanReadableFloat(proposalFeeObj.data!.fee!, 5) : 0
       );
       setTransferFee(
-        transferFeeObj ? humanReadableFloat(transferFeeObj.data.fee, 5) : 0
+        transferFeeObj ? humanReadableFloat(transferFeeObj.data!.fee!, 5) : 0
       );
     }
   }, [globalParams]);
@@ -615,7 +586,7 @@ export default function Barter(properties: BarterProps) {
           if (byId[t.id]) {
             t.set((prev) =>
               prev && prev.id === t.id && prev.name !== byId[t.id]
-                ? { id: t.id, name: byId[t.id] }
+                ? { id: t.id, name: byId[t.id]! }
                 : prev
             );
           }
@@ -856,7 +827,7 @@ export default function Barter(properties: BarterProps) {
           to: to,
           amount: {
             amount: Math.floor(
-              blockchainFloat(item.amount as unknown as number, assetData.precision)
+              blockchainFloat(item.amount as number & string, assetData.precision)
             ),
             asset_id: assetData.id,
           },
@@ -881,7 +852,7 @@ export default function Barter(properties: BarterProps) {
           to: receiver,
           amount: {
             amount: Math.floor(
-              blockchainFloat(item.amount as unknown as number, assetData.precision)
+              blockchainFloat(item.amount as number & string, assetData.precision)
             ),
             asset_id: assetData.id,
           },
@@ -1232,9 +1203,9 @@ export default function Barter(properties: BarterProps) {
             className="rounded-lg border border-[hsl(var(--accent-1)/0.12)] bg-card/30 overflow-hidden"
             style={{ height: fromListHeight }}
           >
-            <ListAny<BarterFromRowProps>
+            <LegacyList<BarterFromRowProps>
               height={fromListHeight}
-              rowComponent={MemoBarterFromRow as unknown as RowComponent<BarterFromRowProps>}
+              rowComponent={MemoBarterFromRow as RowComponent<BarterFromRowProps>}
               width="100%"
               rowCount={fromCount}
               rowHeight={OFFER_ROW_HEIGHT}
@@ -1331,9 +1302,9 @@ export default function Barter(properties: BarterProps) {
             className="rounded-lg border border-[hsl(var(--accent-2)/0.12)] bg-card/30 overflow-hidden"
             style={{ height: toListHeight }}
           >
-            <ListAny<BarterToRowProps>
+            <LegacyList<BarterToRowProps>
               height={toListHeight}
-              rowComponent={MemoBarterToRow as unknown as RowComponent<BarterToRowProps>}
+              rowComponent={MemoBarterToRow as RowComponent<BarterToRowProps>}
               width="100%"
               rowCount={toCount}
               rowHeight={OFFER_ROW_HEIGHT}
@@ -1517,7 +1488,7 @@ export default function Barter(properties: BarterProps) {
                       chain={_chain}
                       excludedUsers={
                         usr && toAccount
-                          ? [usr, toAccount as unknown as { username: string; id: string }]
+                          ? [usr, toAccount as { username: string; id: string }]
                           : usr
                           ? [usr]
                           : []

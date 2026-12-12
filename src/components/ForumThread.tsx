@@ -159,6 +159,12 @@ import type {
   ResolvedAttachment,
 } from "@/lib/trollboxAttach.ts";
 import type { Account } from "@/types/chain";
+import type {
+  AssetSummary,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+  PoolSummary,
+} from "@/types/chain";
 
 const POLL_MS = 15000;
 const REPLY_PAGE_SIZE = 50;
@@ -166,46 +172,6 @@ const REPLY_PAGE_SIZE = 50;
 // Unlike the trollbox, every attachment kind is allowed everywhere.
 // One attachment per topic/reply, enforced by the shape.
 const FORUM_ATTACH_TYPES = ["asset", "pair", "pool", "offer", "barter"];
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Liquidity pool entry from the `pools` content collection. */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-  [key: string]: unknown;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown };
-}
 
 /** Attachment value exchanged with the forum composer. */
 type AttachmentValue = NonNullable<
@@ -577,7 +543,7 @@ export default function ForumThread(properties: ForumThreadProps) {
             channel,
             key: found.key,
             topicId: found.id,
-            lastReplyId: list.length ? list[list.length - 1].id : null,
+            lastReplyId: list.length ? list[list.length - 1]!.id : null,
             at: Date.now(),
           });
         }
@@ -913,7 +879,7 @@ export default function ForumThread(properties: ForumThreadProps) {
         title={t("Forum:attachHoverTitle", "{{user}} has attached this {{item}} to their post.", {
           user: post.displayAuthor || post.account,
           item: t(
-            `Forum:attachNoun${meta.type[0].toUpperCase()}${meta.type.slice(1)}`,
+            `Forum:attachNoun${meta.type[0]!.toUpperCase()}${meta.type.slice(1)}`,
             attachmentNoun(meta.type)
           ),
         })}
@@ -987,7 +953,7 @@ export default function ForumThread(properties: ForumThreadProps) {
                         className="h-7 shrink-0 hover:bg-[hsl(var(--accent-1)/0.1)] hover:text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.4)] text-[11px]"
             title={t("Forum:attachActionsTitle", "Attached {{item}} actions", {
               item: t(
-                `Forum:attachNoun${meta.type[0].toUpperCase()}${meta.type.slice(1)}`,
+                `Forum:attachNoun${meta.type[0]!.toUpperCase()}${meta.type.slice(1)}`,
                 attachmentNoun(meta.type)
               ),
             })}
@@ -1866,7 +1832,7 @@ export default function ForumThread(properties: ForumThreadProps) {
             setShowDialog(false);
             setRefreshNonce((n) => n + 1);
           }}
-          key={`forum-thread-${pendingOp[0].data.slice(0, 32)}`}
+          key={`forum-thread-${pendingOp[0]!.data.slice(0, 32)}`}
           headerText={t(
             "Forum:replyHeader",
             "Posting a reply as {{user}}",
@@ -1891,7 +1857,7 @@ export default function ForumThread(properties: ForumThreadProps) {
         usr={currentUser}
         assets={chainAssets}
         marketSearch={chainMarketSearch}
-        pools={chainPools as unknown as React.ComponentProps<typeof TrollboxAttachDialog>["pools"]}
+        pools={chainPools as React.ComponentProps<typeof TrollboxAttachDialog>["pools"]}
         allowedTypes={FORUM_ATTACH_TYPES}
         initialValue={pendingAttach}
         onAttach={(picked) => setPendingAttach(picked)}
@@ -1906,9 +1872,9 @@ export default function ForumThread(properties: ForumThreadProps) {
         }}
         recipient={tipTarget}
         usr={currentUser}
-        assets={chainAssets as unknown as React.ComponentProps<typeof TipDialog>["assets"]}
+        assets={chainAssets as NonNullable<React.ComponentProps<typeof TipDialog>["assets"]>}
         marketSearch={chainMarketSearch}
-        feeSchedule={chainFeeSchedule as unknown as React.ComponentProps<typeof TipDialog>["feeSchedule"]}
+        feeSchedule={chainFeeSchedule as NonNullable<React.ComponentProps<typeof TipDialog>["feeSchedule"]>}
       />
 
       <AlertDialog
@@ -1990,7 +1956,7 @@ export default function ForumThread(properties: ForumThreadProps) {
             setRemovePendingOp(null);
             setRefreshNonce((n) => n + 1);
           }}
-          key={`forum-remove-${removePendingOp[0].data.slice(0, 32)}`}
+          key={`forum-remove-${removePendingOp[0]!.data.slice(0, 32)}`}
           headerText={t("Forum:removeDialogHeader", "Removing post as {{user}}", {
             user: currentUser.username,
           })}

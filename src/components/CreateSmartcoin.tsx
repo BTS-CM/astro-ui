@@ -1,3 +1,4 @@
+import type { KeyInput } from "@nanostores/query";
 import React, {
   useState,
   useEffect,
@@ -43,6 +44,7 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { createUserBalancesStore, type AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
@@ -52,6 +54,7 @@ import type {
   AssetDynamicData,
   ChainObject,
   Int64,
+  MarketSearchAsset,
   ObjectId,
   Price,
 } from "@/types/chain";
@@ -76,6 +79,7 @@ import {
   MarketFilteringSection,
 } from "@/components/asset-form/index.ts";
 import SmartcoinOptionsSection from "@/components/Smartcoin/SmartcoinOptionsSection.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Step accent class strings (literal, so Tailwind keeps them). */
 interface StepColors {
@@ -95,14 +99,6 @@ interface CreateSmartcoinProps {
   taker_fee_percent?: unknown;
   skip_core_exchange_rate?: unknown;
   new_precision?: unknown;
-}
-
-/** Compressed market-list entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
 }
 
 /**
@@ -147,8 +143,9 @@ interface AuthorityEntry {
   [key: string]: unknown;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type AssetPickerBalances = React.ComponentProps<typeof AssetDropDown>["balances"];
+type PermissionsPanelProps = React.ComponentProps<typeof PermissionsFlagsPanel>;
+type SmartcoinOptionsProps = React.ComponentProps<typeof SmartcoinOptionsSection>;
 
 const STEP_COLORS: Record<number, StepColors> = {
   1: { icon: "bg-[hsl(var(--accent-1)/0.15)] text-[hsl(var(--accent-1-fg))] ring-[hsl(var(--accent-1)/0.3)]", badge: "bg-[hsl(var(--accent-1)/0.15)] text-[hsl(var(--accent-1-fg))]", border: "border-[hsl(var(--accent-1)/0.2)]" },
@@ -168,7 +165,7 @@ function SectionHeader({ icon: Icon, title, description, step, optional, right }
   optional?: boolean;
   right?: React.ReactNode;
 }) {
-  const colors = STEP_COLORS[step as number] || STEP_COLORS[1];
+  const colors = STEP_COLORS[step as number] || STEP_COLORS[1]!;
   return (
     <div className="flex items-start gap-4 border-b border-border px-6 sm:px-8 py-5">
       <div className={"flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ring-1 " + colors.icon}>
@@ -233,7 +230,7 @@ function getImages(nft_object: Record<string, unknown> | null | undefined): NftM
         .filter((key) => key.includes("media_") && key.includes("_multihashes"))
         .map((key) => {
           const current = nft_object[key] as { url: string }[];
-          const type = key.split("_")[1].toUpperCase();
+          const type = key.split("_")[1]!.toUpperCase();
           return current.map((image) => ({ url: image.url, type }));
         })
         .flat() || []
@@ -245,7 +242,7 @@ function getImages(nft_object: Record<string, unknown> | null | undefined): NftM
       .filter((key) => key.includes("media_") && !key.includes("_multihash"))
       .map((key) => {
         const current = nft_object[key] as string;
-        const type = key.split("_")[1].toUpperCase();
+        const type = key.split("_")[1]!.toUpperCase();
         return { url: current, type };
       })
       .flat() || []
@@ -259,7 +256,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -590,8 +587,8 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
           existingAssetData!.bitasset_data_id,
           existingAssetData!.dynamic_asset_data_id,
         ]),
-        currentNodeUrl || null as unknown as string,
-      ]);
+        currentNodeUrl || null,
+      ] as KeyInput);
 
       _store.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -950,8 +947,8 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
       const _store = createObjectStore<EditableAsset[]>([
         _chain,
         JSON.stringify([params.id]),
-        currentNodeUrl || null as unknown as string,
-      ]);
+        currentNodeUrl || null,
+      ] as KeyInput);
 
       _store.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -1248,7 +1245,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
     }
 
     if (params.id && params.id.startsWith("1.3.")) {
-      (fetching as unknown as (id: string) => void)(params.id);
+      (fetching as (id: string) => Promise<void>)(params.id);
     }
   }, []);
 
@@ -1423,7 +1420,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                           ) : null}
                           {editing && existingSupply > 0 ? (
                             <Input
-                              placeholder={precision as unknown as string}
+                              placeholder={precision as string & number}
                               type="number"
                               disabled
                               className="mt-1"
@@ -1526,7 +1523,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                               marketSearch={marketSearch}
                               type={"backing"}
                               chain={usr && usr.chain ? usr.chain : "bitshares"}
-                              balances={balances as unknown as AssetPickerBalances}
+                              balances={balances as Exclude<AssetPickerBalances, undefined>}
                             />
                           </div>
                         </div>
@@ -1544,7 +1541,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                           />
                           {!optedSkipCER ? (
                             <Input
-                              placeholder={0 as unknown as string}
+                              placeholder={0 as string & number}
                               value={cerQuoteAmount}
                               type="number"
                               min="0"
@@ -1576,7 +1573,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                           />
                           {!optedSkipCER ? (
                             <Input
-                              placeholder={0 as unknown as string}
+                              placeholder={0 as string & number}
                               value={cerBaseAmount}
                               type="number"
                               min="0"
@@ -1677,7 +1674,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                         ]}
                         issuerPermissions={issuer_permissions}
                         flagsValue={flags}
-                        existingAssetData={existingAssetData}
+                        existingAssetData={existingAssetData as Exclude<PermissionsPanelProps["existingAssetData"], undefined>}
                       />
 
                       <AuthorityListsSection
@@ -1733,7 +1730,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                   assets={assets}
                   marketSearch={marketSearch}
                   usr={usr}
-                  balances={balances as unknown as AssetPickerBalances}
+                  balances={balances as Exclude<AssetPickerBalances, undefined>}
                 />
 
                 <ExtensionsSection
@@ -1778,7 +1775,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                   setHasEditedBitassetOptions={setHasEditedBitassetOptions}
                   backingAsset={backingAsset}
                   setBackingAsset={setBackingAsset}
-                  backingAssetData={backingAssetData}
+                  backingAssetData={backingAssetData as Exclude<SmartcoinOptionsProps["backingAssetData"], undefined>}
                   feedLifetimeSeconds={feedLifetimeSeconds}
                   setFeedLifetimeSeconds={setFeedLifetimeSeconds}
                   minimumFeeds={minimumFeeds}
@@ -1812,7 +1809,7 @@ export default function CreateSmartcoin(properties: CreateSmartcoinProps) {
                   debouncedPercent={debouncedPercent}
                   marketSearch={marketSearch}
                   usr={usr}
-                  balances={balances as unknown as AssetPickerBalances}
+                  balances={balances as Exclude<AssetPickerBalances, undefined>}
                 />
             </CardContent>
           </Card>

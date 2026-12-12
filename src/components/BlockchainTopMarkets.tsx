@@ -27,11 +27,13 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 
 import btsAllAssets from "@/data/bitshares/allAssets.json";
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { createTopActiveMarketsStore } from "@/nanoeffects/TopActiveMarkets.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Raw market pair returned by the Elasticsearch aggregation. */
 interface TopActiveMarket {
@@ -49,7 +51,6 @@ interface TopMarket {
   count: number;
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 // @lat: [[ui-components#Blockchain overview components]]
 export default function BlockchainTopMarkets() {
@@ -58,7 +59,7 @@ export default function BlockchainTopMarkets() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const _chain = useMemo(

@@ -2,9 +2,8 @@ import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import type { Asset } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
+import type { BtsApi } from "@/bts/ws/ApiInstances";
+import type { ChainKey } from "@/config/chains";
 
 const MAXIMUM_ISSUED_ASSETS = 1000; // Arbitrary number..
 const BTS_LIMIT = 50;
@@ -23,7 +22,7 @@ async function fetchingIssuedAssets(
   return new Promise<Asset[]>(async (resolve, reject) => {
     const node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
     const maximumQuerySize = chain === "bitshares" ? BTS_LIMIT : TEST_LIMIT;
     const maximumIterations =
       chain === "bitshares" ? MAX_BTS_ITERATIONS : MAX_TEST_ITERATIONS;
@@ -72,10 +71,10 @@ async function fetchingIssuedAssets(
           // Compute a start id one higher than the last fetched id's numeric suffix.
           // The DB API treats the start id as inclusive, so passing the last id
           // would return it again and duplicate a row at every page boundary.
-          let startId = issuedAssets[issuedAssets.length - 1].id;
+          let startId = issuedAssets[issuedAssets.length - 1]!.id;
           try {
             const parts = startId.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               startId = parts.join(".");

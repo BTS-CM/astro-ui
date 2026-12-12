@@ -48,6 +48,7 @@ import HoverInfo from "@/components/common/HoverInfo.tsx";
 
 import { humanReadableFloat } from "@/lib/common";
 import type { Asset, ChainObject } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Payload resolved by `createAssetFromSymbolStore`. */
 interface AssetFromSymbolResult {
@@ -83,7 +84,7 @@ export default function WorkerCreate(properties: Record<string, unknown>) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 

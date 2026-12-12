@@ -78,7 +78,7 @@ class ChainWebSocket {
       try {
         this.ws = new WebSocket(server);
       } catch (error) {
-        this.ws = { readyState: 3, close: () => {} } as unknown as WebSocket; // DISCONNECTED
+        this.ws = { readyState: 3, close: () => {} } as WebSocket; // DISCONNECTED
         reject(new Error("Invalid url " + server + " closed"));
         return;
       }
@@ -211,7 +211,7 @@ class ChainWebSocket {
       const unSubCb = params[2].splice(0, 1)[0];
 
       for (const id in this.subs) {
-        if (this.subs[id].callback === unSubCb) {
+        if (this.subs[id]!.callback === unSubCb) {
           this.unsub[this.cbId] = parseInt(id, 10);
           break;
         }
@@ -251,10 +251,10 @@ class ChainWebSocket {
     }
 
     if (!sub) {
-      callback = this.cbs[response.id!];
+      callback = this.cbs[response.id!]!;
       this.responseCbId = response.id!;
     } else {
-      callback = this.subs[response.id!].callback;
+      callback = this.subs[response.id!]!.callback;
     }
 
     if (callback && !sub) {
@@ -266,7 +266,7 @@ class ChainWebSocket {
       delete this.cbs[response.id!];
 
       if (this.unsub[response.id!]) {
-        delete this.subs[this.unsub[response.id!]];
+        delete this.subs[this.unsub[response.id!]!];
         delete this.unsub[response.id!];
       }
     } else if (callback && sub) {

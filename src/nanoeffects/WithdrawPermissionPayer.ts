@@ -8,9 +8,8 @@ import type {
   ObjectId,
   Timestamp,
 } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
-type ChainKey = keyof typeof chains;
+import type { BtsApi } from "@/bts/ws/ApiInstances";
+import type { ChainKey } from "@/config/chains";
 
 /** `1.12.x` withdraw permission object. */
 export interface WithdrawPermission extends ChainObject {
@@ -40,7 +39,7 @@ function fetchPayerWithdrawPermissions(
   return new Promise<WithdrawPermission[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : chains[chain as ChainKey].nodeList[0].url;
+      : chains[chain as ChainKey].nodeList[0]!.url;
 
     let currentAPI: BtsApi;
     try {
@@ -93,10 +92,10 @@ function fetchPayerWithdrawPermissions(
           // The DB API treats the start id as inclusive, so start one higher
           // than the last fetched id to avoid duplicating the boundary row.
           let startId =
-            withdrawPermissions[withdrawPermissions.length - 1].id;
+            withdrawPermissions[withdrawPermissions.length - 1]!.id;
           try {
             const parts = startId.split(".");
-            const lastNum = parseInt(parts[parts.length - 1], 10);
+            const lastNum = parseInt(parts[parts.length - 1]!, 10);
             if (!isNaN(lastNum)) {
               parts[parts.length - 1] = String(lastNum + 1);
               startId = parts.join(".");

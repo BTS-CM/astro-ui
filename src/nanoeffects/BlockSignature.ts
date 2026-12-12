@@ -1,8 +1,7 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 
 /** Subset of `signed_block` used here: the witness signature hex string. */
 interface SignedBlockWithSignature {
@@ -35,7 +34,7 @@ async function getBlockSignature(
 ) {
   const node = specificNode
     ? specificNode
-    : chains[chain as keyof typeof chains].nodeList[0].url;
+    : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
   let currentAPI: BtsApi;
   try {

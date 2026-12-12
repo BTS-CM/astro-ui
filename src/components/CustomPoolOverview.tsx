@@ -6,51 +6,17 @@ import React, {
   memo,
 } from "react";
 import type { Dispatch, ReactElement, SetStateAction } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances";
-import { List } from "react-window";
-// react-window v2 types are stricter than the v1-style usage here: the old
-// v1 `height`/`width` props are no longer part of `ListProps`.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
+import type { AssetSummary, MarketSearchAsset, PoolSummary } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 
 /** react-window v2 row contract, including `ariaAttributes`. */
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
-
-/** Asset summary passed from the page's content collections. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-}
-
-/** Compressed market-search entry (`marketData` collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Liquidity pool summary (`pools` collection). */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-}
 
 /** A saved pool tracker (`$poolTrackers` entry). */
 interface PoolTracker {
@@ -65,14 +31,6 @@ interface UsrBalance {
   asset_id: string;
   amount: string;
   [key: string]: unknown;
-}
-
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
 }
 
 /** Persisted `$blockList` value. */
@@ -150,10 +108,11 @@ import {
   EmptyDescription,
   EmptyContent,
 } from "@/components/ui/empty";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 
 const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, selectedPools, chosenPoolSwappableAssets, setSelectedPools }: RowComponentProps<PoolRowProps>) {
-  const pool = remainingPools![index];
+  const pool = remainingPools![index]!;
   const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
   const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
   const shareAsset = assets.find((asset) => asset.id === pool.share_asset_id);
@@ -212,7 +171,7 @@ const PoolRow = memo(function PoolRow({ index, style, remainingPools, assets, se
 });
 
 const ChosenPoolRow = memo(function ChosenPoolRow({ index, style, chosenPools, assets, selectedPools, setSelectedPools }: RowComponentProps<ChosenPoolRowProps>) {
-  const pool = chosenPools![index];
+  const pool = chosenPools![index]!;
   const assetA = assets.find((asset) => asset.id === pool.asset_a_id);
   const assetB = assets.find((asset) => asset.id === pool.asset_b_id);
   const shareAsset = assets.find((asset) => asset.id === pool.share_asset_id);
@@ -257,7 +216,7 @@ const ChosenPoolRow = memo(function ChosenPoolRow({ index, style, chosenPools, a
 });
 
 const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, pools, assets, t }: RowComponentProps<TrackerRowProps>) {
-  const _tracker = trackers[_chain][index];
+  const _tracker = trackers[_chain]![index]!;
 
   const _pools = _tracker.pools.map(
     (poolId) => pools.find((pool) => pool.id === poolId) as PoolSummary
@@ -326,7 +285,7 @@ const TrackerRow = memo(function TrackerRow({ index, style, trackers, _chain, po
             <div className="grid grid-cols-2 gap-3">
               <Button
                 onClick={() => {
-                  const updatedTrackers = trackers[_chain].filter(
+                  const updatedTrackers = trackers[_chain]!.filter(
                     (thisTracker) => thisTracker.name !== _tracker.name
                   );
                   updateTrackers(_chain, updatedTrackers);
@@ -378,12 +337,12 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as StoredBlocklist
+    () => getServerSnapshot<StoredBlocklist>()
   );
 
   const _chain = useMemo(() => {
@@ -450,7 +409,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
       );
       if (!poolShareAsset) return false;
       return !blocklist.users.includes(
-        toHex(sha256(utf8ToBytes(poolShareAsset.issuer)))
+        toHex(sha256(utf8ToBytes(poolShareAsset.issuer!)))
       );
     });
 
@@ -615,13 +574,13 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
             </div>
           </div>
           <Card className="p-2 gap-0">
-            {trackers && (trackers as Record<string, PoolTracker[]>)[_chain] && (trackers as Record<string, PoolTracker[]>)[_chain].length ? (
+            {trackers && (trackers as Record<string, PoolTracker[]>)[_chain] && (trackers as Record<string, PoolTracker[]>)[_chain]!.length ? (
               <div className="grid grid-cols-6 gap-3">
                 <div className="col-span-5 border rounded border-border p-3">
                   <div className="w-full h-[200px]">
-                    <ListAny<TrackerRowProps>
-                      rowComponent={TrackerRow as unknown as RowComponent<TrackerRowProps>}
-                      rowCount={(trackers as Record<string, PoolTracker[]>)[_chain].length}
+                    <LegacyList<TrackerRowProps>
+                      rowComponent={TrackerRow as RowComponent<TrackerRowProps>}
+                      rowCount={(trackers as Record<string, PoolTracker[]>)[_chain]!.length}
                       rowHeight={108}
                       height={200}
                       width="100%"
@@ -743,7 +702,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                 </div>
                 <AssetDropDown
                   assetSymbol={buyingAsset ?? ""}
-                  assetData={buyingAssetData}
+                  assetData={buyingAssetData as NonNullable<React.ComponentProps<typeof AssetDropDown>["assetData"]>}
                   storeCallback={(symbol: string) => {
                     setBuyingAsset(symbol);
                   }}
@@ -752,7 +711,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                   type={"base"}
                   size="small"
                   chain={_chain}
-                  balances={usrBalances}
+                  balances={usrBalances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
                 />
               </div>
               <div className="rounded-xl border border-[hsl(var(--accent-2)/0.2)] bg-gradient-to-br from-[hsl(var(--accent-2)/0.06)] to-transparent p-3">
@@ -765,7 +724,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                 </div>
                 <AssetDropDown
                   assetSymbol={sellingAsset ?? ""}
-                  assetData={sellingAssetData}
+                  assetData={sellingAssetData as NonNullable<React.ComponentProps<typeof AssetDropDown>["assetData"]>}
                   storeCallback={(symbol: string) => {
                     setSellingAsset(symbol);
                   }}
@@ -774,7 +733,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                   type={"base"}
                   size="small"
                   chain={_chain}
-                  balances={usrBalances}
+                  balances={usrBalances as NonNullable<React.ComponentProps<typeof AssetDropDown>["balances"]>}
                 />
               </div>
               <div className="flex items-end justify-end">
@@ -803,8 +762,8 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
             {remainingPools && remainingPools.length ? (
               <div className="border rounded border-border p-2">
                 <div className="w-full h-[200px]">
-                  <ListAny<PoolRowProps>
-                    rowComponent={PoolRow as unknown as RowComponent<PoolRowProps>}
+                  <LegacyList<PoolRowProps>
+                    rowComponent={PoolRow as RowComponent<PoolRowProps>}
                     rowCount={remainingPools.length}
                     rowHeight={26}
                     height={200}
@@ -844,10 +803,10 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
               <div>{t("CustomPoolOverview:assetB")}</div>
             </div>
             <div className="w-full h-[200px] border rounded border-border p-2">
-              <ListAny<ChosenPoolRowProps>
+              <LegacyList<ChosenPoolRowProps>
                 height={200}
                 width="100%"
-                rowComponent={ChosenPoolRow as unknown as RowComponent<ChosenPoolRowProps>}
+                rowComponent={ChosenPoolRow as RowComponent<ChosenPoolRowProps>}
                 rowCount={selectedPools.length}
                 rowHeight={26}
                 rowProps={chosenPoolRowProps}
@@ -861,7 +820,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                 }
                 setNameError(false);
 
-                const existingTracker = (trackers as Record<string, PoolTracker[]>)[_chain].find(
+                const existingTracker = (trackers as Record<string, PoolTracker[]>)[_chain]!.find(
                   (tracker) => tracker.name === newTrackerTitle
                 );
                 if (existingTracker) {
@@ -881,7 +840,7 @@ export default function CustomPoolOverview(properties: CustomPoolOverviewProps) 
                   id: toHex(sha256(utf8ToBytes(newTrackerTitle))),
                 };
 
-                const updatedTrackers = [...(trackers as Record<string, PoolTracker[]>)[_chain], newTracker];
+                const updatedTrackers = [...(trackers as Record<string, PoolTracker[]>)[_chain]!, newTracker];
                 updateTrackers(_chain, updatedTrackers);
 
                 setModalOpen(false);

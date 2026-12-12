@@ -11,7 +11,13 @@ import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
 import { humanReadableFloat } from "@/lib/common.ts";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
+import type {
+  AssetSummary,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+  PoolSummary,
+} from "@/types/chain";
 
 import {
   Card,
@@ -164,64 +170,6 @@ const FORUM_CHANNEL_PARAM = "channel";
 // Unlike the trollbox, every attachment kind is allowed in every forum
 // channel. One attachment per topic/reply, enforced by the shape.
 const FORUM_ATTACH_TYPES = ["asset", "pair", "pool", "offer", "barter"];
-
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number;
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
-
-/** Asset summary entry from the `allAssets` content collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-  issuer: string;
-  bitasset_data_id?: string;
-  [key: string]: unknown;
-}
-
-/** Compressed market-list entry from the `marketData` content collection. */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Liquidity pool entry from the `pools` content collection. */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-  [key: string]: unknown;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number | string;
-  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown };
-}
 
 /** Attachment value exchanged with the forum composer. */
 type AttachmentValue = NonNullable<
@@ -741,12 +689,12 @@ export default function Forum(properties: ForumProps) {
             const desc = (a: ForumTopic, b: ForumTopic) => storageIdNum(b.id) - storageIdNum(a.id);
             const merged = stableMergeTail(prev, list, topicId, desc, 2000);
             if (merged !== prev) {
-              maxIdRef.current = merged.length ? merged[0].id : since;
+              maxIdRef.current = merged.length ? merged[0]!.id : since;
             }
             return merged;
           });
         } else {
-          maxIdRef.current = list.length ? list[0].id : null;
+          maxIdRef.current = list.length ? list[0]!.id : null;
           // Full load decodes fresh objects; keep prev when identical.
           setTopics((prev) => {
             if (!prev || prev.length === 0) return list;
@@ -1176,7 +1124,7 @@ export default function Forum(properties: ForumProps) {
         {
           user: topic.displayAuthor,
           item: t(
-            `Forum:attachNoun${meta.type[0].toUpperCase()}${meta.type.slice(1)}`,
+            `Forum:attachNoun${meta.type[0]!.toUpperCase()}${meta.type.slice(1)}`,
             attachmentNoun(meta.type)
           ),
         }
@@ -1641,7 +1589,7 @@ export default function Forum(properties: ForumProps) {
                         )}
                       </p>
                     ) : null}
-                    <ListAny
+                    <LegacyList<Omit<ForumTopicRowProps, "index" | "style">>
                       rowComponent={ForumTopicRow}
                       rowCount={visibleTopics.length}
                       rowHeight={FORUM_ROW_HEIGHT}
@@ -1848,7 +1796,7 @@ export default function Forum(properties: ForumProps) {
                   setShowDialog(false);
                   setRefreshNonce((n) => n + 1);
                 }}
-                key={`forum-${activeChannel}-${pendingOp[0].data.slice(0, 32)}`}
+                key={`forum-${activeChannel}-${pendingOp[0]!.data.slice(0, 32)}`}
                 headerText={t(
                   "Forum:dialogHeader",
                   "Posting to {{channel}} as {{user}}",
@@ -1873,7 +1821,7 @@ export default function Forum(properties: ForumProps) {
               usr={currentUser}
               assets={chainAssets}
               marketSearch={chainMarketSearch}
-              pools={chainPools as unknown as React.ComponentProps<typeof TrollboxAttachDialog>["pools"]}
+              pools={chainPools as React.ComponentProps<typeof TrollboxAttachDialog>["pools"]}
               allowedTypes={FORUM_ATTACH_TYPES}
               initialValue={pendingAttach}
               onAttach={(picked) => setPendingAttach(picked)}

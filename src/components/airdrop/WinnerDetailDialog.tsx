@@ -136,7 +136,7 @@ export default function WinnerDetailDialog({
         }));
         return { algo, tickets, geometry, hits, explanation: null };
       }
-      const explanation = explainHit(algo, tickets[0].ticket, filteredSignature);
+      const explanation = explainHit(algo, tickets[0]!.ticket, filteredSignature);
       return { algo, tickets, geometry: null, hits: [], explanation };
     });
   }, [winner, filteredSignature, opts]);
@@ -167,7 +167,7 @@ export default function WinnerDetailDialog({
   const initialTab =
     initialAlgo && algoViews.some((v) => v.algo === initialAlgo)
       ? initialAlgo
-      : algoViews[0].algo;
+      : algoViews[0]!.algo;
 
   const renderBody = (view: AlgoView) => {
     if (view.geometry) {
@@ -194,7 +194,7 @@ export default function WinnerDetailDialog({
     return (
       <AlgoMathExplanation
         explanation={view.explanation}
-        ticket={view.tickets[0].ticket}
+        ticket={view.tickets[0]!.ticket}
       />
     );
   };
@@ -210,7 +210,7 @@ export default function WinnerDetailDialog({
         </DialogHeader>
         <div className="px-5 pb-5">
           {single ? (
-            renderBody(algoViews[0])
+            renderBody(algoViews[0]!)
           ) : (
             <Tabs key={`${winner!.id}-${initialTab}`} defaultValue={initialTab}>
               <TabsList className="mb-3 flex flex-wrap">

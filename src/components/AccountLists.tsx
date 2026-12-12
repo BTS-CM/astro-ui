@@ -4,36 +4,14 @@ import React, {
   useSyncExternalStore,
   useMemo,
 } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { TFunction } from "i18next";
-import type { ChainObject } from "@/types/chain";
-// react-window v2 dropped the v1-style `height`/`width` props and types rows
-// as returning `ReactElement | null` (memoized rows are `ReactNode`), so widen
-// the prop type locally while keeping the runtime `List` untouched.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { ChainObject, FeeScheduleEntry } from "@/types/chain";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 
 /** Which authority list is being viewed. */
 type AccountListMode = "whitelist" | "blacklist";
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: { fee?: number; price_per_kbyte?: number; [key: string]: unknown } | null;
-  [key: string]: unknown;
-}
 
 /** Account object fields this page reads from the object store. */
 interface AccountDetails extends ChainObject {
@@ -122,6 +100,7 @@ import { Avatar } from "./Avatar.tsx";
 import AccountSearch from "./AccountSearch.tsx";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const AccountRow = React.memo(function AccountRow({ index, style, mode, whitelistedAccounts, blacklistedAccounts, usr, t }: RowComponentProps<AccountRowProps>) {
   const account =
@@ -229,7 +208,7 @@ export default function AccountLists(properties: AccountListsProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   const _chain = useMemo(() => {
@@ -263,7 +242,7 @@ export default function AccountLists(properties: AccountListsProps) {
       const userStore = createObjectStore<ChainObject[]>([
         usr.chain,
         JSON.stringify([usr.id]),
-        currentNodeUrl || (null as unknown as string),
+        (currentNodeUrl || null) as string,
       ]);
       userStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
@@ -415,7 +394,7 @@ export default function AccountLists(properties: AccountListsProps) {
             <div className="mb-5">
               {mode === "whitelist" && whitelistedAccounts.length ? (
                 <div className="w-full h-[340px] border border-border/60 rounded-xl overflow-hidden bg-card/30">
-                  <ListAny
+                  <LegacyList<Omit<AccountRowProps, "index" | "style">>
                     rowComponent={AccountRow}
                     rowCount={whitelistedAccounts.length}
                     rowHeight={72}
@@ -427,7 +406,7 @@ export default function AccountLists(properties: AccountListsProps) {
               ) : null}
               {mode === "blacklist" && blacklistedAccounts.length ? (
                 <div className="w-full h-[340px] border border-border/60 rounded-xl overflow-hidden bg-card/30">
-                  <ListAny
+                  <LegacyList<Omit<AccountRowProps, "index" | "style">>
                     rowComponent={AccountRow}
                     rowCount={blacklistedAccounts.length}
                     rowHeight={72}

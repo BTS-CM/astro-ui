@@ -10,7 +10,7 @@ import { useTheme } from "next-themes";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 
 /**
  * react-window v2 dropped the height/width props from its `List` types;
@@ -25,19 +25,6 @@ type RowBaseProps = {
   index: number;
   style: React.CSSProperties;
 };
-type VirtualListProps<RowProps extends object> = {
-  height?: number;
-  width?: number | string;
-  style?: React.CSSProperties;
-  overscanCount?: number;
-  rowCount: number;
-  rowHeight: number;
-  rowComponent: React.ComponentType<RowProps & RowBaseProps>;
-  rowProps: RowProps;
-};
-const ListAny = List as <RowProps extends object>(
-  props: VirtualListProps<RowProps>
-) => React.ReactElement;
 
 import {
   Card,
@@ -198,7 +185,11 @@ import TipDialog from "@/components/common/TipDialog.tsx";
 import TrollboxAttachDialog from "@/components/TrollboxAttachDialog.tsx";
 import TrollboxRisks from "@/components/TrollboxRisks.tsx";
 import { stableArray } from "@/lib/stableData.ts";
-import type { Asset } from "@/types/chain";
+import type {
+  Asset,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
 import type { Asset as FavouriteAsset } from "@/stores/favourites.ts";
 import type { RemoveOperation } from "@/lib/customRemove.ts";
 import type { TopDonator } from "@/nanoeffects/TopDonators.ts";
@@ -237,20 +228,6 @@ function langFromUrl() {
 const TROLLBOX_MIN_ROWS = 7;
 const TROLLBOX_MAX_ROWS = 9;
 const TROLLBOX_PREVIEW_CHARS = 140;
-
-/** Compressed market-search row (id, symbol, issuer name, precision). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** One fee-schedule entry (`fees.json` -> `{ id, data }` pairs). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: { fee?: number; price_per_kbyte?: number };
-}
 
 /** A staged attachment plus its display label (and optional escrow agent name). */
 interface PendingAttach {
@@ -1812,7 +1789,7 @@ export default function Trollbox(properties: TrollboxProps) {
                             )}
                           </p>
                         ) : null}
-                        <ListAny
+                        <LegacyList<Omit<TrollboxMessageRowProps, "ariaAttributes" | "index" | "style">>
                           rowComponent={TrollboxMessageRow}
                           rowCount={visibleMessages.length}
                           rowHeight={TROLLBOX_ROW_HEIGHT}
@@ -2031,7 +2008,7 @@ export default function Trollbox(properties: TrollboxProps) {
                 setShowDialog(false);
                 setRefreshNonce((n) => n + 1);
               }}
-              key={`trollbox-${activeChannel}-${activeLang}-${pendingOp[0].data.slice(0, 32)}`}
+              key={`trollbox-${activeChannel}-${activeLang}-${pendingOp[0]!.data.slice(0, 32)}`}
               headerText={t("Trollbox:dialogHeader", "Posting to {{channel}} as {{user}}", {
                 channel: activeChannel,
                 user: currentUser.username,
@@ -2163,7 +2140,7 @@ export default function Trollbox(properties: TrollboxProps) {
                     title={t("Forum:attachHoverTitle", "{{user}} has attached this {{item}} to their post.", {
                       user: openMessage.displayAuthor,
                       item: t(
-                        `Forum:attachNoun${openAttachMeta.type[0].toUpperCase()}${openAttachMeta.type.slice(1)}`,
+                        `Forum:attachNoun${openAttachMeta.type[0]!.toUpperCase()}${openAttachMeta.type.slice(1)}`,
                         attachmentNoun(openAttachMeta.type)
                       ),
                     })}
@@ -2219,7 +2196,7 @@ export default function Trollbox(properties: TrollboxProps) {
                             className="h-7 shrink-0 hover:bg-[hsl(var(--accent-1)/0.1)] hover:text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.4)] text-[11px]"
                         title={t("Forum:attachActionsTitle", "Attached {{item}} actions", {
                           item: t(
-                            `Forum:attachNoun${openAttachMeta.type[0].toUpperCase()}${openAttachMeta.type.slice(1)}`,
+                            `Forum:attachNoun${openAttachMeta.type[0]!.toUpperCase()}${openAttachMeta.type.slice(1)}`,
                             attachmentNoun(openAttachMeta.type)
                           ),
                         })}
@@ -2430,7 +2407,7 @@ export default function Trollbox(properties: TrollboxProps) {
             setOpenMessage(null);
             setRefreshNonce((n) => n + 1);
           }}
-          key={`trollbox-remove-${removePendingOp[0].data.slice(0, 32)}`}
+          key={`trollbox-remove-${removePendingOp[0]!.data.slice(0, 32)}`}
           headerText={t("Trollbox:removeDialogHeader", "Removing message as {{user}}", {
             user: currentUser.username,
           })}

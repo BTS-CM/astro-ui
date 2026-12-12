@@ -181,7 +181,7 @@ function recoverPubKey(
 
   const sig = secp256k1.Signature.fromBytes(compactBytes(signature), "compact");
   const recovered = (
-    sig.addRecoveryBit(i) as unknown as {
+    sig.addRecoveryBit(i) as {
       recoverPublicKey(
         msg: Uint8Array,
         opts?: { prehash?: boolean }

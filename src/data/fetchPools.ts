@@ -1,24 +1,9 @@
 import fs from "fs";
 import { fetchLiquidityPools } from "../nanoeffects/LiquidityPools.ts";
 import { getObjects } from "../nanoeffects/src/common.ts";
-import type { Asset, LiquidityPool } from "@/types/chain";
+import type { Asset, LiquidityPool, PoolSummary } from "@/types/chain";
 
 const chains = ["bitshares", "bitshares_testnet"];
-
-/** Pool summary entry written to `pools.json`. */
-interface PoolSummary {
-  id: string;
-  asset_a_id: string;
-  asset_a_symbol: string;
-  asset_b_id: string;
-  asset_b_symbol: string;
-  share_asset_symbol: string;
-  share_asset_id: string;
-  balance_a: string | number;
-  balance_b: string | number;
-  taker_fee_percent: number;
-  withdrawal_fee_percent: number;
-}
 
 /** Compacted pool entry written to `minPools.json`. */
 interface MinPoolInfo {
@@ -78,10 +63,10 @@ const run = async () => {
       return {
         id: pool.id,
         asset_a_id: pool.asset_a,
-        asset_a_symbol: symbolMap[pool.asset_a],
+        asset_a_symbol: symbolMap[pool.asset_a]!,
         asset_b_id: pool.asset_b,
-        asset_b_symbol: symbolMap[pool.asset_b],
-        share_asset_symbol: symbolMap[pool.share_asset],
+        asset_b_symbol: symbolMap[pool.asset_b]!,
+        share_asset_symbol: symbolMap[pool.share_asset]!,
         share_asset_id: pool.share_asset,
         balance_a: pool.balance_a,
         balance_b: pool.balance_b,
@@ -103,10 +88,10 @@ const run = async () => {
       return {
         id: pool.id.replace("1.19.", ""),
         a: pool.asset_a.replace("1.3.", ""),
-        as: symbolMap[pool.asset_a],
+        as: symbolMap[pool.asset_a]!,
         b: pool.asset_b.replace("1.3.", ""),
-        bs: symbolMap[pool.asset_b],
-        sa: symbolMap[pool.share_asset],
+        bs: symbolMap[pool.asset_b]!,
+        sa: symbolMap[pool.share_asset]!,
         said: pool.share_asset,
         ba: pool.balance_a,
         bb: pool.balance_b,

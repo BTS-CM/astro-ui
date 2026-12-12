@@ -408,17 +408,17 @@ export default function AppSidebar() {
   const pageSlug = useStore($currentPage);
   const themeForPage = getThemeForPage(pageSlug);
   const accentFor = (key: string) => {
-    const pair = resolveSectionAccent(themeForPage, CANONICAL_SECTION[key]);
+    const pair = resolveSectionAccent(themeForPage, CANONICAL_SECTION[key]!);
     const a = getNavAccentStyles(pair.primary, isDark);
     return { fg: a.color, bg: a.chipBg };
   };
 
   const { openMobile, isMobile, setOpenMobile, setOpen } = useSidebar();
-  const [accValue, setAccValue] = React.useState(sections[0].key);
+  const [accValue, setAccValue] = React.useState(sections[0]!.key);
 
   React.useEffect(() => {
     if (isMobile && openMobile) {
-      setAccValue(sections[0].key);
+      setAccValue(sections[0]!.key);
     }
   }, [isMobile, openMobile]);
 

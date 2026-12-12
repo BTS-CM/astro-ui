@@ -60,7 +60,7 @@ const $userBlockList = persistentMap<StoredUserBlocklist>(
 
 // @lat: [[stores#Blocklist]]
 function addBlockedUser(chain: string, user: UserBlock) {
-  const users = $userBlockList.get()[chain];
+  const users = $userBlockList.get()[chain]!;
   if (users.find((u) => u.id === user.id)) {
     return;
   }
@@ -69,7 +69,7 @@ function addBlockedUser(chain: string, user: UserBlock) {
 
 // @lat: [[stores#Blocklist]]
 function removeBlockedUser(chain: string, user: UserBlock) {
-  const users = $userBlockList.get()[chain];
+  const users = $userBlockList.get()[chain]!;
   const index = users.findIndex((u) => u.id === user.id);
   if (index === -1) {
     return;

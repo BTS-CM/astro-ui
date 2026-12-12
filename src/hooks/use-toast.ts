@@ -37,7 +37,7 @@ interface State {
 type Action =
   | { type: typeof actionTypes.ADD_TOAST; toast: ToasterToast }
   | { type: typeof actionTypes.UPDATE_TOAST; toast: Partial<ToasterToast> & { id: string } }
-  | { type: typeof actionTypes.DISMISS_TOAST; toastId?: string }
+  | { type: typeof actionTypes.DISMISS_TOAST; toastId?: string | undefined }
   | { type: typeof actionTypes.REMOVE_TOAST; toastId?: string }
 
 const toastTimeouts = new Map<string, ReturnType<typeof setTimeout>>()

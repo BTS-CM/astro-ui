@@ -142,6 +142,14 @@ interface Chunkable {
   ): string;
 }
 
+/**
+ * `parseInt` coerces its first argument with `ToString`, so the runtime
+ * accepts numbers too (e.g. `parseInt(Math.sqrt(n), 10)`); the lib.es5
+ * signature only declares `string`.  This ambient overload mirrors the
+ * actual runtime contract without changing the emitted call.
+ */
+declare function parseInt(string: string | number, radix?: number): number;
+
 // ---------------------------------------------------------------------------
 // Minimal vector math (replaces the reference app's three.js dependency)
 // ---------------------------------------------------------------------------
@@ -276,7 +284,7 @@ function filterParseInt(parseTarget: string): number {
   const vals = parseTarget.split("");
   let finalValue: string | undefined;
   for (let i = 0; i < vals.length; i++) {
-    if (parseInt(vals[i], 10) > 0) {
+    if (parseInt(vals[i]!, 10) > 0) {
       finalValue = parseTarget.substring(i, vals.length);
       break;
     }
@@ -500,10 +508,10 @@ function reverse_pi(chunks: string[]): number[] {
     filterParseInt(x.split("").reverse().join("")),
   );
   for (let i = 0; i < reversedChunks.length; i++) {
-    const current = parseInt(Math.sqrt(reversedChunks[i]) as unknown as string, 10);
+    const current = parseInt(Math.sqrt(reversedChunks[i]!), 10);
     for (let y = i; y < reversedChunks.length - y; y++) {
-      const nextValue = parseInt(Math.sqrt(reversedChunks[y]) as unknown as string, 10);
-      piChunks.push(parseInt((current * nextValue * Math.PI) as unknown as string, 10));
+      const nextValue = parseInt(Math.sqrt(reversedChunks[y]!), 10);
+      piChunks.push(parseInt((current * nextValue * Math.PI), 10));
     }
   }
   return piChunks;
@@ -535,10 +543,10 @@ function reverse_pi(chunks: string[]): number[] {
 function forward_pi(chunks: string[]): number[] {
   const piChunks: number[] = [];
   for (let i = 0; i < chunks.length; i++) {
-    const current = parseInt(Math.sqrt(filterParseInt(chunks[i])) as unknown as string, 10);
+    const current = parseInt(Math.sqrt(filterParseInt(chunks[i]!)), 10);
     for (let y = i; y < chunks.length - i; y++) {
-      const nextValue = parseInt(Math.sqrt(filterParseInt(chunks[y])) as unknown as string, 10);
-      piChunks.push(parseInt((current * nextValue * Math.PI) as unknown as string, 10));
+      const nextValue = parseInt(Math.sqrt(filterParseInt(chunks[y]!)), 10);
+      piChunks.push(parseInt((current * nextValue * Math.PI), 10));
     }
   }
   return piChunks;
@@ -560,7 +568,7 @@ function cubed(filtered_signature: string): number[] {
   const smallerChunks = chunk(filtered_signature, 3).map((x) =>
     filterParseInt(x),
   );
-  return smallerChunks.map((x) => parseInt((x * x * x) as unknown as string, 10));
+  return smallerChunks.map((x) => parseInt((x * x * x), 10));
 }
 
 // @lat: [[lib#Airdrop algorithms]]
@@ -590,27 +598,27 @@ function avg_point_lines(chunks: string[]): GeometryResult {
   let yTally = 0;
   let zTally = 0;
   for (let i = 0; i < vectorChunks.length; i++) {
-    const current = vectorChunks[i];
-    xTally += sigCoord(filterParseInt(current[0]));
-    yTally += sigCoord(filterParseInt(current[1]));
-    zTally += sigCoord(filterParseInt(current[2]));
+    const current = vectorChunks[i]!;
+    xTally += sigCoord(filterParseInt(current[0]!));
+    yTally += sigCoord(filterParseInt(current[1]!));
+    zTally += sigCoord(filterParseInt(current[2]!));
   }
   const avgVector = new Vector3(
-    parseInt((xTally / vectorChunks.length) as unknown as string, 10),
-    parseInt((yTally / vectorChunks.length) as unknown as string, 10),
-    parseInt((zTally / vectorChunks.length) as unknown as string, 10),
+    parseInt((xTally / vectorChunks.length), 10),
+    parseInt((yTally / vectorChunks.length), 10),
+    parseInt((zTally / vectorChunks.length), 10),
   );
   const avg_lines = vectorChunks.map((vector) => {
     const current = new Vector3(
-      sigCoord(filterParseInt(vector[0])),
-      sigCoord(filterParseInt(vector[1])),
-      sigCoord(filterParseInt(vector[2])),
+      sigCoord(filterParseInt(vector[0]!)),
+      sigCoord(filterParseInt(vector[1]!)),
+      sigCoord(filterParseInt(vector[2]!)),
     );
     return new Line3(current, avgVector);
   });
   let chosenTickets: number[] = [];
   for (let i = 0; i < avg_lines.length; i++) {
-    const currentLine = avg_lines[i];
+    const currentLine = avg_lines[i]!;
     const currentChosenTickets = lineTickets(currentLine);
     chosenTickets.push(...currentChosenTickets);
   }
@@ -650,10 +658,10 @@ function alien_blood(filtered_signature: string): GeometryResult {
   const corrasionLines: Line3[] = [];
   let corrasionTickets: number[] = [];
   for (let i = 0; i < initHullChunks.length; i++) {
-    const currentHullChunk = initHullChunks[i];
+    const currentHullChunk = initHullChunks[i]!;
     const hullFragments = chunk(currentHullChunk, 3);
-    const splatX = sigCoord(filterParseInt(hullFragments[0]));
-    const splatY = sigCoord(filterParseInt(hullFragments[1]));
+    const splatX = sigCoord(filterParseInt(hullFragments[0]!));
+    const splatY = sigCoord(filterParseInt(hullFragments[1]!));
     const splatterPoint = new Vector3(splatX, 0, splatY);
     const coolingZone = new Vector3(splatX, COORD_MAX, splatY);
     const corrasion = new Line3(splatterPoint, coolingZone);
@@ -705,38 +713,38 @@ function bouncing_ball(initialChunks: string[]): GeometryResult | number[] {
   const vectors = initialChunks.map((nineDigits) => {
     const vectorChunks = chunk(nineDigits, 3);
     return new Vector3(
-      sigCoord(filterParseInt(vectorChunks[0])),
-      sigCoord(filterParseInt(vectorChunks[1])),
-      sigCoord(filterParseInt(vectorChunks[2])),
+      sigCoord(filterParseInt(vectorChunks[0]!)),
+      sigCoord(filterParseInt(vectorChunks[1]!)),
+      sigCoord(filterParseInt(vectorChunks[2]!)),
     );
   });
   const bouncingVectors: Vector3[] = [];
   for (let i = 0; i < vectors.length; i++) {
-    const currentVector = vectors[i];
+    const currentVector = vectors[i]!;
     const cvArray = currentVector.toArray();
     const nextVector = vectors[i + 1];
     if (!nextVector) continue;
     const nvArray = nextVector.toArray();
     if (nvArray[2] <= cvArray[2]) {
-      const xAxis = (parseInt(nvArray[0] as unknown as string, 10) + parseInt(cvArray[0] as unknown as string, 10)) / 2;
-      const yAxis = (parseInt(nvArray[1] as unknown as string, 10) + parseInt(cvArray[1] as unknown as string, 10)) / 2;
+      const xAxis = (parseInt(nvArray[0], 10) + parseInt(cvArray[0], 10)) / 2;
+      const yAxis = (parseInt(nvArray[1], 10) + parseInt(cvArray[1], 10)) / 2;
       bouncingVectors.push(new Vector3(xAxis, yAxis, 0));
     }
     bouncingVectors.push(nextVector);
   }
-  const lastVector = bouncingVectors.slice(-1)[0].toArray();
+  const lastVector = bouncingVectors.slice(-1)[0]!.toArray();
   lastVector[2] = 0;
   const finalVector = new Vector3(lastVector[0], lastVector[1], lastVector[2]);
   bouncingVectors.push(finalVector);
   const pathOfBall: Line3[] = [];
   for (let i = 0; i < bouncingVectors.length - 1; i++) {
-    const currentVector = bouncingVectors[i];
-    const nextVector = bouncingVectors[i + 1];
+    const currentVector = bouncingVectors[i]!;
+    const nextVector = bouncingVectors[i + 1]!;
     pathOfBall.push(new Line3(currentVector, nextVector));
   }
   let chosenTickets: number[] = [];
   for (let i = 0; i < pathOfBall.length; i++) {
-    const currentLine = pathOfBall[i];
+    const currentLine = pathOfBall[i]!;
     const currentChosenTickets = lineTickets(currentLine);
     chosenTickets.push(...currentChosenTickets);
   }
@@ -792,11 +800,11 @@ function barrel_of_fish(
   projectile: string | undefined,
   splinter: string | undefined,
 ): GeometryResult {
-  const pointOfImpact = chunk(initialChunks[0], 3);
+  const pointOfImpact = chunk(initialChunks[0]!, 3);
   const poiVector = new Vector3(
-    sigCoord(filterParseInt(pointOfImpact[0])),
-    sigCoord(filterParseInt(pointOfImpact[1])),
-    sigCoord(filterParseInt(pointOfImpact[2])),
+    sigCoord(filterParseInt(pointOfImpact[0]!)),
+    sigCoord(filterParseInt(pointOfImpact[1]!)),
+    sigCoord(filterParseInt(pointOfImpact[2]!)),
   );
   const nextChunks = initialChunks.slice(1);
   const endVectors =
@@ -805,11 +813,11 @@ function barrel_of_fish(
   const fishLines: Line3[] = [];
   let obliteratedFish: number[] = [];
   for (let y = 0; y < endVectors.length; y++) {
-    const end = chunk(endVectors[y], 3);
+    const end = chunk(endVectors[y]!, 3);
     const rawEnd = new Vector3(
-      sigCoord(filterParseInt(end[0])),
-      sigCoord(filterParseInt(end[1])),
-      sigCoord(filterParseInt(end[2])),
+      sigCoord(filterParseInt(end[0]!)),
+      sigCoord(filterParseInt(end[1]!)),
+      sigCoord(filterParseInt(end[2]!)),
     );
     const endPoint = new Vector3(
       poiVector.x + (rawEnd.x - poiVector.x) * truncation,
@@ -921,11 +929,11 @@ function walk(initialChunks: string[]): GeometryResult | number[] {
   const parts = initialChunks.map((c) => chunk(c, 3));
 
   // Start point from the first chunk's three 3-digit groups.
-  const start = parts[0];
+  const start = parts[0]!;
   let current = new Vector3(
-    sigCoord(filterParseInt(start[0])),
-    sigCoord(filterParseInt(start[1])),
-    sigCoord(filterParseInt(start[2])),
+    sigCoord(filterParseInt(start[0]!)),
+    sigCoord(filterParseInt(start[1]!)),
+    sigCoord(filterParseInt(start[2]!)),
   );
 
   const maxStep = 60; // cap on a single step's length (≈ 6% of the cube)
@@ -933,9 +941,9 @@ function walk(initialChunks: string[]): GeometryResult | number[] {
   const walkLines: Line3[] = [];
 
   for (let i = 1; i < parts.length; i++) {
-    const dx = sigCoord(filterParseInt(parts[i][0]));
-    const dy = sigCoord(filterParseInt(parts[i][1]));
-    const dz = sigCoord(filterParseInt(parts[i][2]));
+    const dx = sigCoord(filterParseInt(parts[i]![0]!));
+    const dy = sigCoord(filterParseInt(parts[i]![1]!));
+    const dz = sigCoord(filterParseInt(parts[i]![2]!));
 
     // Vary the step length (5..65 units) from the same digits so steps differ.
     const magRaw = (dx + dy + dz) % 1024;
@@ -1000,18 +1008,18 @@ function helix(filtered_signature: string): GeometryResult | number[] {
   const chunks = chunk(filtered_signature, 9);
   if (!chunks.length) return [];
 
-  const p1 = chunk(chunks[0], 3);
+  const p1 = chunk(chunks[0]!, 3);
   const p2 = chunks[1] ? chunk(chunks[1], 3) : p1;
   const p3 = chunks[2] ? chunk(chunks[2], 3) : p1;
 
   // Centre near the middle of the cube; radius/phase/turns from more chunks.
-  const cx = (filterParseInt(p1[0]) % 500) + 250;
-  const cy = (filterParseInt(p1[1]) % 500) + 250;
+  const cx = (filterParseInt(p1[0]!) % 500) + 250;
+  const cy = (filterParseInt(p1[1]!) % 500) + 250;
   const maxR = Math.max(1, Math.min(cx, COORD_MAX - cx, cy, COORD_MAX - cy));
-  const turns = (filterParseInt(p1[2]) % 4) + 2; // 2..5 turns
-  const R = Math.min((filterParseInt(p2[0]) % 400) + 50, maxR);
-  const phase = (filterParseInt(p2[1]) / COORD_MAX) * Math.PI * 2;
-  const zBias = (filterParseInt(p3[2]) % 100) / 100; // small vertical offset
+  const turns = (filterParseInt(p1[2]!) % 4) + 2; // 2..5 turns
+  const R = Math.min((filterParseInt(p2[0]!) % 400) + 50, maxR);
+  const phase = (filterParseInt(p2[1]!) / COORD_MAX) * Math.PI * 2;
+  const zBias = (filterParseInt(p3[2]!) % 100) / 100; // small vertical offset
 
   const n = Math.min(chunks.length * 100, 2000);
   const tickets: number[] = [];
@@ -1030,7 +1038,7 @@ function helix(filtered_signature: string): GeometryResult | number[] {
   }
   const segments: Array<{ a: Vec3; b: Vec3 }> = [];
   for (let i = 1; i < points.length; i++) {
-    segments.push({ a: points[i - 1], b: points[i] });
+    segments.push({ a: points[i - 1]!, b: points[i]! });
   }
   return {
     tickets,
@@ -1336,12 +1344,12 @@ function explainHit(
         steps.push({
           label: `Signature chunk #${idx + 1}`,
           math: `"${chunks[idx]}"`,
-          value: Math.trunc(filterParseInt(chunks[idx])),
+          value: Math.trunc(filterParseInt(chunks[idx]!)),
         });
         steps.push({
           label: "Read digits directly (filterParseInt)",
-          math: `→ ${Math.trunc(filterParseInt(chunks[idx]))}`,
-          value: Math.trunc(filterParseInt(chunks[idx])),
+          math: `→ ${Math.trunc(filterParseInt(chunks[idx]!))}`,
+          value: Math.trunc(filterParseInt(chunks[idx]!)),
         });
       }
       steps.push({ label: "Your ticket", math: `= ${t}`, value: t });
@@ -1357,7 +1365,7 @@ function explainHit(
       );
       const steps: ExplanationStep[] = [];
       if (idx >= 0) {
-        const rev = chunks[idx].split("").reverse().join("");
+        const rev = chunks[idx]!.split("").reverse().join("");
         steps.push({
           label: `Signature chunk #${idx + 1} (reversed)`,
           math: `"${chunks[idx]}" → "${rev}"`,
@@ -1380,7 +1388,7 @@ function explainHit(
       const idx = groups.findIndex((x) => Math.trunc(x * x * x) === t);
       const steps: ExplanationStep[] = [];
       if (idx >= 0) {
-        const x = groups[idx];
+        const x = groups[idx]!;
         steps.push({
           label: `3-digit group #${idx + 1}`,
           math: `"${chunk(filtered_signature, 3)[idx]}" → x = ${x}`,
@@ -1409,19 +1417,19 @@ function explainHit(
       const L = baseVals.length;
       const pairs: Array<{ i: number; j: number; value: number }> = [];
       for (let i = 0; i < L; i++) {
-        const current = parseInt(Math.sqrt(baseVals[i]) as unknown as string, 10);
+        const current = parseInt(Math.sqrt(baseVals[i]!), 10);
         for (let y = i; y < (reversed ? L - y : L - i); y++) {
-          const nextValue = parseInt(Math.sqrt(baseVals[y]) as unknown as string, 10);
-          pairs.push({ i, j: y, value: parseInt((current * nextValue * Math.PI) as unknown as string, 10) });
+          const nextValue = parseInt(Math.sqrt(baseVals[y]!), 10);
+          pairs.push({ i, j: y, value: parseInt((current * nextValue * Math.PI), 10) });
         }
       }
       const match = pairs.find((p) => p.value === t);
       const steps: ExplanationStep[] = [];
       if (match) {
-        const rawI = chunks[match.i];
-        const rawJ = chunks[match.j];
-        const parsedI = baseVals[match.i];
-        const parsedJ = baseVals[match.j];
+        const rawI = chunks[match.i]!;
+        const rawJ = chunks[match.j]!;
+        const parsedI = baseVals[match.i]!;
+        const parsedJ = baseVals[match.j]!;
         if (reversed) {
           steps.push({
             label: `Reversed chunk #${match.i + 1}`,
@@ -1447,7 +1455,7 @@ function explainHit(
         }
         steps.push({
           label: "(integer) √ each, then × π",
-          math: `${parseInt(Math.sqrt(parsedI) as unknown as string, 10)} × ${parseInt(Math.sqrt(parsedJ) as unknown as string, 10)} × π = ${match.value}`,
+          math: `${parseInt(Math.sqrt(parsedI), 10)} × ${parseInt(Math.sqrt(parsedJ), 10)} × π = ${match.value}`,
           value: match.value,
         });
       }
@@ -1589,7 +1597,7 @@ function findHolderIndex(rangeIndex: RangeIndexEntry[], ticket: number): number 
   let ans = -1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (rangeIndex[mid].from <= ticket) {
+    if (rangeIndex[mid]!.from <= ticket) {
       ans = mid;
       lo = mid + 1;
     } else {
@@ -1602,7 +1610,7 @@ function findHolderIndex(rangeIndex: RangeIndexEntry[], ticket: number): number 
   // the later holder whose inclusive `from` starts there — which is exactly the
   // `ans` the binary search already selected above, so no tie-break override is
   // needed. (The previous tie-break wrongly returned the earlier holder.)
-  const r = rangeIndex[ans];
+  const r = rangeIndex[ans]!;
   return ticket <= r.to ? r.idx : -1;
 }
 
@@ -1631,7 +1639,7 @@ function executeCalculation(
   );
 
   for (let i = 0; i < distributions.length; i++) {
-    const algoType = distributions[i];
+    const algoType = distributions[i]!;
     let algoTickets = getTickets(
       algoType,
       filtered_signature,
@@ -1654,7 +1662,7 @@ function executeCalculation(
     const ticketNumbers = value;
 
     for (let i = 0; i < ticketNumbers.length; i++) {
-      const currentNumber = ticketNumbers[i];
+      const currentNumber = ticketNumbers[i]!;
       const idx =
         algo === "freebie"
           ? fromToIdx.has(currentNumber)
@@ -1663,13 +1671,13 @@ function executeCalculation(
           : findHolderIndex(rangeIndex, currentNumber);
 
       if (idx >= 0) {
-        const foundUser = leaderboardJSON[idx];
+        const foundUser = leaderboardJSON[idx]!;
         const winningTicket: WinningTicket = { ticket: currentNumber, algo, value: 1 };
         winners[foundUser.id] = Object.prototype.hasOwnProperty.call(
           winners,
           foundUser.id,
         )
-          ? [...winners[foundUser.id], winningTicket]
+          ? [...winners[foundUser.id]!, winningTicket]
           : [winningTicket];
       }
     }

@@ -14,7 +14,7 @@ function getCreditOffers(
   return new Promise<(CreditOffer & { owner_name: string })[]>(async (resolve, reject) => {
     let node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -43,7 +43,7 @@ function getCreditOffers(
       return;
     }
 
-    const latestObjectIDNumber = parseInt(latestObjectID.split(".")[2], 10);
+    const latestObjectIDNumber = parseInt(latestObjectID.split(".")[2]!, 10);
 
     const objectIds = Array.from(
       { length: latestObjectIDNumber },

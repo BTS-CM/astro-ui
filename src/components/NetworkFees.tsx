@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { List } from "react-window";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
@@ -27,25 +26,13 @@ import { $currentNodeUrl } from "@/stores/node.ts";
 import type { Int64 } from "@/types/chain";
 
 import { createFeesStore } from "@/nanoeffects/Fees.ts";
+import { LegacyList } from "@/components/common/legacyList";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import { humanReadableFloat } from "@/lib/common.ts";
 import { opTypes } from "@/lib/opTypes.ts";
 import { opDescriptions } from "@/lib/opDescriptions.ts";
-
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-type LegacyListProps<RowProps extends object> = Omit<
-  ListProps<RowProps>,
-  "rowComponent"
-> & {
-  height?: number | string;
-  width?: number | string;
-  rowComponent?: React.ComponentType<RowComponentProps<RowProps>>;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One operation fee row rendered by the list rows. */
 interface FeeRow {
@@ -308,7 +295,7 @@ export default function NetworkFees() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -492,7 +479,7 @@ export default function NetworkFees() {
               <>
                 {/* Mobile: stacked cards */}
                 <div className="md:hidden w-full max-h-[70vh] overflow-auto">
-                  <ListAny
+                  <LegacyList
                     rowComponent={MobileRow}
                     rowCount={rows.length}
                     rowHeight={mobileRowHeight}
@@ -523,7 +510,7 @@ export default function NetworkFees() {
                     ))}
                   </div>
                   <div className="w-full h-[560px] pt-1">
-                    <ListAny
+                    <LegacyList
                       rowComponent={DesktopRow}
                       rowCount={rows.length}
                       rowHeight={desktopRowHeight}

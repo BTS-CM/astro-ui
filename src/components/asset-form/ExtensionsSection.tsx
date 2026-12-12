@@ -1,7 +1,8 @@
 import React, { useMemo, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { i18n as i18nInstance, locale } from "@/lib/i18n.ts";
-import { List, type ListProps } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
+import type { LegacyListProps } from "@/types/ui";
 
 interface FeeSharingWhitelistEntry {
   id: string;
@@ -13,17 +14,10 @@ interface FeeSharingRowProps {
   onRemove: (id: string) => void;
 }
 
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps = ListProps<FeeSharingRowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
+type FeeSharingRowComponent = NonNullable<
+  LegacyListProps<FeeSharingRowProps>["rowComponent"]
+>;
 
-type FeeSharingRowComponent = LegacyListProps["rowComponent"];
-
-const ListAny: React.ComponentType<LegacyListProps> =
-  List as unknown as React.ComponentType<LegacyListProps>;
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -125,7 +119,7 @@ export default function ExtensionsSection({
             max="100"
             step="0.01"
             onInput={(e) => {
-              setCommission(e.currentTarget.value as unknown as number);
+              setCommission(e.currentTarget.value as string & number);
               debouncedPercent(
                 e.currentTarget.value,
                 setCommission
@@ -141,13 +135,13 @@ export default function ExtensionsSection({
             header={t("AssetCommon:max_market_fee.header")}
           />
           <Input
-            placeholder={0 as unknown as string}
+            placeholder={0 as string & number}
             value={maxCommission}
             type="number"
             min="0"
             pattern="^\d*(\.\d{0,2})?$"
             onInput={(e) => {
-              setMaxCommission(e.currentTarget.value as unknown as number);
+              setMaxCommission(e.currentTarget.value as string & number);
               debouncedMax(
                 e.currentTarget.value,
                 setMaxCommission
@@ -187,7 +181,7 @@ export default function ExtensionsSection({
             )}
           />
           <Input
-            placeholder={0 as unknown as string}
+            placeholder={0 as string & number}
             value={referrerReward}
             type="number"
             min="0"
@@ -195,7 +189,7 @@ export default function ExtensionsSection({
             step="0.01"
             pattern="^\d*(\.\d{0,2})?$"
             onInput={(e) => {
-              setReferrerReward(e.currentTarget.value as unknown as number);
+              setReferrerReward(e.currentTarget.value as string & number);
               debouncedPercent(
                 e.currentTarget.value,
                 setReferrerReward
@@ -238,7 +232,7 @@ export default function ExtensionsSection({
           <div className="grid grid-cols-12 gap-3">
             <span className="col-span-9 border border-border rounded">
               <div className="w-full h-[300px]">
-                <ListAny
+                <LegacyList
                   height={300}
                   width="100%"
                   rowComponent={FeeSharingWhitelistRow as FeeSharingRowComponent}
@@ -346,7 +340,7 @@ export default function ExtensionsSection({
             step="0.01"
             pattern="^\d*(\.\d{0,2})?$"
             onInput={(e) => {
-              setTakerFee(e.currentTarget.value as unknown as number);
+              setTakerFee(e.currentTarget.value as string & number);
               debouncedPercent(
                 e.currentTarget.value,
                 setTakerFee

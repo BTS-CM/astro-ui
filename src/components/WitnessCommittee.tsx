@@ -20,6 +20,7 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts"; // To fetch witnes
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import HoverInfo from "@/components/common/HoverInfo.tsx";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 // @lat: [[ui-components#Governance components]]
 interface WitnessData {
@@ -47,7 +48,7 @@ export default function GovernanceActions(properties: GovernanceActionsProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 

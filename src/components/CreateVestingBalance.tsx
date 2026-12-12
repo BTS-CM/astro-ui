@@ -37,7 +37,13 @@ import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 import { accountSearch } from "@/nanoeffects/UserSearch.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
+import type {
+  AssetSummary,
+  FeeScheduleEntry,
+  MarketSearchAsset,
+} from "@/types/chain";
 
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
 import AccountSearch from "@/components/AccountSearch.tsx";
@@ -46,27 +52,7 @@ import AssetDropDown from "@/components/Market/AssetDropDownCard.tsx";
 import { humanReadableFloat, blockchainFloat } from "@/lib/common.ts";
 
 import { PiggyBank, User, Coins, Calendar, Clock, Shield, Timer, ArrowRight, Info, Zap } from "lucide-react";
-
-/** Asset summary entry from the asset snapshot collection. */
-interface AssetSummary {
-  id: string;
-  symbol: string;
-  precision: number;
-}
-
-/** Compressed market-search entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
-
-/** Fee-schedule entry (`fees` content collection). */
-interface FeeScheduleEntry {
-  id: number;
-  data?: Record<string, number>;
-}
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One account-balance row (`get_account_balances`). */
 interface AssetBalance {
@@ -80,8 +66,6 @@ interface TargetAccount {
   id: string;
   name: string;
 }
-
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 interface CreateVestingBalanceProps {
   _assetsBTS: AssetSummary[];
@@ -102,7 +86,7 @@ export default function CreateVestingBalance(properties: CreateVestingBalancePro
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -337,7 +321,7 @@ export default function CreateVestingBalance(properties: CreateVestingBalancePro
                   <Button
                     onClick={() => setPolicy("ccd")}
                     variant="outline"
-                    size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
+                    size={"md" as React.ComponentProps<typeof Button>["size"]}
                     className={policy === "ccd"
                       ? "rounded-2xl border border-[hsl(var(--accent-1)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-1)/0.07)] to-[hsl(var(--accent-1)/0.02)] text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.5)] h-auto py-3"
                       : "rounded-2xl border-border hover:border-[hsl(var(--accent-1)/0.3)] hover:bg-[hsl(var(--accent-1)/0.03)] h-auto py-3 transition-colors"}
@@ -348,7 +332,7 @@ export default function CreateVestingBalance(properties: CreateVestingBalancePro
                   <Button
                     onClick={() => setPolicy("lvc")}
                     variant="outline"
-                    size={"md" as unknown as React.ComponentProps<typeof Button>["size"]}
+                    size={"md" as React.ComponentProps<typeof Button>["size"]}
                     className={policy === "lvc"
                       ? "rounded-2xl border border-[hsl(var(--accent-2)/0.25)] bg-gradient-to-br from-[hsl(var(--accent-2)/0.07)] to-[hsl(var(--accent-2)/0.02)] text-[hsl(var(--accent-2-fg))] hover:border-[hsl(var(--accent-2)/0.5)] h-auto py-3"
                       : "rounded-2xl border-border hover:border-[hsl(var(--accent-2)/0.3)] hover:bg-[hsl(var(--accent-2)/0.03)] h-auto py-3 transition-colors"}
@@ -505,7 +489,7 @@ export default function CreateVestingBalance(properties: CreateVestingBalancePro
                       marketSearch={marketSearch}
                       type={"backing"}
                       chain={usr && usr.chain ? usr.chain : "bitshares"}
-                      balances={usrBalances}
+                      balances={usrBalances as AssetBalance[] | null}
                       initialMode="balances"
                       balancesOnly
                     />

@@ -1,3 +1,4 @@
+import type { KeyInput } from "@nanostores/query";
 import React, { useState, useEffect, useMemo, useCallback, memo } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { CalendarIcon } from "@radix-ui/react-icons";
@@ -5,16 +6,7 @@ import { format } from "date-fns";
 import { useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
 import { useStore } from "@nanostores/react";
 import {
   HandCoins,
@@ -46,8 +38,9 @@ import { createObjectStore } from "@/nanoeffects/Objects.ts";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
 import { $currentNodeUrl } from "@/stores/node.ts";
-import type { Account, Asset, CreditOffer } from "@/types/chain";
+import type { Account, Asset, CreditOffer, MarketSearchAsset } from "@/types/chain";
 import type { AccountBalanceAmount } from "@/nanoeffects/UserBalances.ts";
 
 import { Card } from "@/components/ui/card";
@@ -85,17 +78,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 
+import { LegacyList } from "@/components/common/legacyList";
 import { Avatar } from "./Avatar.tsx";
 import { Avatar as Av, AvatarFallback } from "@/components/ui/avatar";
 import DeepLinkDialog from "./common/DeepLinkDialog.tsx";
-
-/** Compressed market-list entry (`marketData` content collection). */
-interface MarketSearchAsset {
-  id: string;
-  s: string;
-  u: string;
-  p: number;
-}
 
 /** Global parameter row (`_globalParamsBTS` / `_globalParamsTEST`). */
 interface GlobalParam {
@@ -165,7 +151,6 @@ interface CreditOfferOperation {
   delta_amount?: { amount: number; asset_id: string };
 }
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 type AssetPickerBalances = React.ComponentProps<typeof AssetDropDown>["balances"];
 type AmountInput = string | number;
 
@@ -182,7 +167,7 @@ interface CollateralRowProps {
 interface ApprovedRowProps {
   allowedAccounts: AllowedAccount[];
   t: TFunction;
-  foundAsset?: Asset;
+  foundAsset?: Asset | undefined;
   setAllowedAccounts: React.Dispatch<React.SetStateAction<AllowedAccount[]>>;
 }
 
@@ -198,16 +183,12 @@ const CreditOfferEditorCollateralRow = memo(function CreditOfferEditorCollateral
       ? _priceNum.toFixed(_targetAsset.precision)
       : res.price;
   return (<div style={{ ...style, paddingLeft: "8px", paddingRight: "8px", paddingBottom: "8px", paddingTop: "4px", overflow: "hidden" }} key={`acard-${res.id}`}><Card className="rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 py-0 gap-0 h-full overflow-hidden justify-center"><div className="p-3 flex items-center gap-3"><span className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[hsl(var(--accent-1)/0.3)]"> <Coins className="h-3.5 w-3.5" strokeWidth={2.25} /></span><div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">#{index + 1}: {_targetAsset.symbol}</div><div className="text-xs text-muted-foreground">{t("CreditOfferEditor:price")} <span className="font-mono">{_displayPrice}</span> {_targetAsset.symbol} / {selectedAsset ?? ""}</div></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]" onClick={(event) => { event.preventDefault(); setAcceptableCollateral(acceptableCollateral.filter((_, i) => i !== index)); }}><Trash2 className="h-4 w-4" /></Button></div></Card></div>);
-}) as unknown as (
-  props: RowComponentProps<CollateralRowProps>
-) => React.ReactElement | null;
+});
 const CreditOfferEditorApprovedRow = memo(function CreditOfferEditorApprovedRow({ index, style, allowedAccounts, t, foundAsset, setAllowedAccounts }: RowComponentProps<ApprovedRowProps>) {
   let res = allowedAccounts[index];
   if (!res) return null;
   return (<div style={{ ...style, paddingLeft: "8px", paddingRight: "8px", paddingBottom: "8px", paddingTop: "4px", overflow: "hidden" }} key={`acard-${res.id}`}><Card className="rounded-xl border border-[hsl(var(--accent-1)/0.15)] bg-card/60 py-0 gap-0 h-full overflow-hidden justify-center"><div className="p-3 flex items-center gap-3"><Avatar size={32} name={res.name} extra="Borrower" expression={{ eye: "normal", mouth: "open" }} colors={["#92A1C6", "#146A7C", "#F0AB3D", "#C271B4", "#C20D90"]} /><div className="flex-1 min-w-0"><div className="text-sm font-semibold truncate">#{index + 1}: {res.name}</div></div><Button type="button" variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-muted-foreground hover:text-[hsl(var(--accent-danger-fg))] hover:bg-[hsl(var(--accent-danger)/0.1)]" onClick={(event) => { event.preventDefault(); setAllowedAccounts(allowedAccounts.filter((_, i) => i !== index)); }}><Trash2 className="h-4 w-4" /></Button></div></Card></div>);
-}) as unknown as (
-  props: RowComponentProps<ApprovedRowProps>
-) => React.ReactElement | null;
+});
 
 import AssetDropDown from "./Market/AssetDropDownCard.tsx";
 import AccountSearch from "./AccountSearch.tsx";
@@ -225,6 +206,7 @@ import { Slider } from "@/components/ui/slider";
 import { Calendar } from "@/components/ui/calendar";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Spinner } from "@/components/ui/spinner";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const repaymentPeriods: Record<string, number> = {
   "1hr": 60 * 60,
@@ -292,7 +274,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
     debounce((input: string, mcr: number) => {
       const regex = /^[0-9]*\.?[0-9]*$/;
       if (regex.test(input)) {
-        if ((input as unknown as number) >= 0 && (input as unknown as number) <= 100) {
+        if ((input as number & string) >= 0 && (input as number & string) <= 100) {
           setRate(input);
         }
       }
@@ -304,7 +286,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser,
+    () => getServerSnapshot<CurrentUser>(),
   );
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
 
@@ -405,7 +387,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
         return;
       }
       const readableBalance = humanReadableFloat(
-        _balance.amount as unknown as number,
+        _balance.amount as number & string,
         foundAsset.precision,
       );
       setFoundAssetBalance(readableBalance);
@@ -577,8 +559,8 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
       const ownerDataStore = createObjectStore<Account[]>([
         usr.chain,
         JSON.stringify([offerOwner]),
-        currentNodeUrl || null as unknown as string,
-      ]);
+        currentNodeUrl || null,
+      ] as KeyInput);
       unsub = ownerDataStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading && data[0]) {
           setOfferOwnerName(data[0].name);
@@ -597,11 +579,11 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
       const offerDataStore = createObjectStore<CreditOffer[]>([
         usr.chain,
         JSON.stringify([offerID]),
-        currentNodeUrl || null as unknown as string,
-      ]);
+        currentNodeUrl || null,
+      ] as KeyInput);
       unsub = offerDataStore.subscribe(({data, error, loading}) => {
         if (data && !error && !loading) {
-          const _data = data[0];
+          const _data = data[0]!;
           const _lendingAsset = assets!.find((x) => x.id === _data.asset_type);
 
           setOfferJSON(_data);
@@ -613,8 +595,8 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
           setRate(_data.fee_rate ? _data.fee_rate / 10000 : 0);
           setRepayPeriod(
             Object.keys(repaymentPeriods).reduce((a, b) =>
-              Math.abs(repaymentPeriods[a] - _data.max_duration_seconds) <
-              Math.abs(repaymentPeriods[b] - _data.max_duration_seconds)
+              Math.abs(repaymentPeriods[a]! - _data.max_duration_seconds) <
+              Math.abs(repaymentPeriods[b]! - _data.max_duration_seconds)
                 ? a
                 : b,
             ),
@@ -658,7 +640,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
           if (_data.acceptable_borrowers) {
             setIdentityChunks(
               chunkArray(
-                _data.acceptable_borrowers as unknown as Record<string, number>[],
+                _data.acceptable_borrowers as ([string, number] & Record<string, number>)[],
                 100
               )
             );
@@ -683,7 +665,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
       usr.chain &&
       chunkIndex < identityChunks.length
     ) {
-      const _identityBatch = identityChunks[chunkIndex];
+      const _identityBatch = identityChunks[chunkIndex]!;
       const _batchIDs = _identityBatch.flatMap(Object.keys);
 
       const usernameDataStore = createObjectStore<Account[]>([
@@ -701,7 +683,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
             name: x.name,
             id: x.id,
             amount: humanReadableFloat(
-              _identityBatch[i].amount,
+              _identityBatch[i]!.amount!,
               foundAsset!.precision,
             ),
           }));
@@ -728,7 +710,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
     const _operation: CreditOfferOperation = {
       owner_account: usr.id,
       fee_rate: parseInt(String((rate as number) * 10000)),
-      max_duration_seconds: repaymentPeriods[repayPeriod],
+      max_duration_seconds: repaymentPeriods[repayPeriod]!,
       min_deal_amount: blockchainFloat(
         minimumBorowAmount as number,
         foundAsset.precision,
@@ -859,7 +841,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                     <div className="flex items-center gap-2">
                       <Avatar
                         size={32}
-                        name={offerOwnerName ?? offerOwner}
+                        name={(offerOwnerName ?? offerOwner) as NonNullable<React.ComponentProps<typeof Avatar>["name"]>}
                         extra="Owner"
                         expression={{ eye: "normal", mouth: "open" }}
                         colors={["#92A1C6", "#146A7C", "#F0AB3D", "#C271B4", "#C20D90"]}
@@ -977,10 +959,10 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                         assetData={null}
                         storeCallback={setSelectedAsset}
                         otherAsset={null}
-                        marketSearch={marketSearch}
+                        marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                         type={null}
                         chain={usr.chain}
-                        balances={balances as unknown as AssetPickerBalances}
+                        balances={balances as Exclude<AssetPickerBalances, undefined>}
                         initialMode="balances"
                         balancesOnly
                         triggerVariant="outline"
@@ -1024,11 +1006,11 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                               ).toFixed(foundAsset.precision),
                             );
                             setLendingAmount(maxTopUp);
-                            form.setValue("lendingAmount", maxTopUp as unknown as string);
+                            form.setValue("lendingAmount", maxTopUp as string & number);
                             return;
                           }
                           setLendingAmount(foundAssetBalance);
-                          form.setValue("lendingAmount", foundAssetBalance as unknown as string);
+                          form.setValue("lendingAmount", foundAssetBalance as string & number);
                         }}
                         className="border-[hsl(var(--accent-1)/0.3)] bg-[hsl(var(--accent-1)/0.1)] text-[10px] font-semibold uppercase tracking-wider dark:text-[hsl(var(--accent-1-fg))] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.2)] hover:border-[hsl(var(--accent-1)/0.5)]"
                       >
@@ -1115,11 +1097,11 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                             const input = event.target.value;
                             const regex = /^[0-9]*\.?[0-9]{0,2}$/;
                             if (input && input.length && regex.test(input)) {
-                              if ((input as unknown as number) >= 0.01 && (input as unknown as number) <= 100) {
+                              if ((input as number & string) >= 0.01 && (input as number & string) <= 100) {
                                 setRate(input);
-                              } else if ((input as unknown as number) > 100) {
+                              } else if ((input as number & string) > 100) {
                                 setRate(100);
-                              } else if ((input as unknown as number) < 0.01) {
+                              } else if ((input as number & string) < 0.01) {
                                 setRate(0.01);
                               }
                             }
@@ -1136,7 +1118,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                     min={1}
                     step={0.01}
                     onValueChange={(value) => {
-                      debouncedSetRate(value[0] as unknown as string);
+                      debouncedSetRate(value[0] as string & number);
                     }}
                   />
                 </div>
@@ -1319,9 +1301,9 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                       foundAsset && foundAsset.symbol ? foundAsset.symbol : ""
                     }
                     otherAssets={acceptableCollateral.map((x) => x.symbol)}
-                    marketSearch={marketSearch}
+                    marketSearch={marketSearch as Exclude<React.ComponentProps<typeof AssetDropDown>["marketSearch"], undefined>}
                     chain={usr && usr.chain ? usr.chain : "bitshares"}
-                    balances={balances as unknown as AssetPickerBalances}
+                    balances={balances as Exclude<AssetPickerBalances, undefined>}
                     triggerLabel={`+ ${t("AssetDropDownCard:addCollateral").replace(/^➕\s*/, "")}`}
                     triggerVariant="outline"
                     triggerClassName="w-auto border-[hsl(var(--accent-1)/0.3)] text-[hsl(var(--accent-1-fg))] hover:bg-[hsl(var(--accent-1)/0.1)] hover:text-[hsl(var(--accent-1-fg))] hover:border-[hsl(var(--accent-1)/0.5)]"
@@ -1444,7 +1426,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                 <div className="rounded-lg border border-border/60 bg-card/40">
                   <div className="w-full overflow-hidden">
                     {acceptableCollateral.length > 0 ? (
-                      <ListAny
+                      <LegacyList
                         rowComponent={CreditOfferEditorCollateralRow}
                         rowCount={acceptableCollateral.length}
                         rowHeight={76}
@@ -1534,7 +1516,7 @@ export default function CreditOfferEditor(properties: CreditOfferEditorProps) {
                 <div className="rounded-lg border border-border/60 bg-card/40">
                   <div className="w-full overflow-hidden">
                     {allowedAccounts.length > 0 ? (
-                      <ListAny
+                      <LegacyList
                         rowComponent={CreditOfferEditorApprovedRow}
                         rowCount={allowedAccounts.length}
                         rowHeight={76}

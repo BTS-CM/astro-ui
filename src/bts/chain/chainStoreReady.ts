@@ -31,7 +31,7 @@ export function nodeUrlFor(
     ? specificNode
     : (chains as Record<string, { nodeList: { url: string }[] } | undefined>)[
         chain
-      ]!.nodeList[0].url;
+      ]!.nodeList[0]!.url;
 }
 
 // ---------------------------------------------------------------------------

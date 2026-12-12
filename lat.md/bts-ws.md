@@ -15,6 +15,12 @@ Two deliberate deviations from the reference library make the singleton safe for
 
 `init` also logs in, initializes the database, network broadcast, history (and optionally orders/crypto) APIs, reads the chain id into [[bts-ws#ChainConfig]], wires reconnect/close callbacks, and performs a best-effort handshake for the optional `custom_operations` plugin used by trollbox and forum storage. Lazy proxies (`db_api()`, `network_api()`, ...) wait for `init_promise` before executing so callers never dispatch on a half-open socket.
 
+## RPC method types
+
+[[src/types/rpc.ts]] holds the typed RPC contracts: each node API interface declares the methods the app calls as ordered `exec` overloads, followed by a generic fallback for dynamic method names.
+
+Overloads resolve in declaration order, so a literal call like `db_api().exec("get_ticker", [base, quote])` returns `MarketTicker`, while a dynamic method name (or an explicit type argument) falls back to the untyped JSON-RPC boundary. Result shapes themselves live in [[architecture#Chain domain types]].
+
 ## ChainWebSocket
 
 [[src/bts/ws/ChainWebSocket.ts]] is the JSON-RPC socket: it frames requests as `{method: "call", params, id}`, matches responses back to pending promises by id, and dispatches subscription notices to registered callbacks.

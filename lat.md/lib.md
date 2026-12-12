@@ -70,6 +70,12 @@ Three layers translate theme colors into the UI: palette math, semantic CSS vari
 
 [[src/lib/cache.ts]] provides typed getters over the build-time content collections (`getAsset`, `getPool`, `getAllAssets`, `getFeeSchedule`, ...) for both chains. Only valid during SSG; the collections themselves are defined in [[data-pipeline#Content collections]].
 
+## External store snapshots
+
+[[src/lib/externalStore.ts]] provides `getServerSnapshot<T>()`, the single shared server snapshot used by `useSyncExternalStore` call sites.
+
+The app is client-only, so the value is never observed during SSG; it returns the historical runtime value `true` behind one documented cast instead of repeating `true as unknown as T` in dozens of components.
+
 ## Stability helpers
 
 [[src/lib/stableData.ts]] supplies referential-stability comparators (`listEqual`, `recordEqual`, `stableArray`, `stableMergeTail`, `stableRecord`) so polled lists keep their previous identity when nothing changed and React skips re-rendering.

@@ -47,7 +47,7 @@ export function useDebouncedFormInputs({ commission, maxSupply }: DebouncedFormI
 
       const split = parsedInput.toString().split(".");
       if (split.length > 1) {
-        const decimals = split[1].length;
+        const decimals = split[1]!.length;
         if (decimals > 2) {
           parsedInput = parseFloat(parsedInput.toFixed(2));
         }

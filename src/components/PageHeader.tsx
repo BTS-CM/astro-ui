@@ -97,6 +97,7 @@ import {
   resolveSectionAccent,
 } from "@/stores/customTheme.ts";
 import { getNavAccentStyles, brandBackdropStyles } from "@/lib/accentStyles.ts";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 const ICONS: Record<string, LucideIcon> = {
   explorer: Database,
@@ -317,7 +318,7 @@ export default function PageHeader(properties: PageHeaderProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as ReturnType<typeof $currentUser.get>,
+    () => getServerSnapshot<ReturnType<typeof $currentUser.get>>(),
   );
 
   useStore($customTheme); // re-render header when active theme changes

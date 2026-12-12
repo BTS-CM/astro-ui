@@ -165,13 +165,13 @@ var key = {
 
     for (let i = 0; i < end; i += 2) {
       // randomBuffer has 256 bits / 16 bits per word == 16 words
-      const num = (randomBuffer[i] << 8) + randomBuffer[i + 1];
+      const num = (randomBuffer[i]! << 8) + randomBuffer[i + 1]!;
 
       // convert into a number between 0 and 1 (inclusive)
       const rndMultiplier = num / Math.pow(2, 16);
       const wordIndex = Math.round(dictionary_lines.length * rndMultiplier);
 
-      brainkey.push(dictionary_lines[wordIndex]);
+      brainkey.push(dictionary_lines[wordIndex]!);
     }
     return this.normalize_brainKey(brainkey.join(" "));
   },

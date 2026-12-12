@@ -98,7 +98,7 @@ const [createSettlementFundsStore] = nanoquery({
 
     const node = specificNode
       ? specificNode
-      : (chains as ChainConfigMap)[chain].nodeList[0].url;
+      : (chains as ChainConfigMap)[chain]!.nodeList[0]!.url;
 
     let currentAPI: ChainApi;
     try {
@@ -126,7 +126,7 @@ const [createSettlementFundsStore] = nanoquery({
         return { _smartcoins: [], _assets: [], _issuers: [] };
       }
 
-      const maxObjectID = parseInt(nextObjectId.split(".")[2], 10) - 1;
+      const maxObjectID = parseInt(nextObjectId.split(".")[2]!, 10) - 1;
       if (!Number.isFinite(maxObjectID) || maxObjectID < 0) {
         return { _smartcoins: [], _assets: [], _issuers: [] };
       }

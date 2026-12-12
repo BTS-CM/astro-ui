@@ -1,9 +1,8 @@
 import { nanoquery } from "@nanostores/query";
 import Apis from "@/bts/ws/ApiInstances";
+import type { BtsApi } from "@/bts/ws/ApiInstances";
 import { chains } from "@/config/chains";
 import type { CallOrder } from "@/types/chain";
-
-type BtsApi = ReturnType<typeof Apis.instance>;
 
 // @lat: [[data-layer#DeFi data]]
 function getAssetCallOrders(
@@ -19,7 +18,7 @@ function getAssetCallOrders(
     } else {
       let node = specificNode
         ? specificNode
-        : chains[chain as keyof typeof chains].nodeList[0].url;
+        : chains[chain as keyof typeof chains].nodeList[0]!.url;
       try {
         currentAPI = await Apis.instance(
           node,

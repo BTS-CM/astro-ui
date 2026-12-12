@@ -208,9 +208,9 @@ function Scene({ geometry, currentHit, palette }: { geometry: AlgoGeometry | nul
     if (!points.length) return null;
     const arr = new Float32Array(points.length * 3);
     for (let i = 0; i < points.length; i++) {
-      arr[i * 3] = points[i][0];
-      arr[i * 3 + 1] = points[i][1];
-      arr[i * 3 + 2] = points[i][2];
+      arr[i * 3] = points[i]![0];
+      arr[i * 3 + 1] = points[i]![1];
+      arr[i * 3 + 2] = points[i]![2];
     }
     return arr;
   }, [points]);

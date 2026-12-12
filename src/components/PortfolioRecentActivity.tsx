@@ -5,16 +5,7 @@ import React, {
   useSyncExternalStore,
   memo,
 } from "react";
-import { List, type ListProps, type RowComponentProps } from "react-window";
-// react-window v2 dropped the v1-style `height`/`width` props, but they are
-// still forwarded to the root element here, so widen the prop type locally.
-type LegacyListProps<RowProps extends object> = ListProps<RowProps> & {
-  height?: number | string;
-  width?: number | string;
-};
-const ListAny = List as <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement;
+import type { RowComponentProps } from "react-window";
 import { Activity } from "lucide-react";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
@@ -57,6 +48,8 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { $currentNodeUrl } from "@/stores/node.ts";
 
 import { opTypes, operationTypes } from "@/lib/opTypes";
@@ -75,6 +68,7 @@ import {
   createObjectStore,
 } from "@/nanoeffects/Objects.ts";
 import DOMPurify from "dompurify";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** One reshaped activity row rendered in the list. */
 interface ActivityItem {
@@ -114,7 +108,6 @@ interface ResolvedAccount {
 /** Subset of a nanoquery fetch result read here. */
 type FetchResult<T> = { data?: T | null; error?: unknown };
 
-type CurrentUser = ReturnType<typeof $currentUser.get>;
 
 /** Row props for {@link RecentActivityRow}. */
 interface RecentActivityRowProps {
@@ -191,7 +184,7 @@ async function beautifyOperation(
   );
   if (unresolvedAccounts.length) return [];
   const accountResults = (accountsToFetch || []).map((id) => {
-    const name = accountNameById.get(id);
+    const name = accountNameById.get(id)!;
     return { id, name, accountName: name };
   });
   const assetResultsForOp = (assetsToFetch || [])
@@ -417,7 +410,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                 <Badge variant="default" className="cursor-pointer">
                   {opMethod
                     ? t(`Activity:${opMethod}.title`)
-                    : opTypes[activityItem?.operation_type?.toString() as unknown as keyof typeof opTypes]}
+                    : opTypes[activityItem?.operation_type?.toString() as `${keyof typeof opTypes}`]}
                 </Badge>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[560px] bg-card">
@@ -489,7 +482,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                 <Badge variant="default" className="cursor-pointer">
                   {opMethod
                     ? t(`Activity:${opMethod}.title`)
-                    : opTypes[activityItem?.operation_type?.toString() as unknown as keyof typeof opTypes]}
+                    : opTypes[activityItem?.operation_type?.toString() as `${keyof typeof opTypes}`]}
                 </Badge>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[560px] bg-card">
@@ -576,7 +569,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
                 <Badge variant="default" className="cursor-pointer">
                   {opMethod
                     ? t(`Activity:${opMethod}.title`)
-                    : opTypes[activityItem?.operation_type?.toString() as unknown as keyof typeof opTypes]}
+                    : opTypes[activityItem?.operation_type?.toString() as `${keyof typeof opTypes}`]}
                 </Badge>
               </DialogTrigger>
               <DialogContent className="sm:max-w-[560px] bg-card">
@@ -747,9 +740,7 @@ const RecentActivityRow = memo(function RecentActivityRow({ index, style, activi
       </Card>
     </div>
   );
-}) as unknown as (
-  props: RowComponentProps<RecentActivityRowProps>
-) => React.ReactElement | null;
+});
 
 // @lat: [[ui-components#Account and wallet components]]
 export default function PortfolioRecentActivity() {
@@ -758,7 +749,7 @@ export default function PortfolioRecentActivity() {
     $currentUser.subscribe,
     $currentUser.get,
     // Pre-existing quirk: the server snapshot returns `true`, not a user.
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
   const currentNodeUrl = useStore($currentNodeUrl);
 
@@ -1074,7 +1065,7 @@ export default function PortfolioRecentActivity() {
                   <tr>
                     <td colSpan={6} className="p-0">
                       <div className="w-full h-[500px]">
-                        <ListAny
+                        <LegacyList<Omit<RecentActivityRowProps, "index" | "style">>
                           rowComponent={RecentActivityRow}
                           rowCount={activity.length}
                           rowHeight={84}

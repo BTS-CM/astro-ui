@@ -25,6 +25,7 @@ import { $currentUser } from "@/stores/users.ts";
 import { cn } from "@/lib/utils";
 
 import type { Asset, LimitOrder } from "@/types/chain";
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Session user as stored in `$currentUser`. */
 interface MarketUser {
@@ -69,7 +70,7 @@ export default function MyOrderSummary(properties: MyOrderSummaryProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as MarketUser
+    () => getServerSnapshot<MarketUser>()
   );
 
   const isBuy = type === "buy";
@@ -109,7 +110,7 @@ export default function MyOrderSummary(properties: MyOrderSummaryProps) {
           let price = parseFloat(
             (!isInverted
               ? parsedBaseAmount * parsedQuoteAmount
-              : parsedBaseAmount / parsedQuoteAmount) as unknown as string
+              : parsedBaseAmount / parsedQuoteAmount) as string & number
           );
 
           let receiving: string | number = 0;

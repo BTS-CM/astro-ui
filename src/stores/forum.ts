@@ -53,7 +53,7 @@ function codec<T, F>(fallback: F) {
         return JSON.parse(value) as T;
       } catch (e) {
         console.log(e);
-        return fallback as unknown as T;
+        return fallback as T & F;
       }
     },
   };

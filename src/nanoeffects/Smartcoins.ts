@@ -23,7 +23,7 @@ const [createSmartcoinsStore] = nanoquery({
     let specificNode = args[2] ? (args[2] as string) : null;
     let node = specificNode
       ? specificNode
-      : chains[chain as keyof typeof chains].nodeList[0].url;
+      : chains[chain as keyof typeof chains].nodeList[0]!.url;
 
     let currentAPI;
     try {
@@ -62,7 +62,7 @@ const [createSmartcoinsStore] = nanoquery({
       return;
     }
 
-    const maxObjectID = parseInt(nextObjectId.split(".")[2]) - 1;
+    const maxObjectID = parseInt(nextObjectId.split(".")[2]!) - 1;
     // maxObjectID is the maximum existing id, so 0..max inclusive needs
     // length max + 1, otherwise the newest bitasset object is never fetched.
     let smartcoinIDs: string[] = Array.from(

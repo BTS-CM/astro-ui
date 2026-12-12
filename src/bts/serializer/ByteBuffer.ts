@@ -158,7 +158,7 @@ class ByteBuffer {
     let shift = 0;
     let b: number;
     do {
-      b = this.buffer[this.offset++];
+      b = this.buffer[this.offset++]!;
       result |= (b & 0x7f) << shift;
       shift += 7;
     } while (b & 0x80);
@@ -186,25 +186,25 @@ class ByteBuffer {
     let part1 = 0;
     let part2 = 0;
     let b: number;
-    b = this.buffer[this.offset++]; part0 = b & 0x7f;
+    b = this.buffer[this.offset++]!; part0 = b & 0x7f;
     if (b & 0x80) {
-      b = this.buffer[this.offset++]; part0 |= (b & 0x7f) << 7;
+      b = this.buffer[this.offset++]!; part0 |= (b & 0x7f) << 7;
       if (b & 0x80) {
-        b = this.buffer[this.offset++]; part0 |= (b & 0x7f) << 14;
+        b = this.buffer[this.offset++]!; part0 |= (b & 0x7f) << 14;
         if (b & 0x80) {
-          b = this.buffer[this.offset++]; part0 |= (b & 0x7f) << 21;
+          b = this.buffer[this.offset++]!; part0 |= (b & 0x7f) << 21;
           if (b & 0x80) {
-            b = this.buffer[this.offset++]; part1 = b & 0x7f;
+            b = this.buffer[this.offset++]!; part1 = b & 0x7f;
             if (b & 0x80) {
-              b = this.buffer[this.offset++]; part1 |= (b & 0x7f) << 7;
+              b = this.buffer[this.offset++]!; part1 |= (b & 0x7f) << 7;
               if (b & 0x80) {
-                b = this.buffer[this.offset++]; part1 |= (b & 0x7f) << 14;
+                b = this.buffer[this.offset++]!; part1 |= (b & 0x7f) << 14;
                 if (b & 0x80) {
-                  b = this.buffer[this.offset++]; part1 |= (b & 0x7f) << 21;
+                  b = this.buffer[this.offset++]!; part1 |= (b & 0x7f) << 21;
                   if (b & 0x80) {
-                    b = this.buffer[this.offset++]; part2 = b & 0x7f;
+                    b = this.buffer[this.offset++]!; part2 = b & 0x7f;
                     if (b & 0x80) {
-                      b = this.buffer[this.offset++]; part2 |= (b & 0x7f) << 7;
+                      b = this.buffer[this.offset++]!; part2 |= (b & 0x7f) << 7;
                     }
                   }
                 }

@@ -5,12 +5,11 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
-import type { ListProps, RowComponentProps } from "react-window";
+import type { RowComponentProps } from "react-window";
 import type { Timestamp } from "@/types/chain";
 import type { BlockResponse } from "@/types/electron";
 import type { ChainConfigMap } from "@/nanoeffects/src/common";
 import { useStore } from "@nanostores/react";
-import { List } from "react-window";
 import { Bar, BarChart, XAxis, CartesianGrid } from "recharts";
 import { useTranslation } from "react-i18next";
 import {
@@ -38,6 +37,8 @@ import {
 
 import { useInitCache } from "@/nanoeffects/Init.ts";
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users";
+import { LegacyList } from "@/components/common/legacyList";
 import { $currentNodeUrl } from "@/stores/node.ts";
 import { chains } from "@/config/chains";
 
@@ -56,12 +57,7 @@ import {
 
 import HoverInfo from "@/components/common/HoverInfo.tsx";
 import { humanReadableFloat } from "@/lib/common";
-
-// react-window v2 dropped the height/width props from its List types;
-// they are still forwarded to the root div at runtime.
-const ListAny = List as unknown as <RowProps extends object>(
-  props: ListProps<RowProps> & { height?: number; width?: number | string }
-) => ReactElement | null;
+import { getServerSnapshot } from "@/lib/externalStore";
 
 /** Row props for the lists whose rows only read the injected index/style. */
 type EmptyRowProps = Record<string, never>;
@@ -70,14 +66,6 @@ type EmptyRowProps = Record<string, never>;
 type RowComponent<RowProps extends object> = (
   props: RowComponentProps<RowProps>
 ) => ReactElement | null;
-
-/** Current user as stored in `$currentUser`. */
-interface CurrentUser {
-  username: string;
-  id: string;
-  chain: string;
-  referrer: string;
-}
 
 /** One `[operationId, operationData]` tuple as broadcast in a transaction. */
 type OperationEntry = [number, OperationData];
@@ -148,7 +136,7 @@ const MAX_VISIBLE_OPS = 4;
 function opRole(opType: number | string): string {
   const n = typeof opType === "number" ? opType : parseInt(opType, 10);
   if (isNaN(n)) return "1";
-  return ROLE_KEYS[n % ROLE_KEYS.length];
+  return ROLE_KEYS[n % ROLE_KEYS.length]!;
 }
 // @lat: [[ui-components#Blockchain overview components]]
 function opBadgeClass(role: string): string {
@@ -315,7 +303,7 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as CurrentUser
+    () => getServerSnapshot<CurrentUser>()
   );
 
   useInitCache(usr && usr.chain ? usr.chain : "bitshares", []);
@@ -409,8 +397,8 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
     const first = sorted[0];
     const last = sorted[sorted.length - 1];
     const spanMs =
-      parseBtsTime(last.timestamp).getTime() -
-      parseBtsTime(first.timestamp).getTime();
+      parseBtsTime(last!.timestamp).getTime() -
+      parseBtsTime(first!.timestamp).getTime();
     let spanSeconds = spanMs / 1000;
     if (!(spanSeconds > 0)) spanSeconds = (sorted.length - 1) * 3; // 3s block time fallback
     if (!(spanSeconds > 0)) spanSeconds = 3;
@@ -419,8 +407,8 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
     const tps = totalOps / spanSeconds;
     const txPerBlock = totalOps / sorted.length;
     const uniqueWitnesses = new Set(sorted.map((x) => x.witness)).size;
-    const currentBlock = last.block;
-    const currentWitness = last.witness;
+    const currentBlock = last!.block;
+    const currentWitness = last!.witness;
 
     return {
       count: sorted.length,
@@ -701,7 +689,7 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
                     infoContent={t("LiveBlocks:currentBlock.content")}
                     value={
                       stats
-                        ? parseFloat(stats.currentBlock as unknown as string).toLocaleString("en-US")
+                        ? parseFloat(stats.currentBlock as number & string).toLocaleString("en-US")
                         : 0
                     }
                   />
@@ -822,8 +810,8 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
                         </div>
                       ) : (
                         <div className="w-full h-[360px] mt-1">
-                          <ListAny<EmptyRowProps>
-                            rowComponent={BlockRow as unknown as RowComponent<EmptyRowProps>}
+                          <LegacyList<EmptyRowProps>
+                            rowComponent={BlockRow as RowComponent<EmptyRowProps>}
                             rowCount={recentBlocks.length}
                             rowHeight={42}
                             height={360}
@@ -858,8 +846,8 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
                       </div>
                     ) : (
                       <div className="w-full h-[360px] mt-1">
-                        <ListAny<EmptyRowProps>
-                          rowComponent={ActivityRow as unknown as RowComponent<EmptyRowProps>}
+                        <LegacyList<EmptyRowProps>
+                          rowComponent={ActivityRow as RowComponent<EmptyRowProps>}
                           rowCount={activities.length}
                           rowHeight={42}
                           height={360}
@@ -894,8 +882,8 @@ export default function LiveBlocks(properties: LiveBlocksProps) {
               </DialogHeader>
               {opsViewer.ops.length ? (
                 <div className="w-full h-[400px] mt-1">
-                  <ListAny<EmptyRowProps>
-                    rowComponent={OpsViewerRow as unknown as RowComponent<EmptyRowProps>}
+                  <LegacyList<EmptyRowProps>
+                    rowComponent={OpsViewerRow as RowComponent<EmptyRowProps>}
                     rowCount={opsViewer.ops.length}
                     rowHeight={44}
                     height={400}

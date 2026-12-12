@@ -48,16 +48,16 @@ var operation = static_variant();
 export { operation };
 // @lat: [[bts-serializer#Operations]]
 // For module.exports
-type SerializerCtor = new (
-  operation_name: string,
-  serilization_types_object?: SerializerTypeTable
-) => SerializerImpl;
+interface SerializerCtor {
+  (operation_name: string, serilization_types_object?: SerializerTypeTable): SerializerImpl;
+  new (operation_name: string, serilization_types_object?: SerializerTypeTable): SerializerImpl;
+}
 var Serializer: SerializerCtor = function (
   operation_name: string,
   serilization_types_object?: SerializerTypeTable
 ) {
   return new SerializerImpl(operation_name, serilization_types_object);
-} as unknown as SerializerCtor;
+} as SerializerCtor;
 
 // Custom-types follow Generated code:
 

@@ -89,7 +89,7 @@ function LanguageRow({ language, nativeName, englishName, currentLanguage, loadi
 }
 
 // @lat: [[ui-components#Settings and theming components]]
-export default function LanguageSelector({ className }: { className?: string }) {
+export default function LanguageSelector({ className }: { className?: string | undefined }) {
   const { t } = useTranslation(locale.get(), { i18n: i18nInstance });
   const [loadingLanguage, setLoadingLanguage] = useState<string | null>(null);
   const currentLocale = useSyncExternalStore(
@@ -170,7 +170,7 @@ export default function LanguageSelector({ className }: { className?: string }) 
         </DropdownMenuTrigger>
         <DropdownMenuContent
           // Pre-existing bug: "end" is not a valid Radix side ("top" | "right" | "bottom" | "left").
-          side={"end" as unknown as React.ComponentProps<typeof DropdownMenuContent>["side"]}
+          side={"end" as string & NonNullable<React.ComponentProps<typeof DropdownMenuContent>["side"]>}
           align="end"
           sideOffset={8}
           className={cn(

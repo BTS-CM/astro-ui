@@ -6,7 +6,7 @@ import React, {
   useCallback,
   memo,
 } from "react";
-import { List } from "react-window";
+import { LegacyList } from "@/components/common/legacyList";
 
 const AVATAR_EXPRESSION = { eye: "normal", mouth: "smile" } as const;
 const MAX_VISIBLE_COLLATERAL = 8;
@@ -24,7 +24,7 @@ const CreditBorrowCommonRow = memo(function CreditBorrowCommonRow({ style, res, 
     if (!assets || !assets.length || !res.acceptable_collateral) return null;
     const out: string[] = [];
     for (let i = 0; i < res.acceptable_collateral.length; i++) {
-      const id = res.acceptable_collateral[i][0];
+      const id = res.acceptable_collateral[i]![0];
       const symbol = assetById ? assetById.get(id)?.symbol : assets.find((y) => y.id === id)?.symbol;
       if (symbol) out.push(symbol);
     }
@@ -244,6 +244,7 @@ import DexLiveFooterCard from "./DexLiveFooterCard.tsx";
 import { useInitCache } from "@/nanoeffects/Init.ts";
 
 import { $currentUser } from "@/stores/users.ts";
+import type { CurrentUser } from "@/stores/users.ts";
 import {
   $blockList,
   $userBlockList,
@@ -258,9 +259,9 @@ import {
 
 import { humanReadableFloat, debounce } from "@/lib/common.ts";
 import type { CreditOffer } from "@/types/chain";
+import type { Translator } from "@/types/ui";
+import { getServerSnapshot } from "@/lib/externalStore";
 
-type Translator = ReturnType<typeof useTranslation>["t"];
-type User = ReturnType<typeof $currentUser.get>;
 type Blocklist = ReturnType<typeof $blockList.get>;
 type UserBlock = ReturnType<typeof $userBlockList.get>[string][number];
 type FavouriteUser = ReturnType<typeof $favouriteUsers.get>[string][number];
@@ -301,28 +302,10 @@ interface ListRowProps {
   style: React.CSSProperties;
 }
 
-interface LegacyListProps<RowProps extends object> {
-  height?: number | string;
-  width?: number | string;
-  rowComponent: React.ComponentType<
-    RowProps & { index: number; style: React.CSSProperties }
-  >;
-  rowCount: number;
-  rowHeight: number | string | ((index: number, props: RowProps) => number);
-  rowProps: RowProps;
-}
-
-// react-window v2 types are stricter than the v1-style usage here
-type LegacyListComponent = <RowProps extends object>(
-  props: LegacyListProps<RowProps>
-) => React.ReactElement | null;
-
-const ListAny: LegacyListComponent = List as unknown as LegacyListComponent;
-
 interface CreditRowBaseProps {
   assets: CreditAsset[];
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   favouriteUsers: FavouriteUser[];
   chainUserBlockList: UserBlock[];
   setBlockTarget: (target: BlockTarget | null) => void;
@@ -354,7 +337,7 @@ interface CommonRowProps {
   assets: CreditAsset[];
   balanceAssetIDs: string[];
   t: Translator;
-  usr: User;
+  usr: CurrentUser;
   favouriteUsers: FavouriteUser[];
   chainUserBlockList: UserBlock[];
   setBlockTarget: (target: BlockTarget | null) => void;
@@ -542,12 +525,12 @@ export default function CreditBorrow(properties: CreditBorrowProps) {
   const usr = useSyncExternalStore(
     $currentUser.subscribe,
     $currentUser.get,
-    () => true as unknown as User
+    () => getServerSnapshot<CurrentUser>()
   );
   const blocklist = useSyncExternalStore(
     $blockList.subscribe,
     $blockList.get,
-    () => true as unknown as Blocklist
+    () => getServerSnapshot<Blocklist>()
   );
 
   const currentNodeUrl = useStore($currentNodeUrl);
@@ -555,7 +538,7 @@ export default function CreditBorrow(properties: CreditBorrowProps) {
   const userBlockList = useSyncExternalStore(
     $userBlockList.subscribe,
     $userBlockList.get,
-    () => true as unknown as ReturnType<typeof $userBlockList.get>
+    () => getServerSnapshot<ReturnType<typeof $userBlockList.get>>()
   );
   const chainUserBlockList = useMemo(() => {
     if (!userBlockList) return [];
@@ -1114,7 +1097,7 @@ export default function CreditBorrow(properties: CreditBorrowProps) {
                   {filterRowElement}
                   {assets && displayedOffers && displayedOffers.length ? (
                     <div className="w-full h-[600px]">
-                      <ListAny
+                      <LegacyList<Omit<OfferRowProps, "index" | "style">>
                         rowComponent={CreditBorrowOfferRow}
                         rowCount={displayedOffers.length}
                         rowHeight={isDesktop ? 172 : 235}
@@ -1148,7 +1131,7 @@ export default function CreditBorrow(properties: CreditBorrowProps) {
                   {filterRowElement}
                   {assets && displayedCompatibleOffers && displayedCompatibleOffers.length ? (
                     <div className="w-full h-[600px]">
-                      <ListAny
+                      <LegacyList<Omit<BalanceRowProps, "index" | "style">>
                         rowComponent={CreditBorrowBalanceRow}
                         rowCount={displayedCompatibleOffers.length}
                         rowHeight={isDesktop ? 172 : 235}
@@ -1230,7 +1213,7 @@ export default function CreditBorrow(properties: CreditBorrowProps) {
                     <>
                       {displayedSearchResult && displayedSearchResult.length ? (
                         <div className="w-full h-[600px]">
-                          <ListAny
+                          <LegacyList<Omit<SearchRowProps, "index" | "style">>
                             rowComponent={CreditBorrowSearchRow}
                             rowCount={displayedSearchResult.length}
                             rowHeight={isDesktop ? 172 : 235}

@@ -1,9 +1,8 @@
 {
-  "total": 232,
+  "total": 237,
   "files": {
     "bts/chain/TransactionBuilder.ts": 1,
     "bts/serializer/customOperations.ts": 2,
-    "bts/ws/ApiInstances.ts": 1,
     "components/ui/alert-dialog.tsx": 5,
     "components/ui/alert.tsx": 1,
     "components/ui/attachment.tsx": 4,
@@ -50,6 +49,7 @@
     "lib/beautify.ts": 1,
     "nanoeffects/src/common.ts": 1,
     "nanoeffects/src/esquery.ts": 1,
-    "types/global.d.ts": 1
+    "types/global.d.ts": 1,
+    "types/rpc.ts": 6
   }
 }

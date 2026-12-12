@@ -29,8 +29,8 @@ const feeScheduleTEST = testFeeSchedule.map(collection => collection.data);
 		<PageHeader client:only="react" page="offereditor" backURL="../borrow/index.html" />
 		<CreditOfferEditor
 			client:only="react"
-			_assetsBTS={btsAssets as unknown as ComponentProps<typeof CreditOfferEditor>["_assetsBTS"]}
-			_assetsTEST={testAssets as unknown as ComponentProps<typeof CreditOfferEditor>["_assetsTEST"]}
+			_assetsBTS={btsAssets as unknown as NonNullable<ComponentProps<typeof CreditOfferEditor>["_assetsBTS"]>}
+			_assetsTEST={testAssets as unknown as NonNullable<ComponentProps<typeof CreditOfferEditor>["_assetsTEST"]>}
 			_marketSearchBTS={marketSearchBTS}
 			_marketSearchTEST={marketSearchTEST}
 			_globalParamsBTS={feeScheduleBTS}
