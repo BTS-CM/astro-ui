@@ -18,6 +18,8 @@ Stores hold everything that is not chain data: preferences, caches, drafts and p
 
 The theming system has two stores: [[src/stores/theme.ts]] for the light/dark/system mode (with legacy-value migration) and [[src/stores/customTheme.ts]] for the full accent/theme model - presets, drafts, per-page overrides, import/export and CSS compilation. The theme model is consumed by [[lib#Theming and color]].
 
+The custom theme store is split under [[src/stores/customTheme]] into types, built-in presets, accent resolvers and the persistent store with its actions, re-exported from the entry file.
+
 ## Visual preferences
 
 [[src/stores/visuals.ts]] persists visual-effect settings (waves, aurora, particles, blur, IPFS gateway) and [[src/stores/homeSectionOrder.ts]] persists the draggable home-page section order.

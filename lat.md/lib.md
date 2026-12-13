@@ -14,7 +14,7 @@ It covers satoshi conversion (`humanReadableFloat`, `blockchainFloat`), price tr
 
 Operation ids are described by three aligned modules.
 
-[[src/lib/opTypes.ts]] maps id to name, source field and a "virtual" marker; [[src/lib/opDescriptions.ts]] holds short tooltip text; [[src/lib/beautify.ts]] turns a raw operation into localized display rows. [[src/lib/BitShares.ts]] extracts the account and asset ids an operation references so they can be prefetched. The id tables must stay aligned with [[bts-chain#Object model helpers]].
+[[src/lib/opTypes.ts]] maps id to name, source field and a "virtual" marker; [[src/lib/opDescriptions.ts]] holds short tooltip text; [[src/lib/beautify.ts]] turns a raw operation into localized display rows, dispatching by operation id to the family formatters (transfer, trading, assets, accounts, governance, pools, credit, HTLC, social, misc) under [[src/lib/beautify]]. [[src/lib/BitShares.ts]] extracts the account and asset ids an operation references so they can be prefetched. The id tables must stay aligned with [[bts-chain#Object model helpers]].
 
 ## Market math
 
