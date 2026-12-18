@@ -476,8 +476,6 @@ export default function AssetDropDown(properties) {
       return [];
     }
     const _featuredSymbols = [
-      "XBTSX.",
-      "xbtsx.",
       "BTWTY.",
       "btwty.",
       "HONEST.",
@@ -512,13 +510,6 @@ export default function AssetDropDown(properties) {
       label: t("AssetDropDownCard:featuredCategories.committee"),
       subtitle: t("AssetDropDownCard:featuredCategories.committeeSubtitle"),
       filter: (asset) => asset.u.split(" ")[0] === "committee-account",
-      icon: Sparkles,
-    },
-    {
-      key: "xbts",
-      label: "XBTS",
-      subtitle: t("AssetDropDownCard:featuredCategories.xbtsSubtitle"),
-      filter: (asset) => asset.s.toUpperCase().includes("XBTSX."),
       icon: Sparkles,
     },
     {

@@ -562,22 +562,6 @@ export default function MarketAssetCard(properties) {
                   <div>
                     <b className="text-foreground">{t("MarketAssetCard:webWallets")}</b>
                   </div>
-                  <div>
-                    <ExternalLinkButton
-                      classnamecontents=""
-                      variant="outline"
-                      type="button"
-                      text={"BTS.exchange"}
-                      hyperlink={`https://bts.exchange/#/asset/${asset}`}
-                    />
-                    <ExternalLinkButton
-                      classnamecontents="ml-2"
-                      variant="outline"
-                      type="button"
-                      text={"XBTS.io"}
-                      hyperlink={`https://ex.xbts.io/#/asset/${asset}`}
-                    />
-                  </div>
                 </div>
               </DialogContent>
             </Dialog>

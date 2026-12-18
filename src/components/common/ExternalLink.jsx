@@ -23,8 +23,6 @@ const _gradient = {
 const allowedDomains = [
   "https://www.electronjs.org/",
   "https://bitshareschain.com/",
-  "https://bts.exchange/",
-  "https://ex.xbts.io/",
   "https://kibana.bitshares.dev/",
   "https://github.com/bitshares/beet",
   "https://react.dev/",

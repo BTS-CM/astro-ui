@@ -5,9 +5,6 @@ export const chains = {
     chainId: "4018d7844c78f6a6c41c6a552b898022310fc5dec06da467ee7905a8dad512c8",
     nodeList: [
       {
-        url: "wss://node.xbts.io/ws",
-      },
-      {
         url: "wss://api.bitshares.dev/ws",
       },
       {
@@ -23,9 +20,6 @@ export const chains = {
     nodeList: [
       {
         url: "wss://testnet.dex.trading/",
-      },
-      {
-        url: "wss://testnet.xbts.io/ws",
       },
       {
         url: "wss://api-testnet.61bts.com/ws",

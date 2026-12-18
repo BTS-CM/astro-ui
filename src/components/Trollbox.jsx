@@ -464,7 +464,7 @@ export default function Trollbox(properties) {
     // (via key) to switch channels, so only one channel polls at a time.
     initialChannel = null,
     embedded = false,
-    // Human label for the room (e.g. "BTS · XBTSX.USDT"); falls back to
+    // Human label for the room (e.g. "BTS · HONEST.USD"); falls back to
     // "#<channel>" (numeric pair rooms are unreadable raw). NOTE: keep
     // this free of characters i18next escapes (&, /, <, >) — it is
     // interpolated into translated strings.

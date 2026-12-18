@@ -231,6 +231,8 @@ const CreateAccount = () => {
 
   const [faucetInProgress, setFaucetInProgress] = useState(false);
   //const [accountResponse, setAccountResponse] = useState();
+ 
+  /*
   const faucetConfirm = async () => {
     setFaucetInProgress(true);
     let registeredAccount;
@@ -250,6 +252,7 @@ const CreateAccount = () => {
       console.log({ registeredAccount });
     }
   };
+  */
 
   const isFormValid =
     username &&
@@ -506,11 +509,11 @@ const CreateAccount = () => {
                         {t("CreateAccount:generateDeeplink")}
                       </Button>
                     ) : null}
-                    {method === "faucet" ? (
+                    {/*method === "faucet" ? (
                       <Button onClick={faucetConfirm} className="bg-[hsl(var(--accent-1))] hover:bg-[hsl(var(--accent-1))] text-[hsl(var(--accent-1-gradFg))] shadow-[0_8px_28px_-12px_hsl(var(--accent-1)/0.7)]">
                         {t("CreateAccount:submit")}
                       </Button>
-                    ) : null}
+                    ) : null*/}
                   </>
                 ) : (
                   <div className="flex items-center gap-2 flex-wrap">

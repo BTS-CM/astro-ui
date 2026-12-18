@@ -563,7 +563,7 @@ const createWindow = async () => {
       return new Promise((resolve, reject) => {
         const faucetAddress =
           chain === "bitshares"
-            ? "https://faucet.xbts.io/"
+            ? "https://faucet.xbts.io/" // TODO: REPLACE!!
             : "https://testnet-faucet.xbts.io/";
 
         fetch(faucetAddress + "/api/v1/accounts", {
@@ -767,7 +767,6 @@ const createWindow = async () => {
 
   const safeDomains = [
     "https://bts.exchange/",
-    "https://ex.xbts.io/",
     "https://kibana.bitshares.dev/",
     "https://www.electronjs.org/",
     "https://bitshareschain.com/",

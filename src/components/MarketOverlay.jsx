@@ -135,7 +135,7 @@ export default function MarketOverlay(properties) {
 
   const isTestnetChain = _chain === "bitshares_testnet";
   const defaultAssetA = isTestnetChain ? "TEST" : "BTS";
-  const defaultAssetB = isTestnetChain ? "NFTEA.TESTNET" : "XBTSX.USDT";
+  const defaultAssetB = isTestnetChain ? "NFTEA.TESTNET" : "HONEST.USD";
   const defaultAssetAId = "1.3.0";
 
   const [assetA, setAssetA] = useState(null);

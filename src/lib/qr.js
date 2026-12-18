@@ -14,13 +14,11 @@ async function generateQRContents(chain, nodeURL, opTypes, operations) {
     // If nodeURL is falsy, we'll pick a sensible default by chain
     const defaultNodes = {
       bitshares: [
-        "wss://node.xbts.io/ws",
         "wss://api.bitshares.dev/ws",
         "wss://btsws.roelandp.nl/ws",
       ],
       bitshares_testnet: [
         "wss://testnet.dex.trading/",
-        "wss://testnet.xbts.io/ws",
         "wss://api-testnet.61bts.com/ws",
       ],
     };

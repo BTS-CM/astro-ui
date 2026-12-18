@@ -9,9 +9,6 @@ const chains = {
   bitshares: {
     nodeList: [
       {
-        url: "wss://node.xbts.io/ws",
-      },
-      {
         url: "wss://api.bitshares.dev/ws",
       },
       {

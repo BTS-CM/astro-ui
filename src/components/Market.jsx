@@ -823,26 +823,6 @@ export default function Market(properties) {
               {t("Market:externalMarketLinks")}
             </p>
             <div className="flex flex-wrap gap-2">
-              <ExternalLink
-                hyperlink={
-                  activeLimitCard === "buy"
-                    ? `https://bts.exchange/#/market/${assetA}_${assetB}`
-                    : `https://bts.exchange/#/market/${assetB}_${assetA}`
-                }
-                type="text"
-                text="BTS.Exchange"
-                classnamecontents="inline-flex items-center gap-1.5 rounded-md border border-border bg-accent/40 hover:bg-accent/60 hover:border-accent/50 dark:hover:border-white/20 px-2.5 py-1.5 text-xs text-foreground/80 hover:text-accent-foreground transition-all cursor-pointer"
-              />
-              <ExternalLink
-                hyperlink={
-                  activeLimitCard === "buy"
-                    ? `https://ex.xbts.io/market/${assetA}_${assetB}`
-                    : `https://ex.xbts.io/market/${assetB}_${assetA}`
-                }
-                type="text"
-                text="XBTS"
-                classnamecontents="inline-flex items-center gap-1.5 rounded-md border border-border bg-accent/40 hover:bg-accent/60 hover:border-accent/50 dark:hover:border-white/20 px-2.5 py-1.5 text-xs text-foreground/80 hover:text-accent-foreground transition-all cursor-pointer"
-              />
 
               {/* Internal links: Pools and Credit Offers for quick access */}
               <a
@@ -1211,7 +1191,7 @@ export default function Market(properties) {
           lastFetchAt={liveLastFetchAt}
           isSubscribed={isLiveSubscribed}
           blockNumber={liveBlockNumber}
-          nodeUrl={dexNodeUrl || (usr.chain === "bitshares" ? "wss://node.xbts.io/ws" : "wss://testnet.dex.trading/")}
+          nodeUrl={dexNodeUrl}
           warningThresholdSec={10}
         
         chain={usr?.chain}/>
